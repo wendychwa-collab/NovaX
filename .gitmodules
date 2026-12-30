@@ -1,0 +1,3 @@
+[submodule "vendor/tetherto-wdk"]
+	path = vendor/tetherto-wdk
+	url = https://github.com/tetherto/wdk.git
