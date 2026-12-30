@@ -32,7 +32,7 @@ EAS requires a configured Expo account. Physical iOS distribution additionally r
 
 - The app delegates encrypted seed persistence to WDK React Native Core's native secure-storage path; the app adds a biometric authentication gate because WDK Core does not enforce biometrics itself.
 - The app locks when moved to the background. WDK's lock operation is best-effort lifecycle cleanup; it is not proof that every transient key copy has been physically erased.
-- NovaX Shield blocks unknown, unparsed and unsupported intents, and requires explicit confirmation for supported simple transfers. Approvals and arbitrary contract calls remain blocked.
+- NovaX Shield integration is still under validation. The mobile app currently disables all signing and transfers; approvals and arbitrary contract calls must remain blocked.
 - Do not use real funds. Testnet-only configuration is intentional.
 - Public RPC endpoints are for development and may be rate-limited; production must use reviewed, reliable providers.
 - The upstream WDK React Native starter is alpha and upstream wallet modules are beta. Audit and device testing remain required before production.
