@@ -7,7 +7,7 @@ export type NovaXChain = 'ethereum' | 'bnb' | 'tron' | 'bitcoin' | 'solana'
 
 export interface NovaXMobileAsset {
   isNative(): boolean
-  getContractAddress(): string | undefined
+  getContractAddress(): string | null
   getSymbol(): string
 }
 
