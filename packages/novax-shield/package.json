@@ -1,7 +1,1 @@
-{
-  "name": "@novax/shield",
-  "private": true,
-  "version": "0.1.0",
-  "type": "module",
-  "scripts": { "test": "node --test" }
-}
+{"name":"@novax/shield","private":true,"version":"0.1.0","type":"module","main":"./src/index.js","types":"./src/index.d.ts","exports":{"types":"./src/index.d.ts","import":"./src/index.js","default":"./src/index.js"},"scripts":{"test":"node --test"}}
