@@ -92,10 +92,29 @@ export async function createNovaXRuntime({mnemonic,rpc,confirmTransaction,verify
     for(const chain of CHAINS)wdk.registerMiddleware(chain,async account=>createShieldedAccount(account,chain,confirmTransaction))
   }catch(error){wdk?.dispose();seed.fill(0);throw error}
   let disposed=false
+  async function getAccount(chain,index=0){
+    if(disposed)throw new Error('Wallet runtime has been disposed')
+    if(!CHAINS.includes(chain))throw new Error('Unsupported NovaX chain')
+    return wdk.getAccount(chain,index)
+  }
+  async function callAccount(chain,index,method,...args){
+    const account=await getAccount(chain,index)
+    if(typeof account[method]!=='function')throw new Error(`The ${chain} WDK account does not support ${method}()`)
+    return account[method](...args)
+  }
   return Object.freeze({
     configuredChains:Object.freeze([...CHAINS]),
-    async getAccount(chain,index=0){if(disposed)throw new Error('Wallet runtime has been disposed');if(!CHAINS.includes(chain))throw new Error('Unsupported NovaX chain');return wdk.getAccount(chain,index)},
-    async getAddress(chain,index=0){const account=await this.getAccount(chain,index);return account.getAddress()},
+    getAccount,
+    async getAddress(chain,index=0){return callAccount(chain,index,'getAddress')},
+    async getBalance(chain,index=0){return callAccount(chain,index,'getBalance')},
+    async getTokenBalance(chain,tokenAddress,index=0){return callAccount(chain,index,'getTokenBalance',tokenAddress)},
+    async quoteSendTransaction(chain,transaction,index=0){return callAccount(chain,index,'quoteSendTransaction',transaction)},
+    async quoteTokenTransfer(chain,options,index=0){return callAccount(chain,index,'quoteTransfer',options)},
+    async sendTransaction(chain,transaction,index=0){return callAccount(chain,index,'sendTransaction',transaction)},
+    async sendTokenTransfer(chain,options,index=0){return callAccount(chain,index,'transfer',options)},
+    async getTransaction(chain,hash,index=0){return callAccount(chain,index,'getTransaction',hash)},
+    async waitForTransaction(chain,hash,options,index=0){return callAccount(chain,index,'waitForTransaction',hash,options)},
+    async getTransfers(chain,options,index=0){return callAccount(chain,index,'getTransfers',options)},
     dispose(){if(!disposed){disposed=true;wdk.dispose();seed.fill(0)}}
   })
 }
