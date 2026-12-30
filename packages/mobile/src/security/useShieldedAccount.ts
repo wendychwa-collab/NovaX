@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { Alert } from 'react-native'
 import { useAccount } from '@tetherto/wdk-react-native-core'
 import { executeWithShield } from '@novax/shield'
+import { verifyTestnetEndpoint } from '../config/wdk'
 
 function confirmWithUser(summary: string): Promise<boolean> {
   return new Promise(resolve => {
@@ -16,6 +17,9 @@ function confirmWithUser(summary: string): Promise<boolean> {
 export function useShieldedAccount(network: string, accountIndex = 0) {
   const account = useAccount({ network, accountIndex })
   const send = useCallback(async (params: Parameters<typeof account.send>[0]) => {
+    await verifyTestnetEndpoint(network)
+    const feeQuote = await account.estimateFee(params)
+    if (!feeQuote.success || !feeQuote.fee) throw new Error('NovaX Shield blocked transaction because a reliable fee quote is unavailable')
     const native = params.asset.isNative()
     const assetContract = native ? undefined : params.asset.getContractAddress() || undefined
     const operation = native ? `${network}_transfer` : 'token_transfer'
@@ -23,7 +27,7 @@ export function useShieldedAccount(network: string, accountIndex = 0) {
     return executeWithShield({
       intent,
       confirm: async () => confirmWithUser(
-        `网络：${network}\n收款地址：${params.to}\n金额（最小单位）：${params.amount}\n\n请核对网络、地址与金额。未知合约调用不会被自动批准。`
+        `网络：${network}\n收款地址：${params.to}\n资产：${params.asset.getSymbol()}\n金额（最小单位）：${params.amount}\n预估网络费（最小单位）：${feeQuote.fee}\n\n请核对网络、地址、金额和费用。未知合约调用不会被自动批准。`
       ),
       execute: () => account.send(params)
     })
