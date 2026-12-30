@@ -60,6 +60,16 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Install and launch app on iOS Simulator
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/{print $2; exit}')"
+          test -n "$DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          APP_PATH="packages/mobile/ios/build/DerivedData/Build/Products/Debug-iphonesimulator/NovaX.app"
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_ID" com.novax.wallet
+
       - name: Package simulator app
         run: |
           cd packages/mobile/ios/build/DerivedData/Build/Products/Debug-iphonesimulator
