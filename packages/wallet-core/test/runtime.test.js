@@ -61,3 +61,16 @@ test('rejects incorrect Ethereum, BNB and Solana network identities',async()=>{
  const badSolana=async(url,init={})=>url.includes('api.devnet.solana')?{ok:true,json:async()=>({result:'mainnet-genesis'})}:mockNetworkFetch()(url,init)
  await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:badSolana}),/Solana endpoint is not Devnet/)
 })
+
+test('normalizes BigInt native amounts before Shield policy evaluation',async()=>{
+ const runtime=await createNovaXRuntime({
+  mnemonic:PHRASE,
+  rpc:RPC,
+  verifyNetworks:false,
+  confirmTransaction:async({intent})=>{assert.equal(intent.amount,'1');return false}
+ })
+ try{
+  const account=await runtime.getAccount('ethereum')
+  await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),e=>e instanceof ShieldConfirmationRequiredError&&e.reason==='user_declined_or_confirmation_failed')
+ }finally{runtime.dispose()}
+})
