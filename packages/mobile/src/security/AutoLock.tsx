@@ -6,7 +6,7 @@ export function AutoLock() {
   const wallet = useWalletManager()
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => {
-      if (next === 'inactive' || next === 'background') {
+      if (next === 'background') {
         void wallet.lock().catch(() => undefined)
       }
     })
