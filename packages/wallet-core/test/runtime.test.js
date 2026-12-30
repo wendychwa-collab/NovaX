@@ -7,12 +7,14 @@ const RPC = {
   ethereum: 'https://ethereum-sepolia-rpc.publicnode.com',
   bnb: 'https://bsc-testnet-rpc.publicnode.com',
   tron: 'https://api.shasta.trongrid.io',
-  bitcoin: 'https://blockstream.info/testnet/api',
+  bitcoin: 'https://bitcoin-testnet.blockstream.info',
   solana: 'https://api.devnet.solana.com'
 }
 
 test('derives and validates an address on all five WDK testnet managers', async () => {
-  const runtime = createNovaXRuntime({ mnemonic: TEST_MNEMONIC, rpc: RPC, confirmTransaction: async () => false })
+  const runtime = await createNovaXRuntime({
+    mnemonic: TEST_MNEMONIC, rpc: RPC, confirmTransaction: async () => false, verifyNetworks: false
+  })
   try {
     assert.deepEqual(runtime.configuredChains, ['ethereum', 'bnb', 'tron', 'bitcoin', 'solana'])
     const addresses = {}
@@ -32,16 +34,23 @@ test('derives and validates an address on all five WDK testnet managers', async 
   }
 })
 
-test('refuses a runtime if any chain endpoint is not HTTPS', () => {
-  assert.throws(() => createNovaXRuntime({
+test('rejects a mainnet or insecure endpoint configuration', async () => {
+  await assert.rejects(createNovaXRuntime({
     mnemonic: TEST_MNEMONIC,
     rpc: { ...RPC, bnb: 'http://insecure.invalid' },
-    confirmTransaction: async () => true
+    confirmTransaction: async () => true,
+    verifyNetworks: false
   }), /HTTPS testnet RPC/)
+  await assert.rejects(createNovaXRuntime({
+    mnemonic: TEST_MNEMONIC,
+    rpc: { ...RPC, bitcoin: 'https://bitcoin-mainnet.blockstream.info' },
+    confirmTransaction: async () => true,
+    verifyNetworks: false
+  }), /Bitcoin must use testnet Electrum/)
 })
 
 test('does not expose signing unless Shield confirmation is explicitly granted', async () => {
-  const runtime = createNovaXRuntime({ mnemonic: TEST_MNEMONIC, rpc: RPC })
+  const runtime = await createNovaXRuntime({ mnemonic: TEST_MNEMONIC, rpc: RPC, verifyNetworks: false })
   try {
     const account = await runtime.getAccount('ethereum')
     await assert.rejects(

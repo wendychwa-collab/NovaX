@@ -15,6 +15,15 @@ const SIGNING_METHODS = new Set([
   'signAndSendTransaction',
   'sign'
 ])
+const BTC_TESTNET_ELECTRUM = Object.freeze({
+  type: 'electrum',
+  clientConfig: {
+    host: 'bitcoin-testnet.blockstream.info',
+    port: 50002,
+    protocol: 'tls'
+  }
+})
+const SOLANA_DEVNET_GENESIS = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1'
 
 export class ShieldConfirmationRequiredError extends Error {
   constructor(reason) {
@@ -22,6 +31,35 @@ export class ShieldConfirmationRequiredError extends Error {
     this.name = 'ShieldConfirmationRequiredError'
     this.reason = reason
   }
+}
+
+async function rpcCall(url, method, params = []) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+  })
+  if (!response.ok) throw new Error(`Testnet RPC check failed: HTTP ${response.status}`)
+  const payload = await response.json()
+  if (payload.error || payload.result === undefined) throw new Error('Testnet RPC returned an invalid response')
+  return payload.result
+}
+
+/** Verifies the configured EVM and Solana endpoints identify the intended test networks. */
+export async function verifyTestnetEndpoints(rpc) {
+  const ethereumChainId = await rpcCall(rpc.ethereum, 'eth_chainId')
+  if (BigInt(ethereumChainId) !== 11155111n) throw new Error('Ethereum endpoint is not Sepolia')
+  const bnbChainId = await rpcCall(rpc.bnb, 'eth_chainId')
+  if (BigInt(bnbChainId) !== 97n) throw new Error('BNB endpoint is not BNB Chain Testnet (chain ID 97)')
+  const solanaGenesis = await rpcCall(rpc.solana, 'getGenesisHash')
+  if (solanaGenesis !== SOLANA_DEVNET_GENESIS) throw new Error('Solana endpoint is not Devnet')
+  if (new URL(rpc.tron).hostname !== 'api.shasta.trongrid.io') {
+    throw new Error('TRON endpoint must be the official Shasta testnet host')
+  }
+  if (new URL(rpc.bitcoin).hostname !== 'bitcoin-testnet.blockstream.info') {
+    throw new Error('Bitcoin endpoint must be the Blockstream Testnet Electrum host')
+  }
+  return Object.freeze({ ethereum: 11155111, bnb: 97, tron: 'shasta', bitcoin: 'testnet', solana: 'devnet' })
 }
 
 function toIntent(chain, method, args) {
@@ -96,26 +134,33 @@ export function createShieldedAccount(account, chain, confirmTransaction) {
 }
 
 /**
- * Creates a WDK runtime restricted to testnet endpoints.
+ * Creates a WDK runtime restricted to verified testnet endpoints.
+ * Set verifyNetworks=false only in deterministic, offline unit tests.
  * The caller must pass a mnemonic obtained from the local Vault after unlock.
- * The WDK instance and raw accounts are deliberately never exposed.
  */
-export function createNovaXRuntime({ mnemonic, rpc, confirmTransaction }) {
+export async function createNovaXRuntime({ mnemonic, rpc, confirmTransaction, verifyNetworks = true }) {
   if (!WDK.isValidSeed(mnemonic)) throw new Error('A valid unlocked mnemonic is required')
-  const config = { chains: {} }
   for (const chain of CHAIN_NAMES) {
     const endpoint = rpc?.[chain]
     if (typeof endpoint !== 'string' || !endpoint.startsWith('https://')) {
       throw new Error(`Missing HTTPS testnet RPC for ${chain}`)
     }
-    config.chains[chain] = { network: 'testnet', rpcUrl: endpoint }
+  }
+  if (verifyNetworks) await verifyTestnetEndpoints(rpc)
+  else {
+    if (new URL(rpc.tron).hostname !== 'api.shasta.trongrid.io') throw new Error('TRON must use Shasta testnet')
+    if (new URL(rpc.bitcoin).hostname !== 'bitcoin-testnet.blockstream.info') throw new Error('Bitcoin must use testnet Electrum')
   }
 
   const wdk = new WDK(mnemonic)
     .registerWallet('ethereum', WalletManagerEvm, { provider: rpc.ethereum })
     .registerWallet('bnb', WalletManagerEvm, { provider: rpc.bnb })
     .registerWallet('tron', WalletManagerTron, { provider: rpc.tron })
-    .registerWallet('bitcoin', WalletManagerBtc, { network: 'testnet', type: 'p2wpkh' })
+    .registerWallet('bitcoin', WalletManagerBtc, {
+      network: 'testnet',
+      type: 'p2wpkh',
+      client: BTC_TESTNET_ELECTRUM
+    })
     .registerWallet('solana', WalletManagerSolana, { provider: rpc.solana, commitment: 'confirmed' })
 
   for (const chain of CHAIN_NAMES) {
