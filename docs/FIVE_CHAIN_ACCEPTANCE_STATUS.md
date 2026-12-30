@@ -9,7 +9,7 @@ This file records implementation evidence. A committed change is not a passing t
 
 | Gate | Current evidence | Status |
 |---|---|---|
-| Shared WDK orchestration | Five wallet managers registered in wallet-core | Implemented baseline; compatibility/build not yet verified |
+| Shared WDK orchestration | Five wallet managers registered; common facade now exposes address, native/token balance, fee quote, native/token transfer, transaction lookup/finality and capability-checked transfer history | Implemented baseline; compatibility/build not yet verified |
 | Ethereum identity | Sepolia chain ID 11155111 check and negative mock test | Code + test added; CI not executed |
 | BNB identity | BNB testnet chain ID 97 check and negative mock test | Code + test added; CI not executed |
 | TRON identity | Shasta JSON-RPC `eth_chainId=0x94a9059e` check and negative mock test | Code + test added; CI not executed |
