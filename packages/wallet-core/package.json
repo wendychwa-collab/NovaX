@@ -1,14 +1,13 @@
 {
-  "name": "@novax/wallet-core",
-  "private": true,
-  "version": "0.1.0",
-  "type": "module",
-  "dependencies": {
-    "@tetherto/wdk": "1.0.0-beta.24",
-    "@tetherto/wdk-wallet-evm": "1.0.0-beta.29",
-    "@tetherto/wdk-wallet-tron": "1.0.0-beta.21",
-    "@tetherto/wdk-wallet-btc": "1.0.0-beta.17",
-    "@tetherto/wdk-wallet-solana": "1.0.0-beta.24"
+  "name":"@novax/wallet-core","private":true,"version":"0.1.0","type":"module",
+  "exports":{"./vault":"./src/vault.js","./runtime":"./src/runtime.js"},
+  "dependencies":{
+    "@tetherto/wdk":"1.0.0-beta.24",
+    "@tetherto/wdk-wallet-evm":"1.0.0-beta.29",
+    "@tetherto/wdk-wallet-tron":"1.0.0-beta.21",
+    "@tetherto/wdk-wallet-btc":"1.0.0-beta.17",
+    "@tetherto/wdk-wallet-solana":"1.0.0-beta.24",
+    "bip39":"3.1.0"
   },
-  "scripts": { "typecheck": "tsc --noEmit" }
+  "scripts":{"test":"node --test","typecheck":"tsc --noEmit"}
 }

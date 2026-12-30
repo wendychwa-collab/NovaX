@@ -1,19 +1,12 @@
 {
-  "name": "novax",
-  "private": true,
-  "version": "0.1.0",
-  "type": "module",
-  "engines": {
-    "node": ">=22.13.0"
+  "name":"novax","private":true,"version":"0.1.0","type":"module",
+  "engines":{"node":">=22.13.0"},
+  "workspaces":["packages/*"],
+  "scripts":{
+    "test":"npm run test --workspaces --if-present",
+    "typecheck":"npm run typecheck --workspaces --if-present",
+    "build:web":"npm run build --workspace @novax/web-wallet",
+    "build:extension":"npm run build --workspace @novax/browser-extension"
   },
-  "workspaces": [
-    "packages/*"
-  ],
-  "scripts": {
-    "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
-  },
-  "devDependencies": {
-    "typescript": "5.9.3"
-  }
+  "devDependencies":{"typescript":"5.9.3","vite":"7.1.12"}
 }
