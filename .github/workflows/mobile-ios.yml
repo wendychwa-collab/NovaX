@@ -1,0 +1,66 @@
+name: NovaX iOS Simulator Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "packages/mobile/**"
+      - "packages/wallet-core/**"
+      - "packages/novax-shield/**"
+      - "package.json"
+      - ".github/workflows/mobile-ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source and WDK submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install workspace dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run Shield tests
+        run: npm test --workspace @novax/shield
+
+      - name: Typecheck mobile app
+        run: npm run typecheck --workspace @novax/mobile
+
+      - name: Generate iOS native project
+        working-directory: packages/mobile
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npx expo prebuild --platform ios --non-interactive
+
+      - name: Build iOS Simulator app (unsigned)
+        working-directory: packages/mobile/ios
+        run: |
+          xcodebuild \
+            -workspace NovaX.xcworkspace \
+            -scheme NovaX \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload simulator build
+        uses: actions/upload-artifact@v4
+        with:
+          name: novax-ios-simulator-build
+          path: packages/mobile/ios/build
+          if-no-files-found: warn
+          retention-days: 14
