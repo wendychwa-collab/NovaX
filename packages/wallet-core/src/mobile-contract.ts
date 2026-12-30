@@ -5,10 +5,16 @@
  */
 export type NovaXChain = 'ethereum' | 'bnb' | 'tron' | 'bitcoin' | 'solana'
 
+export interface NovaXMobileAsset {
+  isNative(): boolean
+  getContractAddress(): string | undefined
+  getSymbol(): string
+}
+
 export interface NovaXMobileTransaction {
   to: string
   amount: string
-  asset: unknown
+  asset: NovaXMobileAsset
 }
 
 export interface NovaXMobileAccount {
