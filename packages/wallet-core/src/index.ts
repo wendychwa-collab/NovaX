@@ -35,3 +35,20 @@ export function validateRuntimeConfig(config: WalletRuntimeConfig): void {
     }
   }
 }
+
+
+/** Chain-neutral operations exposed by the WDK runtime. Monetary values stay bigint. */
+export interface NovaXWalletRuntime {
+  readonly configuredChains: readonly NovaXChain[];
+  getAddress(chain: NovaXChain, index?: number): Promise<string>;
+  getBalance(chain: NovaXChain, index?: number): Promise<bigint>;
+  getTokenBalance(chain: NovaXChain, tokenAddress: string, index?: number): Promise<bigint>;
+  quoteSendTransaction(chain: NovaXChain, transaction: unknown, index?: number): Promise<{ fee: bigint; [key: string]: unknown }>;
+  quoteTokenTransfer(chain: NovaXChain, options: unknown, index?: number): Promise<{ fee: bigint; [key: string]: unknown }>;
+  sendTransaction(chain: NovaXChain, transaction: unknown, index?: number): Promise<{ hash: string; fee: bigint; [key: string]: unknown }>;
+  sendTokenTransfer(chain: NovaXChain, options: unknown, index?: number): Promise<{ hash: string; fee: bigint; [key: string]: unknown }>;
+  getTransaction(chain: NovaXChain, hash: string, index?: number): Promise<unknown>;
+  waitForTransaction(chain: NovaXChain, hash: string, options?: unknown, index?: number): Promise<unknown>;
+  getTransfers(chain: NovaXChain, options?: unknown, index?: number): Promise<unknown>;
+  dispose(): void;
+}
