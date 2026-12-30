@@ -57,10 +57,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Package simulator app
+        run: |
+          cd packages/mobile/ios/build/DerivedData/Build/Products/Debug-iphonesimulator
+          ditto -c -k --sequesterRsrc --keepParent NovaX.app "$GITHUB_WORKSPACE/novax-ios-simulator.zip"
+
       - name: Upload simulator build
         uses: actions/upload-artifact@v4
         with:
           name: novax-ios-simulator-build
-          path: packages/mobile/ios/build/DerivedData/Build/Products/Debug-iphonesimulator/*.app
-          if-no-files-found: warn
+          path: novax-ios-simulator.zip
+          if-no-files-found: error
           retention-days: 14
