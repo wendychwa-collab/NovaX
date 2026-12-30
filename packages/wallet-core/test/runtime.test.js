@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createNovaXRuntime,ShieldConfirmationRequiredError} from '../src/runtime.js'
+import {createNovaXRuntime,ShieldConfirmationRequiredError,verifyTestnetEndpoints} from '../src/runtime.js'
 const PHRASE='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RPC={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',bitcoin:'https://bitcoin-testnet.blockstream.info',solana:'https://api.devnet.solana.com'}
 test('derives and format-validates addresses for all five WDK testnet managers',async()=>{
@@ -24,4 +24,31 @@ test('rejects insecure or wrong-network endpoint settings',async()=>{
 test('blocks signing until the Shield confirmation callback exists',async()=>{
  const runtime=await createNovaXRuntime({mnemonic:PHRASE,rpc:RPC,verifyNetworks:false})
  try{const account=await runtime.getAccount('ethereum');await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),e=>e instanceof ShieldConfirmationRequiredError&&e.reason==='confirmation_ui_not_connected')}finally{runtime.dispose()}
+})
+
+
+const BITCOIN_TESTNET_GENESIS='000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943'
+function mockNetworkFetch({tron='0x94a9059e',bitcoin=BITCOIN_TESTNET_GENESIS}={}){
+ return async(url,init={})=>{
+  if(url.includes('/jsonrpc')){
+   const body=JSON.parse(init.body)
+   const result=body.method==='eth_chainId'?'0x94a9059e':null
+   return{ok:true,json:async()=>({jsonrpc:'2.0',id:1,result:tron})}
+  }
+  if(url.includes('ethereum-sepolia'))return{ok:true,json:async()=>({result:'0xaa36a7'})}
+  if(url.includes('bsc-testnet'))return{ok:true,json:async()=>({result:'0x61'})}
+  if(url.includes('api.devnet.solana'))return{ok:true,json:async()=>({result:'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'})}
+  if(url.includes('/api/block-height/0'))return{ok:true,text:async()=>bitcoin}
+  throw new Error('Unexpected test URL: '+url)
+ }
+}
+test('attests all five actual testnet identities before runtime use',async()=>{
+ const result=await verifyTestnetEndpoints(RPC,{fetchImpl:mockNetworkFetch()})
+ assert.deepEqual(result,{ethereum:11155111,bnb:97,tron:'shasta',bitcoin:'testnet',solana:'devnet'})
+})
+test('rejects a TRON endpoint that reports the wrong chain ID',async()=>{
+ await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:mockNetworkFetch({tron:'0x2b6653dc'})}),/TRON endpoint is not Shasta/)
+})
+test('rejects a Bitcoin endpoint that reports the wrong genesis block',async()=>{
+ await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:mockNetworkFetch({bitcoin:'000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'})}),/Bitcoin endpoint is not Bitcoin Testnet/)
 })
