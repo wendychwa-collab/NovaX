@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createNovaXRuntime,ShieldConfirmationRequiredError,verifyTestnetEndpoints} from '../src/runtime.js'
 const PHRASE='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RPC={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',bitcoin:'https://bitcoin-testnet.blockstream.info',solana:'https://api.devnet.solana.com'}
-test('derives and format-validates addresses for all five WDK testnet managers',async()=>{
+test('derives local addresses for all five WDK managers (network identity is tested separately)',async()=>{
  const runtime=await createNovaXRuntime({mnemonic:PHRASE,rpc:RPC,confirmTransaction:async()=>false,verifyNetworks:false})
  try{
   assert.deepEqual(runtime.configuredChains,['ethereum','bnb','tron','bitcoin','solana'])
@@ -32,7 +32,7 @@ function mockNetworkFetch({tron='0x94a9059e',bitcoin=BITCOIN_TESTNET_GENESIS}={}
  return async(url,init={})=>{
   if(url.includes('/jsonrpc')){
    const body=JSON.parse(init.body)
-   const result=body.method==='eth_chainId'?'0x94a9059e':null
+   if(body.method!=='eth_chainId')throw new Error('Unexpected TRON identity method')
    return{ok:true,json:async()=>({jsonrpc:'2.0',id:1,result:tron})}
   }
   if(url.includes('ethereum-sepolia'))return{ok:true,json:async()=>({result:'0xaa36a7'})}
@@ -51,4 +51,13 @@ test('rejects a TRON endpoint that reports the wrong chain ID',async()=>{
 })
 test('rejects a Bitcoin endpoint that reports the wrong genesis block',async()=>{
  await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:mockNetworkFetch({bitcoin:'000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'})}),/Bitcoin endpoint is not Bitcoin Testnet/)
+})
+
+test('rejects incorrect Ethereum, BNB and Solana network identities',async()=>{
+ const badEthereum=async(url,init={})=>url.includes('ethereum-sepolia')?{ok:true,json:async()=>({result:'0x1'})}:mockNetworkFetch()(url,init)
+ await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:badEthereum}),/Ethereum endpoint is not Sepolia/)
+ const badBnb=async(url,init={})=>url.includes('bsc-testnet')?{ok:true,json:async()=>({result:'0x38'})}:mockNetworkFetch()(url,init)
+ await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:badBnb}),/BNB endpoint is not BNB Chain Testnet/)
+ const badSolana=async(url,init={})=>url.includes('api.devnet.solana')?{ok:true,json:async()=>({result:'mainnet-genesis'})}:mockNetworkFetch()(url,init)
+ await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:badSolana}),/Solana endpoint is not Devnet/)
 })
