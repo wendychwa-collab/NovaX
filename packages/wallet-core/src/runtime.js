@@ -9,7 +9,7 @@ import { evaluateTransaction, ShieldDecision } from '../../novax-shield/src/inde
 const CHAINS=['ethereum','bnb','tron','bitcoin','solana']
 const SIGNING_METHODS=new Set(['sendTransaction','signTransaction','transfer','approve','sendRawTransaction','signAndSendTransaction','sign'])
 const BTC_TESTNET_CLIENT={type:'electrum',clientConfig:{host:'bitcoin-testnet.blockstream.info',port:50002,protocol:'tls'}}
-const SOLANA_DEVNET_GENESIS='EtWTRABZaYq6iMfeYKouRu166VU2xqa1'
+const SOLANA_DEVNET_GENESIS='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 
 export class ShieldConfirmationRequiredError extends Error {
   constructor(reason){super(`NovaX Shield blocked signing: ${reason}`);this.name='ShieldConfirmationRequiredError';this.reason=reason}
