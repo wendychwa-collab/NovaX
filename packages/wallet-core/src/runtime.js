@@ -100,7 +100,7 @@ export async function createNovaXRuntime({mnemonic,rpc,confirmTransaction,verify
   async function callAccount(chain,index,method,...args){
     const account=await getAccount(chain,index)
     if(typeof account[method]!=='function')throw new Error(`The ${chain} WDK account does not support ${method}()`)
-    return account[method](...args)
+    return Reflect.apply(account[method],account,args)
   }
   return Object.freeze({
     configuredChains:Object.freeze([...CHAINS]),
