@@ -10,26 +10,37 @@ const CHAINS=['ethereum','bnb','tron','bitcoin','solana']
 const SIGNING_METHODS=new Set(['sendTransaction','signTransaction','transfer','approve','sendRawTransaction','signAndSendTransaction','sign'])
 const BTC_TESTNET_CLIENT={type:'electrum',clientConfig:{host:'bitcoin-testnet.blockstream.info',port:50002,protocol:'tls'}}
 const SOLANA_DEVNET_GENESIS='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
+const TRON_SHASTA_CHAIN_ID='0x94a9059e'
+const BITCOIN_TESTNET_GENESIS='000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943'
 
 export class ShieldConfirmationRequiredError extends Error {
   constructor(reason){super(`NovaX Shield blocked signing: ${reason}`);this.name='ShieldConfirmationRequiredError';this.reason=reason}
 }
-async function rpcCall(url,method,params=[]){
-  const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})
+async function rpcCall(url,method,params=[],fetchImpl=fetch){
+  const response=await fetchImpl(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})
   if(!response.ok)throw new Error(`Testnet RPC check failed: HTTP ${response.status}`)
   const body=await response.json()
   if(body.error||body.result===undefined)throw new Error('Testnet RPC returned an invalid response')
   return body.result
 }
-export async function verifyTestnetEndpoints(rpc){
-  const eth=await rpcCall(rpc.ethereum,'eth_chainId')
+export async function verifyTestnetEndpoints(rpc,{fetchImpl=fetch}={}){
+  if(typeof fetchImpl!=='function')throw new Error('A network fetch implementation is required')
+  for(const chain of CHAINS){if(typeof rpc?.[chain]!=='string'||new URL(rpc[chain]).protocol!=='https:')throw new Error(`Missing HTTPS testnet endpoint for ${chain}`)}
+  const eth=await rpcCall(rpc.ethereum,'eth_chainId',[],fetchImpl)
   if(BigInt(eth)!==11155111n)throw new Error('Ethereum endpoint is not Sepolia')
-  const bnb=await rpcCall(rpc.bnb,'eth_chainId')
+  const bnb=await rpcCall(rpc.bnb,'eth_chainId',[],fetchImpl)
   if(BigInt(bnb)!==97n)throw new Error('BNB endpoint is not BNB Chain Testnet (chain ID 97)')
-  const sol=await rpcCall(rpc.solana,'getGenesisHash')
+  const sol=await rpcCall(rpc.solana,'getGenesisHash',[],fetchImpl)
   if(sol!==SOLANA_DEVNET_GENESIS)throw new Error('Solana endpoint is not Devnet')
-  if(new URL(rpc.tron).hostname!=='api.shasta.trongrid.io')throw new Error('TRON endpoint must be the official Shasta testnet host')
-  if(new URL(rpc.bitcoin).hostname!=='bitcoin-testnet.blockstream.info')throw new Error('Bitcoin endpoint must be the Blockstream Testnet Electrum host')
+  const tronUrl=new URL('/jsonrpc',rpc.tron).toString()
+  const tronChain=await rpcCall(tronUrl,'eth_chainId',[],fetchImpl)
+  if(String(tronChain).toLowerCase()!==TRON_SHASTA_CHAIN_ID)throw new Error('TRON endpoint is not Shasta (chain ID 0x94a9059e)')
+  const bitcoinUrl=new URL('/api/block-height/0',rpc.bitcoin)
+  if(bitcoinUrl.hostname!=='bitcoin-testnet.blockstream.info')throw new Error('Bitcoin endpoint must use the Blockstream Bitcoin Testnet service')
+  const bitcoinResponse=await fetchImpl(bitcoinUrl.toString(),{method:'GET',headers:{accept:'text/plain'}})
+  if(!bitcoinResponse.ok)throw new Error(`Bitcoin Testnet identity check failed: HTTP ${bitcoinResponse.status}`)
+  const bitcoinGenesis=(await bitcoinResponse.text()).trim().toLowerCase()
+  if(bitcoinGenesis!==BITCOIN_TESTNET_GENESIS)throw new Error('Bitcoin endpoint is not Bitcoin Testnet (genesis hash mismatch)')
   return Object.freeze({ethereum:11155111,bnb:97,tron:'shasta',bitcoin:'testnet',solana:'devnet'})
 }
 function toIntent(chain,method,args){
