@@ -1,5 +1,5 @@
-import React,{useState} from 'react'
-import {Alert,ScrollView,Text,TextInput,Pressable,View,StyleSheet} from 'react-native'
+import React,{useEffect,useState} from 'react'
+import {Alert,AppState,ScrollView,Text,TextInput,Pressable,View,StyleSheet} from 'react-native'
 import {StatusBar} from 'expo-status-bar'
 import {useWdkApp,useWalletManager} from '@tetherto/wdk-react-native-core'
 import * as LocalAuthentication from 'expo-local-authentication'
@@ -8,6 +8,7 @@ import {NOVAX_NETWORKS} from '../src/config/wdk'
 const WALLET_ID='novax-primary-v1'
 async function authenticate():Promise<boolean>{const hardware=await LocalAuthentication.hasHardwareAsync();const enrolled=await LocalAuthentication.isEnrolledAsync();if(!hardware||!enrolled){Alert.alert('需要设备生物识别','请先在手机系统设置中启用指纹或 Face ID，再使用 NovaX。');return false}const result=await LocalAuthentication.authenticateAsync({promptMessage:'验证身份以访问 NovaX 钱包',cancelLabel:'取消',disableDeviceFallback:false});return result.success}
 export default function Home(){const {state}=useWdkApp();const wallet=useWalletManager();const [phrase,setPhrase]=useState('');const [generatedPhrase,setGeneratedPhrase]=useState('');const [busy,setBusy]=useState(false)
+useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background'){setGeneratedPhrase('');setPhrase('')}});return()=>sub.remove()},[])
 const run=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);try{await fn()}catch(e){Alert.alert('NovaX 操作未完成',e instanceof Error?e.message:'请稍后重试')}finally{setBusy(false)}}
 const create=()=>run(async()=>{if(!(await authenticate()))return;const mnemonic=generatedPhrase||await wallet.generateMnemonic(12);if(!generatedPhrase)setGeneratedPhrase(mnemonic);await wallet.restoreWallet(mnemonic,WALLET_ID);await wallet.unlock(WALLET_ID);setGeneratedPhrase('')})
 const restore=()=>run(async()=>{if(!(await authenticate()))return;await wallet.restoreWallet(phrase.trim(),WALLET_ID);await wallet.unlock(WALLET_ID);setPhrase('')})
