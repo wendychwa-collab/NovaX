@@ -22,15 +22,10 @@ export default function ChainDetailScreen() {
         <Pressable accessibilityRole="button" accessibilityState={{ selected: mode === 'receive' }} style={[s.action, mode === 'receive' && s.selected]} onPress={() => setMode('receive')}><Text style={s.actionTitle}>收款</Text><Text style={s.actionHint}>本链收款地址及所有收款记录</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: mode === 'send' }} style={[s.action, mode === 'send' && s.selected]} onPress={() => setMode('send')}><Text style={s.actionTitle}>付款</Text><Text style={s.actionHint}>本链付款入口及所有付款记录</Text></Pressable>
       </View>
-      {mode === 'receive' ? <>
-        <MobileCard title="收款信息"><MobileStatus label="收款网络" value={network.label} tone="ready" /><MobileStatus label="收款地址" value="由本机钱包引擎提供" /><MobileStatus label="跨链地址混用" value="禁止" tone="blocked" /></MobileCard>
-        <MobileSectionLabel>本链全部收款记录</MobileSectionLabel>
-        <MobileCard title="收款记录"><MobileStatus label="链上历史索引" value="尚未接通" tone="pending" /><MobileStatus label="记录显示" value="索引接通后显示全部入账、确认数、时间、金额与交易哈希" /><MobileStatus label="当前结果" value="暂无已验证记录；不会用示例数据填充" tone="pending" /></MobileCard>
-      </> : <>
-        <MobileCard title="付款入口"><MobileStatus label="付款网络" value={network.label} tone="ready" /><MobileStatus label="交易签名" value="安全验收完成前保持锁定" tone="blocked" /><MobileStatus label="手续费与交易预览" value="待接通" tone="pending" /></MobileCard>
-        <MobileSectionLabel>本链全部付款记录</MobileSectionLabel>
-        <MobileCard title="付款记录"><MobileStatus label="链上历史索引" value="尚未接通" tone="pending" /><MobileStatus label="记录显示" value="索引接通后显示全部付款、状态、时间、金额、手续费与交易哈希" /><MobileStatus label="当前结果" value="暂无已验证记录；不会用示例数据填充" tone="pending" /></MobileCard>
-      </>}
+      {mode === 'receive' ? <MobileCard title="收款入口"><MobileStatus label="收款网络" value={network.label} tone="ready" /><MobileStatus label="收款地址" value="由本机钱包引擎提供" /><MobileStatus label="跨链地址混用" value="禁止" tone="blocked" /></MobileCard> : <MobileCard title="付款入口"><MobileStatus label="付款网络" value={network.label} tone="ready" /><MobileStatus label="交易签名" value="安全验收完成前保持锁定" tone="blocked" /><MobileStatus label="手续费与交易预览" value="待接通" tone="pending" /></MobileCard>}
+      <MobileSectionLabel>本链全部收款与付款记录</MobileSectionLabel>
+      <MobileCard title="全部收款记录"><MobileStatus label="链上历史索引" value="尚未接通" tone="pending" /><MobileStatus label="记录显示" value="接通后显示全部入账、确认数、时间、金额与交易哈希" /><MobileStatus label="当前结果" value="暂无已验证记录；不会用示例数据填充" tone="pending" /></MobileCard>
+      <MobileCard title="全部付款记录"><MobileStatus label="链上历史索引" value="尚未接通" tone="pending" /><MobileStatus label="记录显示" value="接通后显示全部付款、状态、时间、金额、手续费与交易哈希" /><MobileStatus label="当前结果" value="暂无已验证记录；不会用示例数据填充" tone="pending" /></MobileCard>
       <MobileCard title="记录完整性"><MobileStatus label="记录范围" value="仅当前链路，不混合其他网络" tone="ready" /><MobileStatus label="数据来源" value="链上可验证数据" /><MobileStatus label="虚构或模拟交易" value="禁止显示" tone="blocked" /></MobileCard>
     </MobileScreen>
     <MobileNavigation />
