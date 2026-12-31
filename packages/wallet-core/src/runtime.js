@@ -126,6 +126,26 @@ export async function createNovaXRuntime({mnemonic,bip39Passphrase='',rpc,onShie
  * full addresses must have been recorded independently when the backup was
  * created; never use a short key fingerprint as the recovery identity check.
  */
+export async function deriveFiveChainAddresses({
+  mnemonic,
+  bip39Passphrase = '',
+  rpc,
+  verifyNetworks = true
+}) {
+  const runtime = await createNovaXRuntime({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
+  try {
+    const addresses = {}
+    for (const chain of CHAINS) addresses[chain] = await runtime.getAddress(chain)
+    return Object.freeze(addresses)
+  } finally {
+    runtime.dispose()
+  }
+}
+
+/**
+ * Re-derives and compares all five full public addresses. Expected values
+ * must come from the original wallet creation record, not from the restore.
+ */
 export async function verifyRecoveredWalletAddresses({
   mnemonic,
   bip39Passphrase = '',
@@ -133,20 +153,16 @@ export async function verifyRecoveredWalletAddresses({
   expectedAddresses,
   verifyNetworks = true
 }) {
-  if (!expectedAddresses || CHAINS.some(chain => typeof expectedAddresses[chain] !== 'string' || !expectedAddresses[chain])) {
+  if (!expectedAddresses || CHAINS.some(chain =>
+    typeof expectedAddresses[chain] !== 'string' || !expectedAddresses[chain].trim()
+  )) {
     throw new Error('All five independently recorded wallet addresses are required')
   }
-  const runtime = await createNovaXRuntime({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
-  try {
-    const recovered = {}
-    for (const chain of CHAINS) {
-      recovered[chain] = await runtime.getAddress(chain)
-      if (recovered[chain] !== expectedAddresses[chain]) {
-        throw new Error('Recovered wallet identity does not match the independently recorded five-chain addresses')
-      }
+  const recovered = await deriveFiveChainAddresses({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
+  for (const chain of CHAINS) {
+    if (recovered[chain] !== expectedAddresses[chain]) {
+      throw new Error('Recovered wallet identity does not match the independently recorded five-chain addresses')
     }
-    return Object.freeze(recovered)
-  } finally {
-    runtime.dispose()
   }
+  return recovered
 }
