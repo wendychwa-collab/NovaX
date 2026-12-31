@@ -6,22 +6,23 @@ import {
   assertSharedVaultCryptoReady
 } from '../src/shared-vault-release-gate.js'
 
-test('Shared Vault key-share cryptography remains disabled until an implementation is approved', () => {
+test('Shared Vault remains disabled until authenticated WDK recovery and five-chain identity checks pass', () => {
   assert.equal(SHARED_VAULT_CRYPTO_STATUS.enabled, false)
-  assert.equal(SHARED_VAULT_CRYPTO_STATUS.requiredSecret, 'bip32-master-seed')
+  assert.equal(SHARED_VAULT_CRYPTO_STATUS.requiredSecret, 'bip39-mnemonic')
+  assert.equal(SHARED_VAULT_CRYPTO_STATUS.status, 'wdk-bip39-shamir-integrated-validation-pending')
   assert.deepEqual(getSharedVaultCryptoStatus().approvedImplementations, [])
 })
 
-test('legacy entropy shares cannot pass the production release gate', () => {
+test('legacy third-party SLIP-0039 entropy shares cannot pass the production release gate', () => {
   assert.throws(
-    () => assertSharedVaultCryptoReady({ implementationId: 'legacy-bip39-entropy-slip39', secretType: 'bip39-entropy' }),
-    /disabled pending audited BIP-32 master-seed support/
+    () => assertSharedVaultCryptoReady({ implementationId: 'legacy-bip39-entropy-slip39', secretType: 'bip39-mnemonic' }),
+    /disabled pending authenticated WDK BIP-39 recovery validation/
   )
 })
 
 test('an arbitrary runtime implementation cannot bypass the source allowlist', () => {
   assert.throws(
-    () => assertSharedVaultCryptoReady({ implementationId: 'unreviewed', secretType: 'bip32-master-seed' }),
-    /disabled pending audited BIP-32 master-seed support/
+    () => assertSharedVaultCryptoReady({ implementationId: '@tetherto/wdk-utils@1.0.0-beta.19', secretType: 'bip39-mnemonic' }),
+    /disabled pending authenticated WDK BIP-39 recovery validation/
   )
 })
