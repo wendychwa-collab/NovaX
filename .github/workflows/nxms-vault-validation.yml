@@ -40,6 +40,8 @@ jobs:
           if ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 || ! git diff --quiet -- package-lock.json; then
             git add -f package-lock.json
             git commit -m "build(deps): add npm lockfile with package integrity"
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase "origin/${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           else
             echo "package-lock.json is already tracked and current"
