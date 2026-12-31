@@ -71,7 +71,7 @@ test('canonical dictionary ID is required for default-dictionary recovery', () =
 
 test('published CSV preserves every frozen dictionary index exactly', () => {
   const csv = readFileSync(new URL('../../../docs/security/NXMS-1-wordlist.csv', import.meta.url), 'utf8')
-  const rows = csv.trimEnd().split('\\n')
+  const rows = csv.trimEnd().split('\n')
   assert.equal(rows[0], 'index,word')
   assert.equal(rows.length, 2049)
   for (let index = 0; index < NXMS_1_WORDLIST.length; index += 1) {
