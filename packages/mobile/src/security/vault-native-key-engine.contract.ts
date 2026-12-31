@@ -34,12 +34,12 @@ export type VaultDerivationProfile = Readonly<{
 export type VaultSignedArtifact = Readonly<{
   chain: VaultChain
   address: string
-  signedTransaction: Uint8Array
+  signedTransactionBase64: string
 }>
 
 /**
  * Contract requirements:
- * - createShares() creates root + Shamir shares entirely natively and exposes
+ * - beginCreateShares() creates root + Shamir shares entirely natively and exposes
  *   only one phrase page at a time; it never returns root/share byte buffers.
  * - restoreFromShares() receives only original X-share phrases/descriptors,
  *   reconstructs and retains the root natively.
@@ -55,7 +55,7 @@ export interface NativeVaultKeyEngine {
   restoreFromShares(input: readonly Readonly<{ phrase: string; descriptor: VaultPublicDescriptor }>[]): Promise<Readonly<{ sessionId: string }>>
   deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>): Promise<string>
   signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transactionBase64: string }>): Promise<string>
-  signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
+  signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transactionBase64: string }>): Promise<string>
   signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbtBase64: string }>): Promise<string>
   signSolanaTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
   dispose(input: Readonly<{ sessionId: string }>): Promise<void>
