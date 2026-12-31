@@ -1,11 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { webcrypto } from 'node:crypto'
 import { createVaultShamirV2, restoreVaultShamirV2 } from '../src/vault-shamir-v2.js'
 import { NXMS_2_MAX_WORDS, NXMS_2_MIN_WORDS } from '../src/nxms-2.js'
 
 test('V2 creates 2-of-3 shares and restores from original threshold', async () => {
-  const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3, randomSource: webcrypto })
+  const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3 })
   assert.equal(shares.length, 3)
   for (const share of shares) {
     const count = share.phrase.split(' ').length
