@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { AppState } from 'react-native'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { restoreVaultShamirV2 } from '@novax/wallet-core/vault-shamir-v2'
 
@@ -19,6 +20,16 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
   const [entries, setEntries] = useState<Entry[]>([{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        setEntries([{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }])
+        setError('App 已進入背景，為保護分片資料，輸入內容已清除。')
+      }
+    })
+    return () => subscription.remove()
+  }, [])
 
   const update = (index: number, field: keyof Entry, value: string) => {
     setEntries(current => current.map((entry, i) => i === index ? { ...entry, [field]: value } : entry))
