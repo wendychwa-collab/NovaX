@@ -1,59 +1,78 @@
-import Slip39 from 'slip39'
-import {mnemonicToEntropy,entropyToMnemonic,validateMnemonic} from 'bip39'
+import { splitMnemonic, combineMnemonic } from '@tetherto/wdk-utils'
+import { validateMnemonic } from 'bip39'
 
-const MAX_SHARES=16
+const SCHEME = 'WDK-SHAMIR-BIP39'
+const VERSION = 1
 
-function entropyBytesFromMnemonic(mnemonic){
-  const normalized=String(mnemonic||'').trim().normalize('NFKD')
-  if(!validateMnemonic(normalized))throw new Error('A valid BIP-39 recovery phrase is required')
-  const entropyHex=mnemonicToEntropy(normalized)
-  return Uint8Array.from(entropyHex.match(/.{2}/g),byte=>parseInt(byte,16))
+function normalizeMnemonic(mnemonic) {
+  const normalized = String(mnemonic ?? '').trim().normalize('NFKD').replace(/\s+/g, ' ')
+  if (!validateMnemonic(normalized)) throw new Error('A valid BIP-39 recovery phrase is required')
+  return normalized
 }
-function entropyHex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}
+
+function createShareSetId() {
+  const crypto = globalThis.crypto
+  if (!crypto?.getRandomValues) throw new Error('Secure random generation is unavailable')
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+}
 
 /**
- * SLIP-0039 mnemonic shares for the entropy behind an existing BIP-39 phrase.
- * This module currently targets the Node.js wallet-core runtime. It must not be
- * imported into the React Native bundle until the crypto backend is replaced
- * with a reviewed, React-Native-compatible implementation.
+ * Uses Tether WDK Utils' native BIP-39 Shamir implementation.
+ * Shares are hex strings, not SLIP-0039 word mnemonics. The share-set metadata
+ * prevents accidental mixing of separately generated sets in this wrapper;
+ * it is not an authenticity mechanism. Authenticate each exact share against
+ * a separately protected digest/signature before recovery.
  */
-export function splitMnemonicToSlip39Shares(mnemonic,{threshold=3,shares=5,passphrase=''}={}){
-  if(!Number.isInteger(threshold)||!Number.isInteger(shares)||threshold<2||shares<threshold||shares>MAX_SHARES)throw new Error('Invalid SLIP-0039 threshold or share count')
-  const entropy=entropyBytesFromMnemonic(mnemonic)
-  const scheme=Slip39.fromArray(Array.from(entropy),{
-    passphrase,
-    threshold:1,
-    groups:[[threshold,shares,'NovaX Shared Vault']],
-    iterationExponent:0,
-    extendableBackupFlag:1,
-    title:'NovaX Shared Vault'
-  })
-  const mnemonics=scheme.fromPath('r/0').mnemonics
-  if(mnemonics.length!==shares||!mnemonics.every(Slip39.validateMnemonic))throw new Error('SLIP-0039 share generation validation failed')
-  return mnemonics.map((share,index)=>Object.freeze({
-    scheme:'SLIP-0039',
-    index:index+1,
+export async function splitMnemonicToShamirShares(mnemonic, { threshold = 3, shares = 5 } = {}) {
+  const normalized = normalizeMnemonic(mnemonic)
+  if (!Number.isInteger(threshold) || !Number.isInteger(shares) || threshold < 2 || shares < threshold || shares > 255) {
+    throw new Error('Invalid Shamir threshold or share count')
+  }
+  const shareSetId = createShareSetId()
+  const values = await splitMnemonic(normalized, { threshold, shares })
+  if (!Array.isArray(values) || values.length !== shares || values.some(value => typeof value !== 'string' || !/^[0-9a-f]+$/i.test(value))) {
+    throw new Error('WDK Shamir share generation validation failed')
+  }
+  return values.map((share, index) => Object.freeze({
+    scheme: SCHEME,
+    version: VERSION,
+    shareSetId,
+    index: index + 1,
     threshold,
-    totalShares:shares,
-    mnemonic:share
+    totalShares: shares,
+    share
   }))
 }
 
-export function validateSlip39MnemonicShare(mnemonic){
-  if(typeof mnemonic!=='string')return false
-  return Slip39.validateMnemonic(mnemonic.trim())
+export function validateShamirMnemonicShare(share) {
+  const value = typeof share === 'string' ? share : share?.share
+  return typeof value === 'string' && value.length > 0 && value.length % 2 === 0 && /^[0-9a-f]+$/i.test(value) && !value.toLowerCase().endsWith('00')
 }
 
-export function combineSlip39MnemonicShares(shares,{passphrase=''}={}){
-  if(!Array.isArray(shares)||shares.length<2)throw new Error('At least two SLIP-0039 shares are required')
-  const mnemonics=shares.map(item=>typeof item==='string'?item.trim():item?.mnemonic?.trim())
-  if(mnemonics.some(value=>!value||!validateSlip39MnemonicShare(value)))throw new Error('Invalid SLIP-0039 mnemonic or checksum')
-  const recovered=Slip39.recoverSecret(mnemonics,passphrase)
-  const phrase=entropyToMnemonic(entropyHex(Uint8Array.from(recovered)))
-  if(!validateMnemonic(phrase))throw new Error('Recovered secret is not a valid BIP-39 wallet entropy')
-  return phrase
+export async function combineShamirMnemonicShares(shares, { verifyShare } = {}) {
+  if (!Array.isArray(shares) || shares.length < 2) throw new Error('At least two WDK Shamir shares are required')
+  const records = shares.map(item => typeof item === 'string' ? { share: item } : item)
+  if (records.some(item => !validateShamirMnemonicShare(item))) throw new Error('Invalid WDK Shamir share encoding')
+  const metadata = records.filter(item => typeof item === 'object')
+  if (metadata.length && metadata.length !== records.length) throw new Error('Do not mix raw shares and share records')
+  if (metadata.length) {
+    const first = metadata[0]
+    if (first.scheme !== SCHEME || first.version !== VERSION || !first.shareSetId ||
+        metadata.some(item => item.scheme !== SCHEME || item.version !== VERSION || item.shareSetId !== first.shareSetId ||
+          item.threshold !== first.threshold || item.totalShares !== first.totalShares)) {
+      throw new Error('Shares do not belong to the same NovaX recovery set')
+    }
+    if (metadata.length < first.threshold) throw new Error('Not enough shares to meet the recovery threshold')
+    if (new Set(metadata.map(item => item.index)).size !== metadata.length) throw new Error('Duplicate share indexes are not allowed')
+  }
+  if (typeof verifyShare !== 'function') throw new Error('An authenticated share verifier is required before recovery')
+  const authenticated = await Promise.all(records.map(item => verifyShare(item.share, item)))
+  if (!authenticated.every(result => result === true)) throw new Error('Recovery share authentication failed')
+  const phrase = await combineMnemonic(records.map(item => item.share))
+  return normalizeMnemonic(phrase)
 }
 
-export function validateRecoveredBip39Phrase(mnemonic){
-  return typeof mnemonic==='string'&&validateMnemonic(mnemonic.trim().normalize('NFKD'))
+export function validateRecoveredBip39Phrase(mnemonic) {
+  return typeof mnemonic === 'string' && validateMnemonic(mnemonic.trim().normalize('NFKD'))
 }
