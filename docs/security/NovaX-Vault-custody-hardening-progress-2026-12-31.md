@@ -36,9 +36,15 @@ Limitations:
 
 Therefore this is improved best-effort cleanup, **not proof of zero residual memory**.
 
-### 4. Zero-egress regression checks
+### 4. Unified sensitive-data egress policy (network allowed)
 
-Added static source tests scanning Vault core and mobile flows for direct network APIs, console logging, telemetry/crash SDK imports, ordinary BIP-39/runtime imports, and non-marker SecureStore writes. These checks are a useful regression guard but do not replace whole-app taint analysis, runtime interception, packet capture, server-side audit or crash-dump inspection.
+Vault networking is permitted. No global network block or blanket network interception is required. The policy classifies data rather than disabling connectivity:
+- Never egress: Vault root, X share mnemonics, raw Shamir shares, private keys, derivation intermediates and recovery inputs.
+- Network permitted: public addresses and public share descriptors.
+- Network broadcast permitted only after explicit user authorization: transaction payloads and transaction signatures.
+- Unknown data classes fail closed at explicit serialization/export boundaries.
+
+Added `vault-data-egress-policy.js` and tests for these classifications. Static source checks still prevent direct secret logging and direct telemetry imports from the Vault secret-handling modules. This is a unified data-classification guard, not a global network interceptor or a claim that every app call site has already been audited.
 
 ### 5. Native and physical acceptance
 
@@ -49,5 +55,5 @@ No physical-device tests have been performed by this CI pass. Android/iOS simula
 - Ordinary wallet remains on the conventional BIP-39 path.
 - Vault remains on independent NXMS-2 X share mnemonics only.
 - Ordinary BIP-39, passwords, cloud backups, HMAC capsules and device-local markers are not Vault recovery credentials.
-- Vault stays disabled until lockfile/SRI verification, independent five-chain signer review, zero-egress runtime audit, native memory review and physical Android/iOS acceptance all pass.
+- Vault stays disabled until lockfile/SRI verification, independent five-chain signer review, sensitive-data egress audit, native memory review and physical Android/iOS acceptance all pass.
 - No claim of absolute zero residual memory is made or technically supportable by the current JavaScript implementation.
