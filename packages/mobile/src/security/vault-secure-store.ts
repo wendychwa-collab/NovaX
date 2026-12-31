@@ -44,14 +44,19 @@ export async function saveNxmsAuthenticationKey(shareSetId: string, keyHex: stri
   const available = await SecureStore.isAvailableAsync()
   if (!available) throw new Error('This device does not provide secure storage')
   await SecureStore.setItemAsync(secureKeyName(shareSetId), keyHex, {
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    requireAuthentication: true,
+    authenticationPrompt: '驗證身份以存取 NovaX Vault 驗證密鑰'
   })
 }
 
 export async function loadNxmsAuthenticationKey(shareSetId: string): Promise<string> {
   const available = await SecureStore.isAvailableAsync()
   if (!available) throw new Error('This device does not provide secure storage')
-  const key = await SecureStore.getItemAsync(secureKeyName(shareSetId))
+  const key = await SecureStore.getItemAsync(secureKeyName(shareSetId), {
+    requireAuthentication: true,
+    authenticationPrompt: '驗證身份以存取 NovaX Vault 驗證密鑰'
+  })
   if (!key || !/^[a-f0-9]{64}$/i.test(key)) throw new Error('NXMS-1 authentication key is not available on this device')
   return key
 }
