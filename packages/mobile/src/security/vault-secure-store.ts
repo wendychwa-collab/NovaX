@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store'
-import type { VaultDisplayShare } from './VaultShareFlow'
+import type { VaultV2DisplayShare } from './VaultShareFlow'
 
 /**
  * Temporary compatibility surface only.
@@ -11,7 +11,7 @@ import type { VaultDisplayShare } from './VaultShareFlow'
  */
 
 export type NxmsVaultBackupPackage = Readonly<{
-  shares: readonly VaultDisplayShare[]
+  shares: readonly VaultV2DisplayShare[]
   shareSetId: string
   threshold: number
   totalShares: number
