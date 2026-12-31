@@ -42,3 +42,8 @@ Derive and compare BTC, ETH, BNB, TRON, and SOL addresses after root recovery as
 4. **Mobile:** sequential share-only backup/restore UX, per-share masking, app-background clearing, backup completion lock.
 5. **QA:** property/fuzz tests, all threshold subsets, mixed/duplicate/corrupt shares, wrong Vault, insufficient threshold, ordinary BIP-39 negative tests, no-export tests, device-to-device Android/iOS drills.
 6. **Release:** independent security review; only then may the Vault release gate be enabled.
+
+
+## Optional three-segment local password gate
+
+See `docs/security/NovaX-Vault-three-segment-password-gate.md`. This is an optional local-session authorization layer only: three ordered UI fields form one password with a combined minimum length of 8 characters. It is not a recovery credential, cannot reconstruct or restore a Vault, cannot replace original Shamir shares, and cannot bypass the original k-of-n threshold. The feature is design-only until a native-only implementation and independent review pass.
