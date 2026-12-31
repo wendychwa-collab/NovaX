@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import Slip39 from 'slip39'
+import { entropyToMnemonic } from 'bip39'
 import {
   splitMnemonicToSlip39Shares,
   combineSlip39MnemonicShares,
@@ -51,5 +52,9 @@ test('SLIP-0039 implementation recovers the official 2-of-3 reference vector',()
   const recovered=Slip39.recoverSecret(vectorShares,'TREZOR')
   const recoveredHex=Array.from(recovered,byte=>byte.toString(16).padStart(2,'0')).join('')
   assert.equal(recoveredHex,'b43ceb7e57a0ea8766221624d01b0864')
+  assert.equal(
+    combineSlip39MnemonicShares(vectorShares,{passphrase:'TREZOR'}),
+    entropyToMnemonic(recoveredHex)
+  )
   assert.ok(vectorShares.every(validateSlip39MnemonicShare))
 })
