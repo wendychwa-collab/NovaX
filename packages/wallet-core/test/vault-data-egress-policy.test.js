@@ -26,5 +26,5 @@ test('Vault normal networking remains permitted for public and authorized transa
 
 test('Unknown data classes fail closed while local-only operations remain possible', () => {
   assert.equal(assertVaultDataEgressAllowed({ dataClass: VAULT_DATA_CLASS.ROOT_SECRET, destination: 'local' }), true)
-  assert.throws(() => assertVaultDataEgressAllowed({ dataClass: 'unknown-secret', destination: 'network' }), /unclassified/)
+  assert.throws(() => assertVaultDataEgressAllowed({ dataClass: 'unknown-secret', destination: 'network' }), /Unclassified/)
 })
