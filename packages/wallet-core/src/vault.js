@@ -1,6 +1,6 @@
 import { generateMnemonic, validateMnemonic } from 'bip39'
 const VAULT_VERSION=1, PBKDF2_ITERATIONS=600000, encoder=new TextEncoder(), decoder=new TextDecoder()
-function cryptoApi(){if(!globalThis.crypto?.subtle||!globalThis.crypto?.getRandomValues)throw new Error('Secure Web Crypto is unavailable')}
+function cryptoApi(){const c=globalThis.crypto;if(!c?.subtle||!c?.getRandomValues)throw new Error('Secure Web Crypto is unavailable');return c}
 function hex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}
 function unhex(s){if(typeof s!=='string'||s.length%2||!/^[0-9a-f]+$/i.test(s))throw new Error('Invalid encrypted vault data');return Uint8Array.from(s.match(/.{2}/g),b=>parseInt(b,16))}
 async function derive(password,salt,iterations){const c=cryptoApi();const material=await c.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);return c.subtle.deriveKey({name:'PBKDF2',salt,iterations,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
