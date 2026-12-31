@@ -16,7 +16,7 @@ test('Shared Vault remains disabled until authenticated WDK recovery and five-ch
 test('legacy third-party SLIP-0039 entropy shares cannot pass the production release gate', () => {
   assert.throws(
     () => assertSharedVaultCryptoReady({ implementationId: 'legacy-bip39-entropy-slip39', secretType: 'bip39-mnemonic' }),
-    /disabled pending isolated Vault-root recovery, universal k-of-n enforcement, BIP-39 isolation, and secret-export lock validation/
+    /disabled pending isolated Vault-root recovery, universal k-of-n enforcement, BIP-39 isolation, local-only custody, and secret-export lock validation/
   )
 })
 
