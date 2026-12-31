@@ -2,6 +2,7 @@ import 'react-native-get-random-values'
 import React, { useEffect, useState } from 'react'
 import { Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
+import { router } from 'expo-router'
 import { useWdkApp, useWalletManager } from '@tetherto/wdk-react-native-core'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { MobileNavigation } from '../src/components/MobileNavigation'
@@ -163,10 +164,11 @@ export default function Home() {
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>{t('fiveAddresses')}</Text>
             {NOVAX_NETWORKS.map(network => (
-              <View key={network.id}>
+              <Pressable key={network.id} onPress={() => router.push({ pathname: '/network/[network]', params: { network: network.id } })} accessibilityRole="button">
                 <NetworkAddress network={network.id} label={network.label} />
                 <NetworkBalance network={network.id} />
-              </View>
+                <Text style={styles.networkHint}>點擊進入本鏈 · 收款 / 付款 / 全部記錄</Text>
+              </Pressable>
             ))}
             <View style={styles.infoBox}><Text style={styles.infoText}>{t('sendDisabled')}</Text></View>
             <Pressable disabled={busy} style={styles.secondary} onPress={() => run(async () => { await wallet.lock() })}>
@@ -216,5 +218,6 @@ const styles = StyleSheet.create({
   infoBox: { backgroundColor: T.color.surfaceElevated, borderRadius: 10, padding: 12, marginTop: 12 },
   infoText: { color: T.color.textSecondary, fontSize: 12, lineHeight: 18 },
   status: { color: T.color.warning, fontSize: 10, letterSpacing: 1, marginTop: 4 },
+  networkHint: { color: T.color.brand, fontSize: 11, marginTop: -5, marginBottom: 12, textAlign: 'right' },
   footer: { color: T.color.textMuted, fontSize: 10, textAlign: 'center', paddingTop: 12 },
 })
