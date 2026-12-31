@@ -11,9 +11,17 @@ export const NOVAX_VAULT_CHAINS = Object.freeze([
   'ethereum', 'bnb', 'tron', 'bitcoin', 'solana'
 ])
 
-const REQUIRED_SIGNER_METHODS = Object.freeze([
-  'getAddress',
-  'signTransaction'
+const REQUIRED_SIGNER_METHODS = Object.freeze({
+  ethereum: ['getAddress', 'signTransaction', 'dispose'],
+  bnb: ['getAddress', 'signTransaction', 'dispose'],
+  tron: ['getAddress', 'signTransaction', 'dispose'],
+  bitcoin: ['getAddress', 'signPsbt', 'dispose'],
+  solana: ['getAddress', 'signTransaction', 'dispose']
+})
+
+const FORBIDDEN_SIGNER_EXPORTS = Object.freeze([
+  'keyPair', 'privateKey', 'secretKey', 'mnemonic', 'seed',
+  'exportPrivateKey', 'exportSeed', 'getPrivateKey'
 ])
 
 /**
@@ -33,8 +41,11 @@ export function assertVaultSigningBoundaryInput({ root, signerAdapters } = {}) {
   }
   for (const chain of NOVAX_VAULT_CHAINS) {
     const adapter = signerAdapters[chain]
-    if (!adapter || REQUIRED_SIGNER_METHODS.some(method => typeof adapter[method] !== 'function')) {
-      throw new Error(`Missing dedicated Vault signer adapter for ${chain}`)
+    if (!adapter || REQUIRED_SIGNER_METHODS[chain].some(method => typeof adapter[method] !== 'function')) {
+      throw new Error(`Missing dedicated Vault signer adapter or disposal method for ${chain}`)
+    }
+    if (FORBIDDEN_SIGNER_EXPORTS.some(property => property in adapter)) {
+      throw new Error(`Vault signer adapter for ${chain} exposes forbidden key material`)
     }
   }
   return true
