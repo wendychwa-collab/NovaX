@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {evaluateTransaction,executeWithShield,ShieldDecision,ShieldSeverity,ShieldBlockedError,ShieldConfirmationRequiredError} from '../src/index.js'
 const recipient='0x0000000000000000000000000000000000000001'
-const valid={chain:'ethereum',operation:'ethereum_transfer',to:recipient,amount:'1000',decoded:true}
+const valid={chain:'ethereum',operation:'ethereum_transfer',to:recipient,amount:'1000',decoded:true,canonicalPayloadBase64:'AQIDBA=='}
 const clearAssessment={status:'complete',assessmentId:'test-assessment-0001',transactionDigest:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',receiptBase64:'AQIDBA==',decision:'allow',recipientRisk:'clear',contractStatus:'not-applicable',simulationStatus:'success',networkStatus:'verified'}
 test('unknown, malformed and unparsed transactions are blocked',()=>{
  for(const intent of [null,{}, {...valid,chain:'unknown'}, {...valid,to:'bad'}, {...valid,decoded:false}, {...valid,amount:'0'}, {...valid,operation:'unknown'}, {...valid,data:'0xdeadbeef',decoded:false}]){
@@ -22,8 +22,10 @@ test('blocked transaction never reaches execution',async()=>{
  await assert.rejects(executeWithShield({intent:{...valid,to:'bad'},assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
  assert.equal(executed,0)
 })
-test('missing or failed risk assessment and unsigned receipt fail closed',async()=>{
+test('missing canonical payload, risk assessment, or unsigned receipt fail closed',async()=>{
  let executed=0;const execute=async()=>{executed++}
+ const {canonicalPayloadBase64,...withoutPayload}=valid
+ await assert.rejects(executeWithShield({intent:withoutPayload,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute}),ShieldBlockedError)
  await assert.rejects(executeWithShield({intent:valid,confirm:async()=>true,execute}),ShieldBlockedError)
  await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>{throw new Error('RPC down')},verifyReceipt:async()=>true,confirm:async()=>true,execute}),ShieldBlockedError)
  await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,recipientRisk:'unknown'}),confirm:async()=>true,execute}),ShieldBlockedError)
