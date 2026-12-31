@@ -186,6 +186,9 @@ export function validateRecoveredBip39Phrase(mnemonic) {
  * representation of the complete opaque WDK share bytes.
  */
 export async function splitMnemonicToNxmsShamirShares(mnemonic, { threshold = 3, shares = 5 } = {}) {
+  if (!((threshold === 2 && shares === 3) || (threshold === 3 && shares === 5))) {
+    throw new Error('NXMS-1 supports only the 2-of-3 and 3-of-5 recovery profiles')
+  }
   const rawRecords = await splitMnemonicToShamirShares(mnemonic, { threshold, shares })
   return rawRecords.map((record) => {
     const encoded = encodeWdkShareToNxms(record.share)
@@ -271,8 +274,9 @@ export async function combineNxmsShamirMnemonicShares(shares, { verifyShare } = 
         item.totalShares !== first.totalShares)) {
     throw new Error('NXMS-1 shares do not belong to the same recovery set')
   }
-  if (!Number.isInteger(first.threshold) || first.threshold < 2 ||
-      shares.length < first.threshold) {
+  if (!Number.isInteger(first.threshold) || !Number.isInteger(first.totalShares) ||
+      !((first.threshold === 2 && first.totalShares === 3) || (first.threshold === 3 && first.totalShares === 5)) ||
+      shares.length < first.threshold || shares.length > first.totalShares) {
     throw new Error('Not enough shares to meet the recovery threshold')
   }
   if (shares.some((item) => !Number.isInteger(item.index) ||
