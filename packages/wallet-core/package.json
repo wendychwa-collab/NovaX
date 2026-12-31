@@ -11,7 +11,8 @@
     "./shared-vault-release-gate": "./src/shared-vault-release-gate.js",
     "./shared-vault-crypto": "./src/shared-vault-crypto.js",
     "./nxms-1": "./src/nxms-1.js",
-    "./vault-universal-policy": "./src/vault-universal-policy.js"
+    "./vault-universal-policy": "./src/vault-universal-policy.js",
+    "./vault-root-v2": "./src/vault-root-v2.js"
   },
   "dependencies": {
     "@tetherto/wdk": "1.0.0-beta.24",
