@@ -26,7 +26,7 @@ The previous WDK middleware displayed a warning but still called the underlying 
 
 **Changed:** `executeWithShield` now blocks unknown/unparsed transactions, requires a risk assessor, requires the assessment to show a verified network, clear recipient risk, applicable contract verification, successful simulation, a transaction digest and a signed one-transaction receipt, and then requires a confirmation callback to return literal `true`. Missing, failed, declined, or incomplete checks do not call the underlying execution callback.
 
-**Important limitation:** no real risk-assessment provider is connected yet. Therefore transactions remain blocked; the new contract is a fail-closed integration point, not evidence that address reputation or simulation is already operational.
+**Important limitation:** no real risk-assessment provider is connected yet. Therefore transactions remain blocked; the new contract is a fail-closed integration point, not evidence that address reputation or simulation is already operational. The exact canonical unsigned payload is also mandatory: the current mobile WDK hook does not build/provide it, so it blocks before any signer call.
 
 ### Critical — Vault share phrases crossed the JavaScript bridge in the old interface
 
