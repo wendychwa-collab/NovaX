@@ -12,6 +12,7 @@ type Props = Readonly<{
 type FinalBackup = Readonly<{
   capsule: NxmsVaultBackupPackage['authKeyCapsule']
   addresses: NxmsVaultBackupPackage['expectedAddresses']
+  identityAuthenticationRecord: NxmsVaultBackupPackage['identityAuthenticationRecord']
   shareSetId: string
   threshold: number
   totalShares: number
@@ -61,6 +62,7 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
         setFinalBackup({
           capsule: backup.authKeyCapsule,
           addresses: backup.expectedAddresses,
+          identityAuthenticationRecord: backup.identityAuthenticationRecord,
           shareSetId: backup.shareSetId,
           threshold: backup.threshold,
           totalShares: backup.totalShares
@@ -82,6 +84,7 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
         <Text style={styles.secondaryText}>{capsuleVisible ? '立即遮罩密鑰備份' : '短暫顯示加密密鑰備份'}</Text>
       </Pressable>
       <Text style={styles.body}>五鏈公開地址核對記錄：</Text>
+      <Text style={styles.meta}>身份清單 HMAC：{finalBackup.identityAuthenticationRecord.tag}</Text>
       {Object.entries(finalBackup.addresses).map(([chain, address]) =>
         <Text selectable key={chain} style={styles.address}>{chain.toUpperCase()}: {address}</Text>
       )}
