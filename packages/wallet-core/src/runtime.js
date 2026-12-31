@@ -115,7 +115,7 @@ export async function createBip39WalletRuntime({mnemonic,bip39Passphrase='',rpc,
     async sendTokenTransfer(chain,options,index=0){return callAccount(chain,index,'transfer',options)},
     async getTransaction(chain,hash,index=0){return callAccount(chain,index,'getTransaction',hash)},
     async waitForTransaction(chain,hash,options,index=0){return callAccount(chain,index,'waitForTransaction',hash,options)},
-    async getTransfers(chain,options,index=0){return callAccount(chain,index,'getTransfers',hash,options)},
+    async getTransfers(chain,options,index=0){return callAccount(chain,index,'getTransfers',options)},
     dispose(){if(!disposed){disposed=true;wdk.dispose();seed.fill(0)}}
   })
 }
