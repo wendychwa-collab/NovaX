@@ -55,19 +55,24 @@ export function encodeVaultShareV2(shareBytes) {
   try {
     framed.set(shareBytes)
     framed.set(digest, shareBytes.length)
-    const words = bytesToIndices(framed).map(i => WORDS[i])
-    if (words.length < NXMS_2_MIN_WORDS || words.length > NXMS_2_MAX_WORDS) {
-      throw new Error(`NXMS-2 share must contain 8–30 words; got ${words.length}`)
+    const indices = bytesToIndices(framed)
+    try {
+      const words = indices.map(i => WORDS[i])
+      if (words.length < NXMS_2_MIN_WORDS || words.length > NXMS_2_MAX_WORDS) {
+        throw new Error(`NXMS-2 share must contain 8–30 words; got ${words.length}`)
+      }
+      return Object.freeze({
+        scheme: NXMS_2_SCHEME,
+        version: NXMS_2_VERSION,
+        wordlistId: NXMS_2_WORDLIST_ID,
+        byteLength: shareBytes.length,
+        wordCount: words.length,
+        phrase: words.join(' '),
+        words: Object.freeze(words)
+      })
+    } finally {
+      indices.fill(0)
     }
-    return Object.freeze({
-      scheme: NXMS_2_SCHEME,
-      version: NXMS_2_VERSION,
-      wordlistId: NXMS_2_WORDLIST_ID,
-      byteLength: shareBytes.length,
-      wordCount: words.length,
-      phrase: words.join(' '),
-      words: Object.freeze(words)
-    })
   } finally {
     digest.fill(0)
     framed.fill(0)
@@ -88,11 +93,12 @@ export function decodeVaultShareV2(phrase, metadata) {
     if (index === undefined) throw new Error('Unknown NXMS-2 dictionary word')
     return index
   })
-  const framed = indicesToBytes(indices, metadata.byteLength + CHECKSUM_BYTES)
-  const payload = framed.slice(0, metadata.byteLength)
-  const supplied = framed.slice(metadata.byteLength)
-  const expected = checksum(payload)
+  let framed, payload, supplied, expected
   try {
+    framed = indicesToBytes(indices, metadata.byteLength + CHECKSUM_BYTES)
+    payload = framed.slice(0, metadata.byteLength)
+    supplied = framed.slice(metadata.byteLength)
+    expected = checksum(payload)
     let diff = 0
     for (let i = 0; i < CHECKSUM_BYTES; i++) diff |= supplied[i] ^ expected[i]
     if (diff !== 0) {
@@ -101,8 +107,9 @@ export function decodeVaultShareV2(phrase, metadata) {
     }
     return payload
   } finally {
-    framed.fill(0)
-    supplied.fill(0)
-    expected.fill(0)
+    indices.fill(0)
+    framed?.fill(0)
+    supplied?.fill(0)
+    expected?.fill(0)
   }
 }
