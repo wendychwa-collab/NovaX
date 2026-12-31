@@ -89,7 +89,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
         </View> : null}
         {stage === 2 ? <View style={styles.panel}>
           <Text style={styles.heading}>確認這份分片備份</Text>
-          <Text style={styles.body}>請確認第 {descriptor.shareIndex} 份分片已完整抄寫並獨立保存。未確認前不能進入下一份。</Text>
+          <Text style={styles.body}>請確認第 {sharePosition + 1} 份分片已完整抄寫並獨立保存。未確認前不能進入下一份。</Text>
           <Pressable style={styles.confirm} onPress={() => setAcknowledged(value => !value)}>
             <Text style={styles.confirmText}>{acknowledged ? '✓ 已確認此份備份' : '確認此份已獨立備份'}</Text>
           </Pressable>
