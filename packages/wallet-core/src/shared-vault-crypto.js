@@ -290,6 +290,47 @@ export function verifyNxmsShareAuthenticationRecord(record, authenticationRecord
   } catch { return false }
 }
 
+const NXMS_IDENTITY_CHAINS = Object.freeze(['bitcoin', 'ethereum', 'bnb', 'tron', 'solana'])
+
+function canonicalNxmsVaultIdentity(record) {
+  return JSON.stringify([
+    'NOVAX-NXMS-1-IDENTITY', 1, record.shareSetId, record.threshold,
+    record.totalShares,
+    NXMS_IDENTITY_CHAINS.map(chain => [chain, record.expectedAddresses[chain]])
+  ])
+}
+
+export function createNxmsVaultIdentityAuthenticationRecord(record, authenticationKeyHex) {
+  if (!record || typeof record.shareSetId !== 'string' || !record.shareSetId ||
+      !((record.threshold === 2 && record.totalShares === 3) ||
+        (record.threshold === 3 && record.totalShares === 5)) ||
+      !record.expectedAddresses ||
+      NXMS_IDENTITY_CHAINS.some(chain => typeof record.expectedAddresses[chain] !== 'string' ||
+        !record.expectedAddresses[chain].trim())) {
+    throw new Error('A complete five-chain NXMS-1 identity manifest is required')
+  }
+  const key = parseAuthenticationKey(authenticationKeyHex)
+  try {
+    const tag = hmac(sha256, key, new TextEncoder().encode(canonicalNxmsVaultIdentity(record)))
+    return Object.freeze({
+      scheme: 'NOVAX-NXMS-1-IDENTITY',
+      version: 1,
+      shareSetId: record.shareSetId,
+      tag: bytesToHex(tag)
+    })
+  } finally { key.fill(0) }
+}
+
+export function verifyNxmsVaultIdentityAuthenticationRecord(record, authenticationRecord, authenticationKeyHex) {
+  if (!authenticationRecord || authenticationRecord.scheme !== 'NOVAX-NXMS-1-IDENTITY' ||
+      authenticationRecord.version !== 1 || authenticationRecord.shareSetId !== record?.shareSetId ||
+      typeof authenticationRecord.tag !== 'string' || !/^[0-9a-f]{64}$/i.test(authenticationRecord.tag)) return false
+  try {
+    const expected = createNxmsVaultIdentityAuthenticationRecord(record, authenticationKeyHex)
+    return equalHexConstantTime(expected.tag, authenticationRecord.tag)
+  } catch { return false }
+}
+
 /**
  * Verify each share's separate HMAC, decode NXMS-1, then pass the exact
  * original WDK payloads to WDK combineMnemonic. No alternate Shamir math.
