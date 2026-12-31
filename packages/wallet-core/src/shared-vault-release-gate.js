@@ -1,16 +1,16 @@
 /**
  * Shared Vault cryptographic release gate.
  *
- * The current entropy-based SLIP-0039 bridge is experimental and is NOT a
- * compliant backup of a BIP-32 master seed. No production implementation has
- * yet passed the NovaX review and recovery-vector requirements, so this gate
- * intentionally fails closed. Policy/quorum code may be used independently.
+ * The experimental third-party SLIP-0039 entropy bridge is retired. NovaX now
+ * uses Tether WDK Utils' native BIP-39 Shamir implementation, but backup and
+ * restore remain disabled until authenticated share records and full
+ * five-network wallet-identity recovery checks are integrated and validated.
  */
 export const SHARED_VAULT_CRYPTO_STATUS = Object.freeze({
   enabled: false,
-  status: 'not-approved',
-  requiredSecret: 'bip32-master-seed',
-  reason: 'No audited, React-Native-compatible BIP-32 master-seed share implementation is approved.'
+  status: 'wdk-bip39-shamir-integrated-validation-pending',
+  requiredSecret: 'bip39-mnemonic',
+  reason: 'WDK Shamir is integrated; authenticated share records and five-network restore identity checks are still pending.'
 })
 
 const APPROVED_IMPLEMENTATIONS = new Set()
@@ -22,11 +22,6 @@ export function getSharedVaultCryptoStatus() {
   })
 }
 
-/**
- * Must be called before any key-share backup or restore is offered to a user.
- * There is deliberately no configuration override: an implementation must be
- * reviewed and added to the source-controlled allowlist before this can pass.
- */
 export function assertSharedVaultCryptoReady({ implementationId, secretType } = {}) {
   if (
     SHARED_VAULT_CRYPTO_STATUS.enabled !== true ||
@@ -34,7 +29,7 @@ export function assertSharedVaultCryptoReady({ implementationId, secretType } = 
     typeof implementationId !== 'string' ||
     !APPROVED_IMPLEMENTATIONS.has(implementationId)
   ) {
-    throw new Error('Shared Vault key-share backup and restore are disabled pending audited BIP-32 master-seed support')
+    throw new Error('Shared Vault backup and restore remain disabled pending authenticated WDK BIP-39 recovery validation')
   }
   return true
 }
