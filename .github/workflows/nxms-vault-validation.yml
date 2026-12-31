@@ -30,9 +30,16 @@ jobs:
           node-version: 22
       - name: Generate npm lockfile with workspace and integrity metadata
         run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
-      - name: Validate exact Shamir release and integrity lock entry
+      - name: Verify npm tarball integrity and source provenance against upstream tag
         run: |
-          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('package-lock.json','utf8')); const x=p.packages?.['node_modules/shamir-secret-sharing']; if (!x || x.version !== '0.0.4' || !x.integrity?.startsWith('sha512-')) throw new Error('Missing exact Shamir 0.0.4 SRI lock entry'); console.log({version:x.version,integrity:x.integrity});"
+          npm view shamir-secret-sharing@0.0.4 dist.integrity gitHead --json
+          mkdir -p /tmp/novax-shamir
+          npm pack shamir-secret-sharing@0.0.4 --pack-destination /tmp/novax-shamir
+          tar -xzf /tmp/novax-shamir/shamir-secret-sharing-0.0.4.tgz -C /tmp/novax-shamir
+          git clone --depth 1 --branch v0.0.4 https://github.com/privy-io/shamir-secret-sharing.git /tmp/novax-shamir/upstream
+          diff -u /tmp/novax-shamir/upstream/src/index.ts /tmp/novax-shamir/package/src/index.ts
+          grep -n -A8 'function newCoefficients' /tmp/novax-shamir/package/src/index.ts
+          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('package-lock.json','utf8')); const x=p.packages?.['node_modules/shamir-secret-sharing']; if (!x || x.version !== '0.0.4' || x.integrity !== 'sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==') throw new Error('Unexpected Shamir 0.0.4 tarball SRI'); console.log({version:x.version,integrity:x.integrity});"
       - name: Commit generated lockfile
         run: |
           git config user.name "github-actions[bot]"
