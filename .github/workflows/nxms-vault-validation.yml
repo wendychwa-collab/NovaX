@@ -49,6 +49,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - run: npm ls react-native-mmkv react-native-nitro-modules --all
       - run: npm run build:wdk --workspace @novax/mobile
       - run: npx expo prebuild --platform android --no-install
         working-directory: packages/mobile
