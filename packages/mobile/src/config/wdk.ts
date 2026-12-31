@@ -22,7 +22,7 @@ async function rpcResult(url:string,method:string):Promise<unknown>{
 }
 export async function verifyTestnetEndpoint(network:string):Promise<void>{
  if(network==='ethereum'||network==='bnb'){
-  const result=await rpcResult(RPC[network],'eth_chainId')
+  const result=await rpcResult(NOVAX_RPC_ENDPOINTS[network],'eth_chainId')
   const expected=network==='ethereum'?'0xaa36a7':'0x61'
   if(String(result).toLowerCase()!==expected)throw new Error('NovaX Shield: RPC chain ID does not match the selected testnet')
   return
