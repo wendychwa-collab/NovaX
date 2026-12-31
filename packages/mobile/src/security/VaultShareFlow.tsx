@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 export type VaultV2DisplayShare = Readonly<{
   descriptor: Readonly<{
@@ -47,7 +47,13 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') setRevealed(false)
     })
-    return () => subscription.remove()
+    // Hardware/system back is intentionally disabled during the three-stage,
+    // forward-only share ceremony. The explicit cancel action aborts and clears.
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () => true)
+    return () => {
+      subscription.remove()
+      backSubscription.remove()
+    }
   }, [])
 
   if (!current) return null
@@ -76,13 +82,18 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
         <Text style={styles.kicker}>NOVAX VAULT · NXMS-2</Text>
         <Text style={styles.title}>備份分片 {sharePosition + 1} / {descriptor.totalShares}</Text>
         <Text style={styles.progress}>階段 {stage + 1} / 3 · 每份分片獨立處理 · 已確認 {confirmed.length} / {ordered.length}</Text>
+        <View style={styles.critical}>
+          <Text style={styles.criticalTitle}>重要安全警告：Vault 助記詞不可匯出</Text>
+          <Text style={styles.criticalBody}>NovaX Vault 分片助記詞只在建立時逐份短暫顯示。完成後不可從 App、裝置或雲端重新匯出、複製或取回；遺失足夠的原始分片將無法恢復 Vault。任何一般 BIP-39 助記詞都不能代替。</Text>
+          <Text style={styles.criticalBody}>本流程只可向前，不可返回前一頁或前一階段。需要中止時，請使用頁面底部「取消並清除本次分片」。</Text>
+        </View>
         {stage === 0 ? <View style={styles.panel}>
-          <Text style={styles.heading}>獨立保存這一份分片</Text>
-          <Text style={styles.body}>請準備安全且獨立的離線備份位置。每份分片必須分開保存，不要把不同分片放在同一張照片或同一位置。</Text>
+          <Text style={styles.heading}>第一頁：不可逆安全確認</Text>
+          <Text style={styles.body}>這是 NovaX 專屬 X 分片助記詞，不是 BIP-39。請先準備獨立保存位置。每份分片必須分開保存，不要將不同分片放在同一張照片、同一文件或同一位置。離開本頁後不能返回重新查看。</Text>
         </View> : null}
         {stage === 1 ? <View style={styles.panel}>
-          <Text style={styles.heading}>NovaX 專屬分片助記詞</Text>
-          <Text style={styles.body}>共 {descriptor.wordCount} 個詞。預設遮罩，手動顯示後 8 秒自動遮罩。此助記詞只在本機記憶體中暫存。</Text>
+          <Text style={styles.heading}>第二頁：短暫顯示與獨立抄錄</Text>
+          <Text style={styles.body}>共 {descriptor.wordCount} 個詞。預設遮罩，手動顯示後 8 秒自動遮罩。不可匯出、複製、截圖保存或透過雲端同步。請只在你控制的安全環境中逐字抄錄。</Text>
           <Text style={styles.metadata}>恢復組別：{descriptor.shareSetId}{'\\n'}恢復門檻：{descriptor.threshold}-of-{descriptor.totalShares}{'\\n'}本份分片識別碼：{descriptor.shareIndex}{'\\n'}詞表：{descriptor.wordlistId}{'\\n'}字節長度：{descriptor.byteLength} bytes{'\\n'}完整性承諾：{descriptor.rootCommitment}</Text>
           <Text selectable style={styles.metadata}>公開描述資料（不含秘密，可單獨保存）：{JSON.stringify(descriptor)}</Text>
           <Text selectable={false} style={styles.phrase}>{revealed ? current.phrase : masked}</Text>
@@ -91,8 +102,8 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
           </Pressable>
         </View> : null}
         {stage === 2 ? <View style={styles.panel}>
-          <Text style={styles.heading}>確認這份分片備份</Text>
-          <Text style={styles.body}>請確認第 {sharePosition + 1} 份分片已完整抄寫並獨立保存。未確認前不能進入下一份。</Text>
+          <Text style={styles.heading}>第三頁：最終確認（不可返回）</Text>
+          <Text style={styles.body}>請確認第 {sharePosition + 1} 份分片已完整抄寫、核對並獨立保存。完成後本頁不可返回，App 不會再提供匯出或重新顯示此份助記詞。跨設備恢復只能使用同一 Vault 原始 share-set 中達到原始門檻的分片。</Text>
           <Pressable style={styles.confirm} onPress={() => setAcknowledged(value => !value)}>
             <Text style={styles.confirmText}>{acknowledged ? '✓ 已確認此份備份' : '確認此份已獨立備份'}</Text>
           </Pressable>
@@ -127,5 +138,8 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   cancel: { padding: 14, alignItems: 'center', marginTop: 8 },
   cancelText: { color: '#9aacc0', fontSize: 12 },
-  warning: { color: '#71859b', fontSize: 11, lineHeight: 17, textAlign: 'center', marginTop: 14 }
+  warning: { color: '#71859b', fontSize: 11, lineHeight: 17, textAlign: 'center', marginTop: 14 },
+  critical: { backgroundColor: '#301d1b', borderColor: '#a65b48', borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 16 },
+  criticalTitle: { color: '#ffd0bd', fontSize: 14, fontWeight: '900', marginBottom: 8 },
+  criticalBody: { color: '#f0c7b9', fontSize: 12, lineHeight: 19, marginBottom: 5 }
 })
