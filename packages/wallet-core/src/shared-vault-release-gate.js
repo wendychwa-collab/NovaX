@@ -8,9 +8,9 @@
  */
 export const SHARED_VAULT_CRYPTO_STATUS = Object.freeze({
   enabled: false,
-  status: 'nxms-authenticated-cross-device-and-five-chain-device-qa-pending',
-  requiredSecret: 'bip39-mnemonic',
-  reason: 'NXMS-1 authenticated shares, device-local SecureStore custody, a separately encrypted portable authentication-key capsule and signed five-chain address verification are implemented in development flows; physical-device Keychain/Keystore tests, cross-device drills and external security review remain mandatory.'
+  status: 'universal-vault-root-isolation-and-k-of-n-qa-pending',
+  requiredSecret: 'vault-root-secret',
+  reason: 'Vault recovery must use an isolated Vault root secret reconstructed only from original k-of-n NXMS share mnemonics. The current BIP-39-backed prototype is not compliant; ordinary BIP-39 import, HMAC-key capsules, alternate recovery credentials and post-backup secret export are prohibited. Physical-device QA and independent security review remain mandatory.'
 })
 
 const APPROVED_IMPLEMENTATIONS = new Set()
@@ -29,7 +29,7 @@ export function assertSharedVaultCryptoReady({ implementationId, secretType } = 
     typeof implementationId !== 'string' ||
     !APPROVED_IMPLEMENTATIONS.has(implementationId)
   ) {
-    throw new Error('Shared Vault backup and restore remain disabled pending authenticated encrypted WDK BIP-39 recovery and five-chain identity validation')
+    throw new Error('Shared Vault remains disabled pending isolated Vault-root recovery, universal k-of-n enforcement, BIP-39 isolation, and secret-export lock validation')
   }
   return true
 }
