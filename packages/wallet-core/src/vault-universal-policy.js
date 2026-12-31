@@ -6,7 +6,7 @@
 export const NOVAX_VAULT_POLICY_VERSION = 2
 export const NOVAX_VAULT_POLICY = Object.freeze({
   mnemonicScheme: 'NOVAX-NXMS-2',
-  dictionaryId: 'novax-nxms1-en-2048-v2',
+  dictionaryId: 'novax-nxms2-en-2048-v2',
   recoveryCredential: 'original-vault-share-mnemonics-only',
   ordinaryBip39MayRestoreVault: false,
   alternateRecoveryCredentialsAllowed: false,
