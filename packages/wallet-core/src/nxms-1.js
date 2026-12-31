@@ -8,7 +8,7 @@ export const NXMS_WORDLIST_SIZE = 2048
 export const NXMS_MIN_WORDS = 8
 export const NXMS_MAX_WORDS = 30
 export { NXMS_1_WORDLIST, NXMS_1_WORDLIST_ID }
-export const NXMS_1_WORDLIST_SHA256 = 'a1c101c9f7faccb51fe04c1c2ed9f0c027af9c57d19ff2f470ee63099a87eb80'
+export const NXMS_1_WORDLIST_SHA256 = '8e85da62a38e85585b0b5e674036709f90c7db788243686d7ed8a074c54eb954'
 const actualWordlistFingerprint = bytesToHex(sha256(new TextEncoder().encode(NXMS_1_WORDLIST.join('\n') + '\n')))
 if (actualWordlistFingerprint !== NXMS_1_WORDLIST_SHA256) throw new Error('NXMS-1 dictionary fingerprint mismatch')
 const CHECKSUM_BYTES = 4
