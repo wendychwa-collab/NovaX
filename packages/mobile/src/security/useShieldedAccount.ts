@@ -9,7 +9,8 @@ export type NovaXShieldConfirmation=(context:{intent:ShieldIntent;result:ShieldR
 export type NovaXShieldOptions=Readonly<{assessRisk?:NovaXShieldRiskAssessor;verifyReceipt?:(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean;confirm?:NovaXShieldConfirmation}>
 
 /**
- * Mobile WDK sends are fail-closed. A connected risk assessor must verify
+ * Ordinary BIP-39 WDK account adapter only; never use this account as a Vault signer.
+ * Mobile WDK sends are fail-closed. A canonical unsigned-payload builder and connected risk assessor must verify
  * recipient, contract (where applicable), simulation and network before a
  * separate explicit confirmation can reach account.send().
  */
