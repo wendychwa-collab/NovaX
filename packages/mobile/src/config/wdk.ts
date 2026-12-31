@@ -3,7 +3,7 @@ const BTC_ELECTRUM_HOST='bitcoin-testnet.blockstream.info'
 const BITCOIN_TESTNET_GENESIS='000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943'
 const TRON_SHASTA_CHAIN_ID='0x94a9059e'
 const BITCOIN_CONFIG={network:'testnet',type:'p2wpkh',client:{type:'electrum',clientConfig:{host:BTC_ELECTRUM_HOST,port:50002,protocol:'tls'}}}
-export const NOVAX_RPC_ENDPOINTS={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',solana:'https://api.devnet.solana.com'} as const
+export const NOVAX_RPC_ENDPOINTS={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',solana:'https://api.devnet.solana.com',bitcoin:'https://bitcoin-testnet.blockstream.info'} as const
 export const NOVAX_NETWORKS=[{id:'ethereum',label:'Ethereum Sepolia',chainId:11155111},{id:'bnb',label:'BNB Chain Testnet',chainId:97},{id:'tron',label:'TRON Shasta',chainId:'shasta'},{id:'bitcoin',label:'Bitcoin Testnet',chainId:'testnet'},{id:'solana',label:'Solana Devnet',chainId:'devnet'}] as const
 export const wdkConfigs:WdkConfigs={networks:{
 ethereum:{blockchain:'ethereum',config:{provider:NOVAX_RPC_ENDPOINTS.ethereum,chainId:11155111}},
