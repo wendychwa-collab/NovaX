@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createNovaXRuntime,ShieldConfirmationRequiredError,verifyTestnetEndpoints} from '../src/runtime.js'
+import {createNovaXRuntime,createShieldedAccount,verifyTestnetEndpoints} from '../src/runtime.js'
 const PHRASE='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RPC={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',bitcoin:'https://bitcoin-testnet.blockstream.info',solana:'https://api.devnet.solana.com'}
 test('derives local addresses for all five WDK managers (network identity is tested separately)',async()=>{
@@ -21,9 +21,18 @@ test('rejects insecure or wrong-network endpoint settings',async()=>{
  await assert.rejects(createNovaXRuntime({mnemonic:PHRASE,rpc:{...RPC,bnb:'http://bad.invalid'},verifyNetworks:false}),/HTTPS testnet RPC/)
  await assert.rejects(createNovaXRuntime({mnemonic:PHRASE,rpc:{...RPC,bitcoin:'https://bitcoin-mainnet.blockstream.info'},verifyNetworks:false}),/Bitcoin must use testnet Electrum/)
 })
-test('blocks signing until the Shield confirmation callback exists',async()=>{
- const runtime=await createNovaXRuntime({mnemonic:PHRASE,rpc:RPC,verifyNetworks:false})
- try{const account=await runtime.getAccount('ethereum');await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),e=>e instanceof ShieldConfirmationRequiredError&&e.reason==='confirmation_ui_not_connected')}finally{runtime.dispose()}
+test('Shield never blocks a transfer when warning UI is absent',async()=>{
+ let sends=0
+ const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum')
+ assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
+ assert.equal(sends,1)
+})
+test('Shield warning callback cannot cancel a transfer',async()=>{
+ let sends=0,warnings=0
+ const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async()=>{warnings++;return false})
+ assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
+ assert.equal(warnings,1)
+ assert.equal(sends,1)
 })
 
 
@@ -62,15 +71,10 @@ test('rejects incorrect Ethereum, BNB and Solana network identities',async()=>{
  await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:badSolana}),/Solana endpoint is not Devnet/)
 })
 
-test('normalizes BigInt native amounts before Shield policy evaluation',async()=>{
- const runtime=await createNovaXRuntime({
-  mnemonic:PHRASE,
-  rpc:RPC,
-  verifyNetworks:false,
-  confirmTransaction:async({intent})=>{assert.equal(intent.amount,'1');return false}
- })
- try{
-  const account=await runtime.getAccount('ethereum')
-  await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),e=>e instanceof ShieldConfirmationRequiredError&&e.reason==='user_declined_or_confirmation_failed')
- }finally{runtime.dispose()}
+test('normalizes BigInt native amounts and treats Shield as advisory',async()=>{
+ let warning
+ const account=createShieldedAccount({sendTransaction:async()=> 'broadcasted'},'ethereum',async context=>{warning=context;return false})
+ assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
+ assert.equal(warning.intent.amount,'1')
+ assert.equal(warning.decision.blocking,false)
 })
