@@ -17,11 +17,11 @@ function entropyHex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,
  * imported into the React Native bundle until the crypto backend is replaced
  * with a reviewed, React-Native-compatible implementation.
  */
-export function splitMnemonicToSlip39Shares(mnemonic,{threshold=3,shares=5}={}){
+export function splitMnemonicToSlip39Shares(mnemonic,{threshold=3,shares=5,passphrase=''}={}){
   if(!Number.isInteger(threshold)||!Number.isInteger(shares)||threshold<2||shares<threshold||shares>MAX_SHARES)throw new Error('Invalid SLIP-0039 threshold or share count')
   const entropy=entropyBytesFromMnemonic(mnemonic)
   const scheme=Slip39.fromArray(Array.from(entropy),{
-    passphrase:'',
+    passphrase,
     threshold:1,
     groups:[[threshold,shares,'NovaX Shared Vault']],
     iterationExponent:0,
@@ -44,11 +44,11 @@ export function validateSlip39MnemonicShare(mnemonic){
   return Slip39.validateMnemonic(mnemonic.trim())
 }
 
-export function combineSlip39MnemonicShares(shares){
+export function combineSlip39MnemonicShares(shares,{passphrase=''}={}){
   if(!Array.isArray(shares)||shares.length<2)throw new Error('At least two SLIP-0039 shares are required')
   const mnemonics=shares.map(item=>typeof item==='string'?item.trim():item?.mnemonic?.trim())
   if(mnemonics.some(value=>!value||!validateSlip39MnemonicShare(value)))throw new Error('Invalid SLIP-0039 mnemonic or checksum')
-  const recovered=Slip39.recoverSecret(mnemonics,'')
+  const recovered=Slip39.recoverSecret(mnemonics,passphrase)
   const phrase=entropyToMnemonic(entropyHex(Uint8Array.from(recovered)))
   if(!validateMnemonic(phrase))throw new Error('Recovered secret is not a valid BIP-39 wallet entropy')
   return phrase
