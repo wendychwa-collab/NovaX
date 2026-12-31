@@ -3,6 +3,7 @@ import { validateMnemonic } from 'bip39'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { encodeWdkShareToNxms, decodeNxmsToWdkShare, NXMS_SCHEME, NXMS_VERSION, NXMS_1_WORDLIST_ID } from './nxms-1.js'
 
 const SCHEME = 'WDK-SHAMIR-BIP39'
 const VERSION = 1
@@ -176,4 +177,117 @@ export async function combineShamirMnemonicShares(shares, { verifyShare } = {}) 
 
 export function validateRecoveredBip39Phrase(mnemonic) {
   return typeof mnemonic === 'string' && validateMnemonic(mnemonic.trim().normalize('NFKD'))
+}
+
+
+/**
+ * Generate native NXMS-1 shares using WDK Shamir without changing its
+ * underlying split algorithm. The encoded phrase is a reversible transport
+ * representation of the complete opaque WDK share bytes.
+ */
+export async function splitMnemonicToNxmsShamirShares(mnemonic, { threshold = 3, shares = 5 } = {}) {
+  const rawRecords = await splitMnemonicToShamirShares(mnemonic, { threshold, shares })
+  return rawRecords.map((record) => {
+    const encoded = encodeWdkShareToNxms(record.share)
+    return Object.freeze({
+      scheme: NXMS_SCHEME,
+      version: NXMS_VERSION,
+      shareSetId: record.shareSetId,
+      index: record.index,
+      threshold: record.threshold,
+      totalShares: record.totalShares,
+      share: encoded.phrase,
+      shareMetadata: Object.freeze({
+        scheme: NXMS_SCHEME,
+        version: NXMS_VERSION,
+        byteLength: encoded.byteLength,
+        wordCount: encoded.wordCount,
+        wordlistId: NXMS_1_WORDLIST_ID
+      })
+    })
+  })
+}
+
+function canonicalNxmsShareRecord(record) {
+  return JSON.stringify([
+    record.scheme, record.version, record.shareSetId, record.index,
+    record.threshold, record.totalShares, record.share, record.shareMetadata
+  ])
+}
+
+/** HMAC authenticates both the complete phrase and its decoding metadata. */
+export function createNxmsShareAuthenticationRecord(record, authenticationKeyHex) {
+  if (!record || record.scheme !== NXMS_SCHEME || record.version !== NXMS_VERSION ||
+      typeof record.shareSetId !== 'string' || !record.shareSetId ||
+      !Number.isInteger(record.index) || !Number.isInteger(record.threshold) ||
+      !Number.isInteger(record.totalShares) || record.index < 1 ||
+      record.threshold < 2 || record.totalShares < record.threshold ||
+      record.index > record.totalShares || typeof record.share !== 'string' ||
+      !record.shareMetadata || record.shareMetadata.scheme !== NXMS_SCHEME ||
+      record.shareMetadata.version !== NXMS_VERSION ||
+      record.shareMetadata.wordlistId !== NXMS_1_WORDLIST_ID) {
+    throw new Error('Invalid NXMS-1 share record for authentication')
+  }
+  // Decode before authenticating to reject malformed vocabulary, checksum,
+  // word count, and payload metadata at the record boundary.
+  decodeNxmsToWdkShare(record.share, record.shareMetadata)
+  const key = parseAuthenticationKey(authenticationKeyHex)
+  try {
+    const tag = hmac(sha256, key, new TextEncoder().encode(canonicalNxmsShareRecord(record)))
+    return Object.freeze({
+      scheme: NXMS_SCHEME, version: NXMS_VERSION,
+      shareSetId: record.shareSetId, index: record.index, tag: bytesToHex(tag)
+    })
+  } finally { key.fill(0) }
+}
+
+export function verifyNxmsShareAuthenticationRecord(record, authenticationRecord, authenticationKeyHex) {
+  if (!authenticationRecord || authenticationRecord.scheme !== NXMS_SCHEME ||
+      authenticationRecord.version !== NXMS_VERSION ||
+      authenticationRecord.shareSetId !== record?.shareSetId ||
+      authenticationRecord.index !== record?.index ||
+      typeof authenticationRecord.tag !== 'string' ||
+      !/^[0-9a-f]{64}$/i.test(authenticationRecord.tag)) return false
+  try {
+    const expected = createNxmsShareAuthenticationRecord(record, authenticationKeyHex)
+    return equalHexConstantTime(expected.tag, authenticationRecord.tag)
+  } catch { return false }
+}
+
+/**
+ * Verify each share's separate HMAC, decode NXMS-1, then pass the exact
+ * original WDK payloads to WDK combineMnemonic. No alternate Shamir math.
+ */
+export async function combineNxmsShamirMnemonicShares(shares, { verifyShare } = {}) {
+  if (!Array.isArray(shares) || shares.length < 2 ||
+      shares.some((item) => !item || typeof item !== 'object')) {
+    throw new Error('At least two authenticated NXMS-1 shares are required')
+  }
+  const first = shares[0]
+  if (first.scheme !== NXMS_SCHEME || first.version !== NXMS_VERSION ||
+      !first.shareSetId || shares.some((item) =>
+        item.scheme !== NXMS_SCHEME || item.version !== NXMS_VERSION ||
+        item.shareSetId !== first.shareSetId || item.threshold !== first.threshold ||
+        item.totalShares !== first.totalShares)) {
+    throw new Error('NXMS-1 shares do not belong to the same recovery set')
+  }
+  if (!Number.isInteger(first.threshold) || first.threshold < 2 ||
+      shares.length < first.threshold) {
+    throw new Error('Not enough shares to meet the recovery threshold')
+  }
+  if (shares.some((item) => !Number.isInteger(item.index) ||
+      item.index < 1 || item.index > first.totalShares) ||
+      new Set(shares.map((item) => item.index)).size !== shares.length) {
+    throw new Error('Invalid or duplicate NXMS-1 share indexes')
+  }
+  if (typeof verifyShare !== 'function') {
+    throw new Error('An authenticated NXMS-1 share verifier is required')
+  }
+  const authenticated = await Promise.all(shares.map((item) => verifyShare(item.share, item)))
+  if (!authenticated.every((result) => result === true)) {
+    throw new Error('NXMS-1 share authentication failed')
+  }
+  const rawShares = shares.map((item) => decodeNxmsToWdkShare(item.share, item.shareMetadata))
+  const phrase = await combineMnemonic(rawShares)
+  return normalizeMnemonic(phrase)
 }
