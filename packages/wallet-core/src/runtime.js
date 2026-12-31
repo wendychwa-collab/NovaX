@@ -71,7 +71,7 @@ export function createShieldedAccount(account,chain,onShieldWarning){
   }})
 }
 /** Only the local client passes unlocked phrases here. WDK receives zeroizable BIP-39 seed bytes, never the phrase string. */
-export async function createNovaXRuntime({mnemonic,bip39Passphrase='',rpc,onShieldWarning,confirmTransaction,verifyNetworks=true}){
+export async function createBip39WalletRuntime({mnemonic,bip39Passphrase='',rpc,onShieldWarning,confirmTransaction,verifyNetworks=true}){
   if(!validateMnemonic(mnemonic))throw new Error('A valid unlocked mnemonic is required')
   if(typeof bip39Passphrase!=='string')throw new Error('BIP-39 passphrase must be a string')
   for(const chain of CHAINS){const endpoint=rpc?.[chain];if(typeof endpoint!=='string'||!endpoint.startsWith('https://'))throw new Error(`Missing HTTPS testnet RPC for ${chain}`)}
@@ -132,7 +132,7 @@ export async function deriveFiveChainAddresses({
   rpc,
   verifyNetworks = true
 }) {
-  const runtime = await createNovaXRuntime({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
+  const runtime = await createBip39WalletRuntime({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
   try {
     const addresses = {}
     for (const chain of CHAINS) addresses[chain] = await runtime.getAddress(chain)
@@ -166,3 +166,7 @@ export async function verifyRecoveredWalletAddresses({
   }
   return recovered
 }
+
+
+/** @deprecated Ordinary BIP-39 wallet compatibility alias. Never use for Vault. */
+export const createNovaXRuntime = createBip39WalletRuntime
