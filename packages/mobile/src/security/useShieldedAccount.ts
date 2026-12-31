@@ -1,16 +1,14 @@
 import { useCallback } from 'react'
 import { useAccount } from '@tetherto/wdk-react-native-core'
-import { executeWithShield, type ShieldIntent } from '@novax/shield'
+import { executeWithShield, type ShieldIntent, type ShieldResult } from '@novax/shield'
 import type { NovaXChain, NovaXMobileAccount, NovaXMobileTransaction } from '@novax/wallet-core/mobile-contract'
 import { verifyTestnetEndpoint } from '../config/wdk'
 
-export type NovaXShieldWarning = (context: { intent: ShieldIntent; result: { decision: 'warn'; severity: 'info'|'low'|'medium'|'high'|'critical'; reason: string; blocking: false } }) => Promise<unknown> | unknown
+export type NovaXShieldWarning = (context: { intent: ShieldIntent; result: ShieldResult }) => Promise<boolean> | boolean
 
 /**
- * The React Native WDK adapter uses the same advisory-only NovaX Shield policy
- * package as the Node WDK middleware. Shield warnings never veto a send.
- * Network identity checks and reliable fee estimation remain independent
- * execution prerequisites; they are not Shield risk decisions.
+ * WDK sends are fail-closed behind Shield. A real confirmation UI must return
+ * literal true; absent, declined or failed confirmation never reaches account.send.
  */
 export function useShieldedAccount(network: NovaXChain, accountIndex = 0, onShieldWarning?: NovaXShieldWarning): NovaXMobileAccount {
   const account = useAccount({ network, accountIndex })
@@ -46,7 +44,7 @@ export function useShieldedAccount(network: NovaXChain, accountIndex = 0, onShie
     }
     return executeWithShield({
       intent,
-      onWarning: onShieldWarning,
+      confirm: onShieldWarning,
       execute: () => account.send(transaction as Parameters<typeof account.send>[0])
     })
   }, [account.send, onShieldWarning, network])
