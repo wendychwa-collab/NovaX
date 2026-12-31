@@ -46,10 +46,10 @@ import { NXMS_1_WORDLIST, NXMS_1_WORDLIST_ID } from '../src/nxms-1-wordlist.js'
 test('NovaX fixed dictionary has exactly 2048 stable, unique ASCII entries', () => {
   assert.equal(NXMS_1_WORDLIST.length, 2048)
   assert.equal(new Set(NXMS_1_WORDLIST).size, 2048)
-  assert.equal(NXMS_1_WORDLIST_ID, 'novax-nxms1-en-2048-v1')
-  assert.ok(NXMS_1_WORDLIST.every((word) => /^[a-z]{6}$/.test(word)))
-  assert.equal(NXMS_1_WORDLIST[0], 'braand')
-  assert.equal(NXMS_1_WORDLIST[2047], 'trooth')
+  assert.equal(NXMS_1_WORDLIST_ID, 'novax-nxms1-en-2048-v2')
+  assert.ok(NXMS_1_WORDLIST.every((word) => /^[a-z]{7}$/.test(word)))
+  assert.equal(NXMS_1_WORDLIST[0], 'tuvufuh')
+  assert.equal(NXMS_1_WORDLIST[2047], 'gumekeh')
 })
 
 test('default NXMS-1 encoder uses the frozen NovaX dictionary', () => {
