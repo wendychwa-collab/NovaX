@@ -57,7 +57,7 @@ function toIntent(chain,method,args){
   if(data&&data!=='0x'&&data!=='0x0')return{chain,operation:'contract_call',to,data,decoded:false}
   return{chain,operation:chain==='bitcoin'?'bitcoin_transfer':`${chain}_transfer`,to,amount:normalizeAmount(input.value??input.amount),decoded:true}
 }
-export function createShieldedAccount(account,chain,onShieldWarning){
+export function createShieldedAccount(account,chain,onShieldWarning,assessShieldRisk){
   return new Proxy(account,{get(target,property){
     const value=Reflect.get(target,property,target)
     if(typeof property!=='string'||!SIGNING_METHODS.has(property)||typeof value!=='function')return typeof value==='function'?value.bind(target):value
@@ -65,6 +65,7 @@ export function createShieldedAccount(account,chain,onShieldWarning){
       const intent=toIntent(chain,property,args)
       return executeWithShield({
         intent,
+        assessRisk:assessShieldRisk,
         confirm:onShieldWarning,
         execute:()=>Reflect.apply(value,target,args)
       })
@@ -72,7 +73,7 @@ export function createShieldedAccount(account,chain,onShieldWarning){
   }})
 }
 /** Only the local client passes unlocked phrases here. WDK receives zeroizable BIP-39 seed bytes, never the phrase string. */
-export async function createBip39WalletRuntime({mnemonic,bip39Passphrase='',rpc,onShieldWarning,confirmTransaction,verifyNetworks=true}){
+export async function createBip39WalletRuntime({mnemonic,bip39Passphrase='',rpc,onShieldWarning,confirmTransaction,assessShieldRisk,verifyNetworks=true}){
   if(!validateMnemonic(mnemonic))throw new Error('A valid unlocked mnemonic is required')
   if(typeof bip39Passphrase!=='string')throw new Error('BIP-39 passphrase must be a string')
   for(const chain of CHAINS){const endpoint=rpc?.[chain];if(typeof endpoint!=='string'||!endpoint.startsWith('https://'))throw new Error(`Missing HTTPS testnet RPC for ${chain}`)}
@@ -90,7 +91,7 @@ export async function createBip39WalletRuntime({mnemonic,bip39Passphrase='',rpc,
       .registerWallet('tron',WalletManagerTron,{provider:rpc.tron})
       .registerWallet('bitcoin',WalletManagerBtc,{network:'testnet',type:'p2wpkh',client:BTC_TESTNET_CLIENT})
       .registerWallet('solana',WalletManagerSolana,{provider:rpc.solana,commitment:'confirmed'})
-    for(const chain of CHAINS)wdk.registerMiddleware(chain,async account=>createShieldedAccount(account,chain,onShieldWarning||confirmTransaction))
+    for(const chain of CHAINS)wdk.registerMiddleware(chain,async account=>createShieldedAccount(account,chain,onShieldWarning||confirmTransaction,assessShieldRisk))
   }catch(error){wdk?.dispose();seed.fill(0);throw error}
   let disposed=false
   async function getAccount(chain,index=0){
