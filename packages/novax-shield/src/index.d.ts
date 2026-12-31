@@ -1,6 +1,6 @@
 export const ShieldDecision:Readonly<{ALLOW:'allow';WARN:'warn';BLOCK:'block'}>
 export const ShieldSeverity:Readonly<{INFO:'info';LOW:'low';MEDIUM:'medium';HIGH:'high';CRITICAL:'critical'}>
-export type ShieldIntent={chain:string;operation:string;to:string;amount?:string;assetContract?:string;decoded?:boolean;data?:string}
+export type ShieldIntent={chain:string;operation:string;to:string;amount?:string;assetContract?:string;decoded?:boolean;data?:string;canonicalPayloadBase64?:string}
 export type ShieldResult={decision:'warn'|'block';severity:'info'|'low'|'medium'|'high'|'critical';reason:string;blocking:boolean}
 export type ShieldRiskAssessment={status:'complete';assessmentId:string;transactionDigest:string;receiptBase64:string;decision:'allow'|'warn'|'block';reason?:string;severity?:'info'|'low'|'medium'|'high'|'critical';recipientRisk:'clear'|'flagged'|'unknown';contractStatus:'verified'|'not-applicable'|'unknown';simulationStatus:'success'|'not-applicable'|'reverted'|'unknown';networkStatus:'verified'|'mismatch'|'unknown'}
 export class ShieldBlockedError extends Error {readonly reason:string;readonly result:ShieldResult}
