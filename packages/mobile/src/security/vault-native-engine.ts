@@ -38,13 +38,13 @@ export const vaultNativeEngine = Object.freeze({
   async deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>) {
     return nativeModule().deriveAddress(input)
   },
-  async signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>) {
+  async signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transactionBase64: string }>) {
     return nativeModule().signEvmTransaction(input)
   },
   async signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>) {
     return nativeModule().signTronTransaction(input)
   },
-  async signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbt: Uint8Array }>) {
+  async signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbtBase64: string }>) {
     return nativeModule().signBitcoinPsbt(input)
   },
   async signSolanaTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>) {
