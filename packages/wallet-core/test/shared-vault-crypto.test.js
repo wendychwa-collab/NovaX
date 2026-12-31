@@ -192,3 +192,40 @@ test('NXMS five-chain identity manifest is HMAC-bound and rejects altered addres
     ...record, expectedAddresses: { ethereum: record.expectedAddresses.ethereum }
   }, key), /five-chain/)
 })
+
+
+test('simulated second-device restore combines threshold shares using only portable encrypted auth capsule', async () => {
+  const shares = await splitMnemonicToNxmsShamirShares(bip39_12, { threshold: 3, shares: 5 })
+  const originalDeviceKey = generateShareAuthenticationKey()
+  const shareAuthRecords = shares.map(share => createNxmsShareAuthenticationRecord(share, originalDeviceKey))
+  const expectedAddresses = {
+    bitcoin: 'tb1qnovaxoriginaldeviceaddress0000000000000',
+    ethereum: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    bnb: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    tron: 'TOriginalDeviceTronAddress123456789012',
+    solana: 'OriginalDeviceSolanaAddress111111111111'
+  }
+  const manifest = {
+    shareSetId: shares[0].shareSetId,
+    threshold: 3,
+    totalShares: 5,
+    expectedAddresses
+  }
+  const identityAuth = createNxmsVaultIdentityAuthenticationRecord(manifest, originalDeviceKey)
+  const capsule = createNxmsAuthenticationKeyCapsule(originalDeviceKey, passphrase)
+
+  // Simulate a fresh device: it has no local SecureStore key and imports only
+  // the separately encrypted capsule plus three independently collected shares.
+  const secondDeviceKey = restoreNxmsAuthenticationKeyFromCapsule(capsule, passphrase)
+  assert.equal(secondDeviceKey, originalDeviceKey)
+  assert.equal(verifyNxmsVaultIdentityAuthenticationRecord(manifest, identityAuth, secondDeviceKey), true)
+  const verifyShare = async (_phrase, record) => verifyNxmsShareAuthenticationRecord(
+    record, shareAuthRecords.find(item => item.index === record.index), secondDeviceKey
+  )
+  const recovered = await combineNxmsShamirMnemonicShares(shares.slice(0, 3), { verifyShare })
+  assert.equal(recovered, bip39_12)
+  assert.equal(verifyNxmsVaultIdentityAuthenticationRecord({
+    ...manifest,
+    expectedAddresses: { ...expectedAddresses, tron: expectedAddresses.tron + 'tampered' }
+  }, identityAuth, secondDeviceKey), false)
+})
