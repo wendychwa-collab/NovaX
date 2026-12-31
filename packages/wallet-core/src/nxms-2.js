@@ -45,7 +45,14 @@ function indicesToBytes(indices, byteLength) {
   return Uint8Array.from(out)
 }
 
-function checksum(bytes) { return sha256(bytes).slice(0, CHECKSUM_BYTES) }
+function checksum(bytes) {
+  const fullDigest = sha256(bytes)
+  try {
+    return fullDigest.slice(0, CHECKSUM_BYTES)
+  } finally {
+    fullDigest.fill(0)
+  }
+}
 
 /** Encode one opaque Shamir share. Public descriptor metadata is deliberately separate. */
 export function encodeVaultShareV2(shareBytes) {
