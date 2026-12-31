@@ -25,13 +25,13 @@ test('rejects insecure or wrong-network endpoint settings',async()=>{
 test('Shield blocks a transfer when the real risk engine is not connected',async()=>{
  let sends=0
  const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum')
- await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),/risk_engine_not_connected/)
+ await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),/canonical_transaction_payload_not_connected/)
  assert.equal(sends,0)
 })
 test('Shield declined confirmation blocks the transfer',async()=>{
  let sends=0,warnings=0
  const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async()=>{warnings++;return false},async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
- await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),/confirmation/)
+ await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),/confirmation/)
  assert.equal(warnings,1)
  assert.equal(sends,0)
 })
@@ -75,7 +75,7 @@ test('rejects incorrect Ethereum, BNB and Solana network identities',async()=>{
 test('normalizes BigInt native amounts and requires explicit Shield confirmation',async()=>{
  let warning
  const account=createShieldedAccount({sendTransaction:async()=> 'broadcasted'},'ethereum',async context=>{warning=context;return true},async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
- assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
+ assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),'broadcasted')
  assert.equal(warning.intent.amount,'1')
  assert.equal(warning.result.blocking,false)
 })
@@ -85,9 +85,9 @@ test('the same Shield middleware requires explicit confirmation on all five chai
  const samples={
   ethereum:{to:'0x0000000000000000000000000000000000000001',value:1n},
   bnb:{to:'0x0000000000000000000000000000000000000001',value:1n},
-  tron:{to:'TJRabPrwbZy45sbavfcj4b6fgZw9tseC6',amount:'1'},
-  bitcoin:{to:'tb1qfm7v6q9s0k4n2p8r5w3x6c9d7e2f4g5h6j7k8l',amount:'1'},
-  solana:{to:'11111111111111111111111111111111',amount:'1'}
+  tron:{to:'TJRabPrwbZy45sbavfcj4b6fgZw9tseC6',amount:'1',unsignedPayloadBase64:'AQIDBA=='},
+  bitcoin:{to:'tb1qfm7v6q9s0k4n2p8r5w3x6c9d7e2f4g5h6j7k8l',amount:'1',unsignedPayloadBase64:'AQIDBA=='},
+  solana:{to:'11111111111111111111111111111111',amount:'1',unsignedPayloadBase64:'AQIDBA=='}
  }
  for(const chain of ['ethereum','bnb','tron','bitcoin','solana']){
   let sent=0,warned=0
