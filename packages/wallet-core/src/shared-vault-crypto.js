@@ -9,6 +9,39 @@ const SCHEME = 'WDK-SHAMIR-BIP39'
 const VERSION = 1
 const AUTH_TAG_BYTES = 32
 
+const NXMS_AUTH_KEY_CAPSULE_SCHEME = 'NOVAX-NXMS-1-AUTH-KEY'
+const NXMS_AUTH_KEY_CAPSULE_VERSION = 1
+
+/**
+ * Portable, separately encrypted copy of the HMAC key. Never bundle this
+ * capsule with the set of share phrases; store it in a different location.
+ * The passphrase is user supplied and is never persisted by this module.
+ */
+export function createNxmsAuthenticationKeyCapsule(authenticationKeyHex, recoveryPassphrase) {
+  assertEncryptionPassphrase(recoveryPassphrase)
+  const key = parseAuthenticationKey(authenticationKeyHex)
+  key.fill(0)
+  return Object.freeze({
+    scheme: NXMS_AUTH_KEY_CAPSULE_SCHEME,
+    version: NXMS_AUTH_KEY_CAPSULE_VERSION,
+    cipher: 'WDK-AES-256-GCM-SCRYPT',
+    payload: wdkEncrypt(authenticationKeyHex, recoveryPassphrase)
+  })
+}
+
+export function restoreNxmsAuthenticationKeyFromCapsule(capsule, recoveryPassphrase) {
+  assertEncryptionPassphrase(recoveryPassphrase)
+  if (!capsule || capsule.scheme !== NXMS_AUTH_KEY_CAPSULE_SCHEME ||
+      capsule.version !== NXMS_AUTH_KEY_CAPSULE_VERSION ||
+      capsule.cipher !== 'WDK-AES-256-GCM-SCRYPT' || typeof capsule.payload !== 'string') {
+    throw new Error('Invalid NXMS-1 authentication-key recovery capsule')
+  }
+  const keyHex = wdkDecrypt(capsule.payload, recoveryPassphrase)
+  const key = parseAuthenticationKey(keyHex)
+  key.fill(0)
+  return keyHex
+}
+
 function canonicalShareRecord(record) {
   return JSON.stringify([record.scheme, record.version, record.shareSetId, record.index, record.threshold, record.totalShares, record.share])
 }
