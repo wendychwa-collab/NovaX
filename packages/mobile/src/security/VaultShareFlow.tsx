@@ -4,7 +4,11 @@ import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 export type VaultDisplayShare = Readonly<{
   index: number
   share: string
-  shareMetadata: Readonly<{ wordCount: number }>
+  shareSetId: string
+  threshold: number
+  totalShares: number
+  shareMetadata: Readonly<{ byteLength: number; wordCount: number; wordlistId: string }>
+  authenticationRecord: Readonly<{ tag: string }>
 }>
 
 type Props = Readonly<{
@@ -78,6 +82,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
           <View style={styles.panel}>
             <Text style={styles.heading}>NovaX 專屬恢復詞</Text>
             <Text style={styles.body}>共 {current.shareMetadata.wordCount} 個詞。預設遮罩，點擊後僅短暫顯示 8 秒。</Text>
+            <Text selectable style={styles.metadata}>恢復組別：{current.shareSetId}{'\\n'}門檻：{current.threshold}-of-{current.totalShares}{'\\n'}分片編號：{current.index}{'\\n'}原始資料長度：{current.shareMetadata.byteLength} bytes{'\\n'}詞表版本：{current.shareMetadata.wordlistId}{'\\n'}HMAC 驗證標記：{current.authenticationRecord.tag}</Text>
             <Text selectable={revealed} style={styles.phrase}>{revealed ? current.share : masked}</Text>
             <Pressable style={styles.secondary} onPress={() => setRevealed((value) => !value)}>
               <Text style={styles.secondaryText}>{revealed ? '立即遮罩' : '短暫顯示恢復詞'}</Text>
@@ -112,6 +117,7 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: '#101b29', borderColor: '#293b50', borderWidth: 1, borderRadius: 18, padding: 18, marginBottom: 14 },
   heading: { color: '#edf4fb', fontSize: 17, fontWeight: '700', marginBottom: 12 },
   body: { color: '#a8b8c9', fontSize: 13, lineHeight: 21, marginBottom: 14 },
+  metadata: { color: '#8fa6bd', backgroundColor: '#0a121e', borderRadius: 10, padding: 12, fontSize: 10, lineHeight: 17, marginBottom: 12 },
   phrase: { color: '#f5d9a8', backgroundColor: '#080f19', borderRadius: 12, padding: 16, fontSize: 15, lineHeight: 26, marginBottom: 12 },
   primary: { backgroundColor: '#c1d7ec', borderRadius: 11, padding: 15, alignItems: 'center', marginTop: 8 },
   primaryText: { color: '#0c1724', fontWeight: '800' },
