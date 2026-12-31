@@ -12,7 +12,7 @@ export default function VaultScreen() {
       <MobileScreen
         eyebrow="NovaX Vault · Security Test Mode"
         title={t('vaultTitle')}
-        subtitle="Vault 模組已開放檢視與安全邊界測試；真實密鑰操作仍由原生安全閘門保護。"
+        subtitle="Vault 目前僅開放介面與安全邊界檢視；原生秘密操作尚未實作，所有真實密鑰操作保持關閉。"
       >
         <MobileCard title="安全測試入口">
           <MobileStatus label="Vault 模組入口" value="已開放" tone="ready" />
@@ -39,7 +39,7 @@ export default function VaultScreen() {
           detail="WDK 只處理公開地址、餘額、費用、未簽名交易，以及用戶已授權的簽名交易廣播。Vault 根密鑰、分片助記詞、私鑰、Seed、派生中間材料與三段式密碼不得進入 WDK 或 React Native bridge。"
         >
           <MobileStatus label="WDK 私鑰 / Seed 匯入簽名路徑" value="禁止用於 Vault" tone="blocked" />
-          <MobileStatus label="原生引擎簽名介面" value="唯一允許的 Vault 簽名路徑" tone="ready" />
+          <MobileStatus label="原生引擎簽名介面" value="唯一允許路徑；原生实现尚未完成" tone="blocked" />
         </MobileCard>
         <MobileCard
           title={t('transactionPassword')}
