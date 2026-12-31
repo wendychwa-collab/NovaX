@@ -74,10 +74,10 @@ test('rejects incorrect Ethereum, BNB and Solana network identities',async()=>{
 
 test('normalizes BigInt native amounts and requires explicit Shield confirmation',async()=>{
  let warning
- const account=createShieldedAccount({sendTransaction:async()=> 'broadcasted'},'ethereum',async context=>{warning=context;return true},async()=>CLEAR_SHIELD_ASSESSMENT)
+ const account=createShieldedAccount({sendTransaction:async()=> 'broadcasted'},'ethereum',async context=>{warning=context;return true},async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
  assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
  assert.equal(warning.intent.amount,'1')
- assert.equal(warning.decision.blocking,false)
+ assert.equal(warning.result.blocking,false)
 })
 
 
@@ -93,7 +93,7 @@ test('the same Shield middleware requires explicit confirmation on all five chai
   let sent=0,warned=0
   const account=createShieldedAccount({
    sendTransaction:async()=>{sent++;return chain+'-broadcasted'}
-  },chain,async context=>{warned++;assert.equal(context.chain,chain);assert.equal(context.decision.blocking,false);return true},async()=>CLEAR_SHIELD_ASSESSMENT)
+  },chain,async context=>{warned++;assert.equal(context.intent.chain,chain);assert.equal(context.result.blocking,false);return true},async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
   assert.equal(await account.sendTransaction(samples[chain]),chain+'-broadcasted')
   assert.equal(warned,1,chain+' should emit one advisory warning')
   assert.equal(sent,1,chain+' send must not be vetoed by the warning callback')
