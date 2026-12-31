@@ -21,18 +21,18 @@ test('rejects insecure or wrong-network endpoint settings',async()=>{
  await assert.rejects(createNovaXRuntime({mnemonic:PHRASE,rpc:{...RPC,bnb:'http://bad.invalid'},verifyNetworks:false}),/HTTPS testnet RPC/)
  await assert.rejects(createNovaXRuntime({mnemonic:PHRASE,rpc:{...RPC,bitcoin:'https://bitcoin-mainnet.blockstream.info'},verifyNetworks:false}),/Bitcoin must use testnet Electrum/)
 })
-test('Shield never blocks a transfer when warning UI is absent',async()=>{
+test('Shield blocks a transfer when confirmation UI is absent',async()=>{
  let sends=0
  const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum')
- assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
- assert.equal(sends,1)
+ await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),/confirmation/)
+ assert.equal(sends,0)
 })
-test('Shield warning callback cannot cancel a transfer',async()=>{
+test('Shield declined confirmation blocks the transfer',async()=>{
  let sends=0,warnings=0
  const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async()=>{warnings++;return false})
- assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
+ await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),/confirmation/)
  assert.equal(warnings,1)
- assert.equal(sends,1)
+ assert.equal(sends,0)
 })
 
 
@@ -71,16 +71,16 @@ test('rejects incorrect Ethereum, BNB and Solana network identities',async()=>{
  await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:badSolana}),/Solana endpoint is not Devnet/)
 })
 
-test('normalizes BigInt native amounts and treats Shield as advisory',async()=>{
+test('normalizes BigInt native amounts and requires explicit Shield confirmation',async()=>{
  let warning
- const account=createShieldedAccount({sendTransaction:async()=> 'broadcasted'},'ethereum',async context=>{warning=context;return false})
+ const account=createShieldedAccount({sendTransaction:async()=> 'broadcasted'},'ethereum',async context=>{warning=context;return true})
  assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),'broadcasted')
  assert.equal(warning.intent.amount,'1')
  assert.equal(warning.decision.blocking,false)
 })
 
 
-test('the same advisory-only WDK middleware executes sends on all five chains',async()=>{
+test('the same Shield middleware requires explicit confirmation on all five chains',async()=>{
  const samples={
   ethereum:{to:'0x0000000000000000000000000000000000000001',value:1n},
   bnb:{to:'0x0000000000000000000000000000000000000001',value:1n},
@@ -92,7 +92,7 @@ test('the same advisory-only WDK middleware executes sends on all five chains',a
   let sent=0,warned=0
   const account=createShieldedAccount({
    sendTransaction:async()=>{sent++;return chain+'-broadcasted'}
-  },chain,async context=>{warned++;assert.equal(context.chain,chain);assert.equal(context.decision.blocking,false);return false})
+  },chain,async context=>{warned++;assert.equal(context.chain,chain);assert.equal(context.decision.blocking,false);return true})
   assert.equal(await account.sendTransaction(samples[chain]),chain+'-broadcasted')
   assert.equal(warned,1,chain+' should emit one advisory warning')
   assert.equal(sent,1,chain+' send must not be vetoed by the warning callback')
