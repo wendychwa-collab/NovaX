@@ -19,13 +19,13 @@ test('approval and token transfers require contract and simulation assessment',(
 })
 test('blocked transaction never reaches execution',async()=>{
  let executed=0
- await assert.rejects(executeWithShield({intent:{...valid,to:'bad'},assessRisk:async()=>clearAssessment,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
+ await assert.rejects(executeWithShield({intent:{...valid,to:'bad'},assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
  assert.equal(executed,0)
 })
 test('missing or failed risk assessment and unsigned receipt fail closed',async()=>{
  let executed=0;const execute=async()=>{executed++}
  await assert.rejects(executeWithShield({intent:valid,confirm:async()=>true,execute}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>{throw new Error('RPC down')},confirm:async()=>true,execute}),ShieldBlockedError)
+ await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>{throw new Error('RPC down')},verifyReceipt:async()=>true,confirm:async()=>true,execute}),ShieldBlockedError)
  await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,recipientRisk:'unknown'}),confirm:async()=>true,execute}),ShieldBlockedError)
  await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,networkStatus:'mismatch'}),confirm:async()=>true,execute}),ShieldBlockedError)
  await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,receiptBase64:''}),confirm:async()=>true,execute}),ShieldBlockedError)
@@ -35,27 +35,27 @@ test('missing or failed risk assessment and unsigned receipt fail closed',async(
 test('token transfers and approvals fail closed without verified contract and simulation results',async()=>{
  let executed=0
  const intent={...valid,operation:'token_transfer',assetContract:recipient}
- await assert.rejects(executeWithShield({intent,assessRisk:async()=>clearAssessment,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
+ await assert.rejects(executeWithShield({intent,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
  await assert.rejects(executeWithShield({intent:{...valid,operation:'approval'},assessRisk:async()=>({...clearAssessment,contractStatus:'unknown'}),confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
  assert.equal(executed,0)
 })
 test('missing, declined, throwing and false confirmations fail closed',async()=>{
  let executed=0;const execute=async()=>{executed++;return 'sent'}
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,execute}),ShieldConfirmationRequiredError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,confirm:async()=>false,execute}),ShieldConfirmationRequiredError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,confirm:async()=>{throw new Error('UI failed')},execute}),ShieldConfirmationRequiredError)
+ await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,execute}),ShieldConfirmationRequiredError)
+ await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>false,execute}),ShieldConfirmationRequiredError)
+ await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>{throw new Error('UI failed')},execute}),ShieldConfirmationRequiredError)
  assert.equal(executed,0)
 })
 test('only completed clear risk assessment plus literal true confirmation reaches execution',async()=>{
  let executed=0
  let passed
- const value=await executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,confirm:async()=>true,execute:async context=>{passed=context.assessment;executed++;return 'sent'}})
+ const value=await executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute:async context=>{passed=context.assessment;executed++;return 'sent'}})
  assert.equal(value,'sent');assert.equal(executed,1);assert.equal(passed.receiptBase64,clearAssessment.receiptBase64);assert.equal(passed.transactionDigest,clearAssessment.transactionDigest)
 })
 test('flagged recipient and reverted simulation are blocked',async()=>{
  let executed=0
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,recipientRisk:'flagged',decision:'block'}),confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,simulationStatus:'reverted',decision:'block'}),confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
+ await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,recipientRisk:'flagged',decision:'block'}),verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
+ await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,simulationStatus:'reverted',decision:'block'}),verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
  assert.equal(executed,0)
 })
 test('all five chain transfer intent types pass structural classification only',()=>{
