@@ -1,7 +1,7 @@
 import { NovaXTheme } from '../src/theme/tokens'
 import React from 'react'
 import {Pressable,ScrollView,Text,StyleSheet,View} from 'react-native'
-import {router} from 'expo-router'
+import {router} from 'expo-router'\nimport {MobileNavigation} from '../src/components/MobileNavigation'
 
 export default function SendScreen(){
  return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
