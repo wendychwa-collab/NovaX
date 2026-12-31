@@ -16,7 +16,7 @@ function secureRandomSource() {
 /**
  * Generate an independent 256-bit Vault root in memory.
  * This root is not derived from BIP-39, passwords, wallet seeds, or device IDs.
- * The caller must split it immediately with the approved Shamir adapter and
+ * The caller must split it immediately with the V2 Shamir adapter and
  * clear this buffer on every exit path. This function never persists or exports it.
  */
 export function generateVaultRootV2() {
