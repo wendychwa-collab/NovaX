@@ -38,3 +38,12 @@ test('all five chain transfer intents receive warnings, not blocks',()=>{
  ]
  for(const intent of intents)assert.equal(evaluateTransaction(intent).decision,ShieldDecision.WARN)
 })
+
+test('even critical or malformed-intent warnings do not suppress execution callback',async()=>{
+ let executed=0
+ const cases=[null,{chain:'ethereum',operation:'ethereum_transfer',to:'bad',amount:'not-an-amount',decoded:false},{chain:'unknown',operation:'unknown',to:'',data:'0xdeadbeef'}]
+ for(const intent of cases){
+  await executeWithShield({intent,onWarning:async({result})=>{assert.equal(result.decision,ShieldDecision.WARN);assert.equal(result.blocking,false)},execute:async()=>{executed++}})
+ }
+ assert.equal(executed,cases.length)
+})
