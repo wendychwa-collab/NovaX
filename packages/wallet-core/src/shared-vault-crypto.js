@@ -1,8 +1,60 @@
 import { splitMnemonic, combineMnemonic, encrypt as wdkEncrypt, decrypt as wdkDecrypt } from '@tetherto/wdk-utils'
 import { validateMnemonic } from 'bip39'
+import { hmac } from '@noble/hashes/hmac.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
 const SCHEME = 'WDK-SHAMIR-BIP39'
 const VERSION = 1
+const AUTH_TAG_BYTES = 32
+
+function canonicalShareRecord(record) {
+  return JSON.stringify([record.scheme, record.version, record.shareSetId, record.index, record.threshold, record.totalShares, record.share])
+}
+
+function parseAuthenticationKey(keyHex) {
+  if (typeof keyHex !== 'string' || !/^[0-9a-f]{64}$/i.test(keyHex)) throw new Error('A separately protected 32-byte share authentication key is required')
+  return hexToBytes(keyHex)
+}
+
+function equalHexConstantTime(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || a.length % 2) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i += 2) diff |= parseInt(a.slice(i, i + 2), 16) ^ parseInt(b.slice(i, i + 2), 16)
+  return diff === 0
+}
+
+export function generateShareAuthenticationKey() {
+  const crypto = globalThis.crypto
+  if (!crypto?.getRandomValues) throw new Error('Secure random generation is unavailable')
+  const key = crypto.getRandomValues(new Uint8Array(AUTH_TAG_BYTES))
+  return bytesToHex(key)
+}
+
+export function createShareAuthenticationRecord(record, authenticationKeyHex) {
+  if (!record || !validateShamirMnemonicShare(record) || record.scheme !== SCHEME || record.version !== VERSION) throw new Error('Invalid share record for authentication')
+  const key = parseAuthenticationKey(authenticationKeyHex)
+  try {
+    const tag = hmac(sha256, key, new TextEncoder().encode(canonicalShareRecord(record)))
+    return Object.freeze({ scheme: SCHEME, version: VERSION, shareSetId: record.shareSetId, index: record.index, tag: bytesToHex(tag) })
+  } finally { key.fill(0) }
+}
+
+export function verifyShareAuthenticationRecord(record, authenticationRecord, authenticationKeyHex) {
+  if (!authenticationRecord || authenticationRecord.scheme !== SCHEME || authenticationRecord.version !== VERSION ||
+      authenticationRecord.shareSetId !== record?.shareSetId || authenticationRecord.index !== record?.index ||
+      typeof authenticationRecord.tag !== 'string' || !/^[0-9a-f]{64}$/i.test(authenticationRecord.tag)) return false
+  try {
+    const expected = createShareAuthenticationRecord(record, authenticationKeyHex)
+    return equalHexConstantTime(expected.tag, authenticationRecord.tag)
+  } catch { return false }
+}
+
+export function createShareAuthenticator(authenticationRecords, authenticationKeyHex) {
+  if (!Array.isArray(authenticationRecords)) throw new Error('Share authentication records are required')
+  const byIndex = new Map(authenticationRecords.map(item => [item.index, item]))
+  return async (share, record) => verifyShareAuthenticationRecord({ ...record, share }, byIndex.get(record.index), authenticationKeyHex)
+}
 
 function normalizeMnemonic(mnemonic) {
   if (typeof mnemonic !== 'string') throw new Error('A BIP-39 recovery phrase must be a string')
