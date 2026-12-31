@@ -48,7 +48,7 @@ test('SLIP-0039 rejects insufficient, duplicate and invalid-checksum shares',()=
 })
 
 test('SLIP-0039 implementation recovers the official 2-of-3 reference vector',()=>{
-  const recovered=Slip39.recoverSecret(vectorShares,'')
+  const recovered=Slip39.recoverSecret(vectorShares,'TREZOR')
   const recoveredHex=Array.from(recovered,byte=>byte.toString(16).padStart(2,'0')).join('')
   assert.equal(recoveredHex,'b43ceb7e57a0ea8766221624d01b0864')
   assert.ok(vectorShares.every(validateSlip39MnemonicShare))
