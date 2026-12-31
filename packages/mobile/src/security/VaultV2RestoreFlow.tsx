@@ -21,16 +21,31 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const activeRef = useRef(AppState.currentState === 'active')
+  const rootRef = useRef<Uint8Array | undefined>(undefined)
+  const entriesRef = useRef(entries)
 
   useEffect(() => {
+    entriesRef.current = entries
+  }, [entries])
+
+  useEffect(() => {
+    const clearReachableState = () => {
+      rootRef.current?.fill(0)
+      rootRef.current = undefined
+      entriesRef.current = [{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }]
+      setEntries(entriesRef.current)
+    }
     const subscription = AppState.addEventListener('change', state => {
       activeRef.current = state === 'active'
       if (state !== 'active') {
-        setEntries([{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }])
-        setError('App 已進入背景，為保護分片資料，輸入內容已清除。')
+        clearReachableState()
+        setError('App 已進入背景，輸入內容已清除；如恢復程序正在執行，暫存根密鑰亦已盡力清零。')
       }
     })
-    return () => subscription.remove()
+    return () => {
+      subscription.remove()
+      clearReachableState()
+    }
   }, [])
 
   const update = (index: number, field: keyof Entry, value: string) => {
@@ -50,13 +65,18 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
       }))
       if (!activeRef.current) throw new Error('App is not active; restore inputs were cleared')
       root = await restoreVaultShamirV2(items)
+      rootRef.current = root
       if (!activeRef.current) throw new Error('App entered background; restored root was discarded')
       await onRecovered(root)
       root.fill(0)
       root = undefined
+      rootRef.current = undefined
       setEntries([{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }])
     } catch (cause) {
       if (root) root.fill(0)
+      if (rootRef.current) rootRef.current.fill(0)
+      root = undefined
+      rootRef.current = undefined
       setError(cause instanceof Error ? cause.message : 'Vault restore failed')
     } finally {
       setBusy(false)
@@ -81,7 +101,7 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
     <Pressable style={styles.primary} disabled={busy} onPress={() => { void restore() }}>
       {busy ? <ActivityIndicator color="#0c1724"/> : <Text style={styles.primaryText}>驗證並在本機恢復 Vault</Text>}
     </Pressable>
-    <Pressable style={styles.cancel} disabled={busy} onPress={() => { activeRef.current = false; setEntries([]); onCancel() }}><Text style={styles.cancelText}>取消並清除輸入</Text></Pressable>
+    <Pressable style={styles.cancel} disabled={busy} onPress={() => { activeRef.current = false; rootRef.current?.fill(0); rootRef.current = undefined; entriesRef.current = []; setEntries([]); onCancel() }}><Text style={styles.cancelText}>取消並清除輸入</Text></Pressable>
   </ScrollView>
 }
 
