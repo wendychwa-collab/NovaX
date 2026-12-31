@@ -1,4 +1,4 @@
-/** NovaX Shield is advisory-only: it classifies risk and never blocks a transfer. */
+/** NovaX Shield transaction gate. Unknown or unverifiable payloads fail closed. */
 export const ShieldDecision=Object.freeze({ALLOW:'allow',WARN:'warn',BLOCK:'block'})
 export const ShieldSeverity=Object.freeze({INFO:'info',LOW:'low',MEDIUM:'medium',HIGH:'high',CRITICAL:'critical'})
 const CHAINS=new Set(['ethereum','bnb','tron','bitcoin','solana'])
@@ -11,29 +11,42 @@ function validAddress(chain,address){
  if(chain==='bitcoin')return /^(tb1[ac-hj-np-z02-9]{20,}|[mn2][1-9A-HJ-NP-Za-km-z]{25,})$/.test(address)
  return false
 }
-function warning(reason,severity=ShieldSeverity.MEDIUM){return{decision:ShieldDecision.WARN,severity,reason,blocking:false}}
+function block(reason,severity=ShieldSeverity.HIGH){return Object.freeze({decision:ShieldDecision.BLOCK,severity,reason,blocking:true})}
+function warn(reason,severity=ShieldSeverity.MEDIUM){return Object.freeze({decision:ShieldDecision.WARN,severity,reason,blocking:false})}
 export function evaluateTransaction(intent){
- if(!intent||typeof intent!=='object')return warning('transaction_details_unavailable',ShieldSeverity.HIGH)
- if(typeof intent.chain!=='string'||!CHAINS.has(intent.chain))return warning('unknown_chain_identity',ShieldSeverity.CRITICAL)
- if(typeof intent.operation!=='string'||!OPERATIONS.has(intent.operation))return warning('unrecognized_transaction_type',ShieldSeverity.HIGH)
- if(!validAddress(intent.chain,intent.to))return warning('recipient_format_could_not_be_verified',ShieldSeverity.HIGH)
- if(intent.data&&intent.decoded!==true)return warning('contract_calldata_not_decoded',ShieldSeverity.CRITICAL)
- if(intent.decoded!==true)return warning('transaction_not_fully_decoded',ShieldSeverity.MEDIUM)
- if(typeof intent.amount!=='string'||!/^[0-9]+$/.test(intent.amount)||BigInt(intent.amount)<=0n)return warning('amount_format_could_not_be_verified',ShieldSeverity.HIGH)
- if(intent.operation==='approval')return warning('token_approval_has_unlimited_or_external_spend_risk',ShieldSeverity.HIGH)
+ if(!intent||typeof intent!=='object')return block('transaction_details_unavailable',ShieldSeverity.CRITICAL)
+ if(typeof intent.chain!=='string'||!CHAINS.has(intent.chain))return block('unknown_chain_identity',ShieldSeverity.CRITICAL)
+ if(typeof intent.operation!=='string'||!OPERATIONS.has(intent.operation))return block('unrecognized_transaction_type',ShieldSeverity.CRITICAL)
+ if(!validAddress(intent.chain,intent.to))return block('recipient_format_could_not_be_verified',ShieldSeverity.HIGH)
+ if(intent.data&&intent.decoded!==true)return block('contract_calldata_not_decoded',ShieldSeverity.CRITICAL)
+ if(intent.decoded!==true)return block('transaction_not_fully_decoded',ShieldSeverity.HIGH)
+ if(typeof intent.amount!=='string'||!/^[0-9]+$/.test(intent.amount)||BigInt(intent.amount)<=0n)return block('amount_format_could_not_be_verified',ShieldSeverity.HIGH)
+ if(intent.operation==='approval')return warn('token_approval_has_external_spend_risk_and_requires_explicit_review',ShieldSeverity.HIGH)
  if(intent.operation==='token_transfer'){
-  if(intent.chain==='bitcoin')return warning('token_transfer_not_native_to_bitcoin',ShieldSeverity.HIGH)
-  if(!validAddress(intent.chain,intent.assetContract))return warning('token_contract_could_not_be_verified',ShieldSeverity.MEDIUM)
+  if(intent.chain==='bitcoin')return block('token_transfer_not_native_to_bitcoin',ShieldSeverity.HIGH)
+  if(!validAddress(intent.chain,intent.assetContract))return block('token_contract_could_not_be_verified',ShieldSeverity.HIGH)
  }
- return warning('standard_transfer_review',ShieldSeverity.LOW)
+ return warn('standard_transfer_requires_explicit_user_confirmation',ShieldSeverity.LOW)
 }
-/** Advisory-only warning hook. Its absence, rejection or UI failure never blocks execution. */
+export class ShieldBlockedError extends Error{
+ constructor(result){super(`NovaX Shield blocked transaction: ${result.reason}`);this.name='ShieldBlockedError';this.result=result}
+}
+export class ShieldConfirmationRequiredError extends Error{
+ constructor(reason){super(`NovaX Shield requires explicit confirmation: ${reason}`);this.name='ShieldConfirmationRequiredError';this.reason=reason}
+}
+/**
+ * A transaction executes only after a connected user-confirmation callback
+ * returns literal true. Missing, declined, rejected or failed UI confirmation
+ * never falls through to the underlying signer/broadcaster.
+ */
 export async function executeWithShield({intent,onWarning,confirm,execute}){
  if(typeof execute!=='function')throw new Error('A transaction execution callback is required')
  const result=evaluateTransaction(intent)
- const notify=onWarning||confirm
- if(typeof notify==='function'){
-  try{await notify({intent,result})}catch{/* Shield UI is advisory and must not interrupt transfers. */}
- }
+ if(result.decision===ShieldDecision.BLOCK)throw new ShieldBlockedError(result)
+ const approve=confirm||onWarning
+ if(typeof approve!=='function')throw new ShieldConfirmationRequiredError('confirmation_ui_not_connected')
+ let accepted
+ try{accepted=await approve({intent,result})}catch{throw new ShieldConfirmationRequiredError('confirmation_failed_or_cancelled')}
+ if(accepted!==true)throw new ShieldConfirmationRequiredError('user_did_not_explicitly_confirm')
  return execute()
 }
