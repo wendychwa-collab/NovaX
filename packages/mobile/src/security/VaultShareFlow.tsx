@@ -93,7 +93,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
         </View> : null}
         {stage === 1 ? <View style={styles.panel}>
           <Text style={styles.heading}>第二頁：短暫顯示與獨立抄錄</Text>
-          <Text style={styles.body}>共 {descriptor.wordCount} 個詞。預設遮罩，手動顯示後 8 秒自動遮罩。不可匯出、複製、截圖保存或透過雲端同步。請只在你控制的安全環境中逐字抄錄。</Text>
+          <Text style={styles.body}>共 {descriptor.wordCount} 個詞。預設遮罩，手動顯示後 8 秒自動遮罩。不可匯出、複製或透過雲端同步；請勿截圖或錄影保存。請只在你控制的安全環境中逐字抄錄。</Text>
           <Text style={styles.metadata}>恢復組別：{descriptor.shareSetId}{'\\n'}恢復門檻：{descriptor.threshold}-of-{descriptor.totalShares}{'\\n'}本份分片識別碼：{descriptor.shareIndex}{'\\n'}詞表：{descriptor.wordlistId}{'\\n'}字節長度：{descriptor.byteLength} bytes{'\\n'}完整性承諾：{descriptor.rootCommitment}</Text>
           <Text selectable style={styles.metadata}>公開描述資料（不含秘密，可單獨保存）：{JSON.stringify(descriptor)}</Text>
           <Text selectable={false} style={styles.phrase}>{revealed ? current.phrase : masked}</Text>
