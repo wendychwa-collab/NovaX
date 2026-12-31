@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   bootstrap-lockfile:
-    if: github.event_name == 'push' && github.ref_name == 'feat/nxms-1-vault-mnemonic'
+    if: github.event_name == 'push' && github.ref_name == 'feat/nxms-1-vault-mnemonic' && hashFiles('package-lock.json') == ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
