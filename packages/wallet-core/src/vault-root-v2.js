@@ -31,11 +31,14 @@ export function createVaultRootCommitmentV2(root) {
     throw new Error('A 32-byte V2 Vault root is required')
   }
   const framed = new Uint8Array(COMMITMENT_DOMAIN.length + root.length)
+  let digest
   try {
     framed.set(COMMITMENT_DOMAIN)
     framed.set(root, COMMITMENT_DOMAIN.length)
-    return bytesToHex(sha256(framed))
+    digest = sha256(framed)
+    return bytesToHex(digest)
   } finally {
+    digest?.fill(0)
     framed.fill(0)
   }
 }
