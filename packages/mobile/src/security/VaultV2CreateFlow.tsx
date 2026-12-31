@@ -16,6 +16,7 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
  const [status,setStatus]=useState<'ready'|'creating'|'displaying'|'finalizing'|'error'>('ready')
  const [descriptor,setDescriptor]=useState<VaultPublicDescriptor|null>(null)
  const [confirmed,setConfirmed]=useState<number[]>([])
+ const confirmedRef=useRef<number[]>([])
  const [error,setError]=useState('')
  const sessionRef=useRef<string|undefined>(undefined)
  const firstRef=useRef<VaultPublicDescriptor|undefined>(undefined)
@@ -36,7 +37,7 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
   if(!activeRef.current)throw new Error('App is not active; native share ceremony was aborted')
   if(!view){
    setStatus('finalizing')
-   await vaultNativeEngine.finalizeCreateShares(sessionId,confirmed)
+   await vaultNativeEngine.finalizeCreateShares(sessionId,confirmedRef.current)
    sessionRef.current=undefined
    const first=firstRef.current
    if(!first)throw new Error('Native Vault returned no public share descriptor')
@@ -49,7 +50,7 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
  }
  const start=async()=>{
   if(status!=='ready'&&status!=='error')return
-  setStatus('creating');setError('')
+  setStatus('creating');setError('');confirmedRef.current=[];setConfirmed([])
   try{
    if(!(await authorize())){setStatus('ready');return}
    if(!activeRef.current)throw new Error('App is not active')
@@ -61,7 +62,7 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
  const confirm=async()=>{
   const current=descriptor,id=sessionRef.current
   if(!current||!id||status!=='displaying')return
-  setConfirmed(items=>[...items,current.shareIndex]);setDescriptor(null);setStatus('creating')
+  const nextConfirmed=[...confirmedRef.current,current.shareIndex];confirmedRef.current=nextConfirmed;setConfirmed(nextConfirmed);setDescriptor(null);setStatus('creating')
   try{await next(id)}catch(cause){sessionRef.current=undefined;await vaultNativeEngine.dispose(id).catch(()=>{});setStatus('error');setError(cause instanceof Error?cause.message:'Native share display failed')}
  }
  const cancel=async()=>{
