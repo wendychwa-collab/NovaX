@@ -1,4 +1,5 @@
 import { requireNativeModule } from 'expo-modules-core'
+import { assertVaultNetworkIdentity, assertVaultPayloadNetwork } from './vault-network-identity'
 import type {
   NativeVaultKeyEngine,
   VaultChain,
@@ -43,10 +44,16 @@ export const vaultNativeEngine = Object.freeze({
     return nativeModule().restoreFromShares(items)
   },
   async deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; networkId: VaultNetworkId; accountIndex: number }>) {
+    assertVaultNetworkIdentity(input)
     return nativeModule().deriveAddress(input)
   },
   async authorizeAndSignTransaction(input: VaultTransactionRequest): Promise<VaultSignedArtifact> {
-    return nativeModule().authorizeAndSignTransaction(input)
+    assertVaultPayloadNetwork(input)
+    const artifact = await nativeModule().authorizeAndSignTransaction(input)
+    if (artifact.chain !== input.chain || artifact.network !== input.network || artifact.networkId !== input.networkId || !artifact.transactionDigest || !artifact.signedTransactionBase64) {
+      throw new Error('NovaX Vault: native signed artifact does not match the reviewed chain/network request')
+    }
+    return artifact
   },
   async dispose(sessionId: string) {
     return nativeModule().dispose({ sessionId })
