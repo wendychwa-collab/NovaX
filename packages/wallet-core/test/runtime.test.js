@@ -25,7 +25,7 @@ test('rejects insecure or wrong-network endpoint settings',async()=>{
 test('Shield blocks a transfer when the real risk engine is not connected',async()=>{
  let sends=0
  const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum')
- await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),/confirmation/)
+ await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),/risk_engine_not_connected/)
  assert.equal(sends,0)
 })
 test('Shield declined confirmation blocks the transfer',async()=>{
