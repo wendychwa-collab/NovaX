@@ -4,7 +4,9 @@ import type {
   VaultChain,
   VaultNetwork,
   VaultPublicDescriptor,
-  NativeVaultShareView
+  NativeVaultShareView,
+  VaultTransactionRequest,
+  VaultSignedArtifact
 } from './vault-native-key-engine.contract'
 
 type NativeModuleShape = NativeVaultKeyEngine & Readonly<{ isAvailable?: boolean }>
@@ -19,8 +21,8 @@ function nativeModule(): NativeModuleShape {
 
 /**
  * Typed access to the native-only Vault engine. This wrapper intentionally
- * has no JS derivation, BIP-39, key export, or software-signing fallback.
- * Until the native module is shipped and reviewed, every call fails closed.
+ * has no JS derivation, BIP-39, key export, password handling, or raw-signing
+ * fallback. Until a reviewed native module is shipped, every call fails closed.
  */
 export const vaultNativeEngine = Object.freeze({
   async beginCreateShares(input: Readonly<{ threshold: number; totalShares: number }>) {
@@ -38,17 +40,8 @@ export const vaultNativeEngine = Object.freeze({
   async deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>) {
     return nativeModule().deriveAddress(input)
   },
-  async signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transactionBase64: string }>) {
-    return nativeModule().signEvmTransaction(input)
-  },
-  async signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transactionBase64: string }>) {
-    return nativeModule().signTronTransaction(input)
-  },
-  async signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbtBase64: string }>) {
-    return nativeModule().signBitcoinPsbt(input)
-  },
-  async signSolanaTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>) {
-    return nativeModule().signSolanaTransaction(input)
+  async authorizeAndSignTransaction(input: VaultTransactionRequest): Promise<VaultSignedArtifact> {
+    return nativeModule().authorizeAndSignTransaction(input)
   },
   async dispose(sessionId: string) {
     return nativeModule().dispose({ sessionId })
