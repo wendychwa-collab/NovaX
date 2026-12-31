@@ -16,7 +16,7 @@ export type VaultPublicDescriptor=Readonly<{
  byteLength:number;wordCount:number;rootCommitment:string
 }>
 /** Public-only acknowledgement returned after native UI has shown one share. */
-export type NativeVaultShareView=Readonly<{descriptor:VaultPublicDescriptor;displayed:true}>
+export type NativeVaultShareView=Readonly<{descriptor:VaultPublicDescriptor;completed:true}>
 export type VaultTransactionPayloadKind='evm-transaction'|'tron-transaction'|'bitcoin-psbt'|'solana-transaction'
 export type VaultTransactionRequest=Readonly<{
  sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId
@@ -29,8 +29,9 @@ export type VaultSignedArtifact=Readonly<{
 /**
  * Native API rules:
  * - beginCreateShares creates root + Shamir shares entirely natively.
- * - getNextShare triggers the native secure share-display surface. It returns
- *   public metadata only; phrase text never enters JS, React state or bridge.
+ * - getNextShare runs one complete three-stage native share ceremony. It resolves
+ *   only after user acknowledgement and returns public metadata only; phrase
+ *   text never enters JS, React state or bridge.
  * - beginRestoreFromOriginalShares opens native input UI and collects original
  *   share phrases + descriptors natively. It returns only a session identifier.
  * - restoreFromShares is deliberately absent: JS must never submit share words.
