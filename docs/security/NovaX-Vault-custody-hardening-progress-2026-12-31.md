@@ -2,21 +2,23 @@
 
 ## Work performed in this pass
 
-### 1. Lockfile bootstrap
+### 1. Lockfile bootstrap and source provenance
 
 - Added a CI bootstrap job that generates a full npm workspace lockfile using npm 10 / Node 22.
 - The generated lock resolved `shamir-secret-sharing@0.0.4` and validated its exact SRI:
   `sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==`.
 - First CI attempt generated the lock but did not track it because it was untracked; the next attempt force-added it but push raced with newer branch commits and was rejected as non-fast-forward.
-- The bootstrap workflow now fetches and rebases onto the latest branch before pushing the generated lock. The latest run must still complete and the root `package-lock.json` must be read back from GitHub before this is called done. Until then, lockfile is **pending**, not complete.
+- The bootstrap workflow now fetches/rebases before pushing, retains only the latest validation run, and verifies the npm tarball against upstream tag `v0.0.4` before writing the lock. The latest run must still complete and the root `package-lock.json` must be read back from GitHub before this is called done. Until then, lockfile is **pending**, not complete.
+- Direct source inspection found an unresolved audit mapping: the Cure53 report cites commit `3383ad927211615f3d70b5ceb5489f8a149be191` and reports its high-severity degree issue as fixed, but the `v0.0.4` tag's visible `newCoefficients()` samples all coefficients without an explicit non-zero highest-degree check. Privy's Jan 2025 post discusses allowing zero leading coefficients. This requires independent cryptographic reconciliation; `0.0.4` is not approved merely because its README lists audits.
 
-### 2. WDK dedicated signer boundary
+### 2. WDK dedicated signer boundary and native contract
 
 - Inspected published source for WDK EVM, TRON, Bitcoin and Solana private-key signers.
 - The stock signer modules expose private material through `keyPair.privateKey` / `privateKeyBuffer` while live, even though several provide a `dispose()` method. Therefore the stock classes are not approved as the Vault custody boundary.
 - NovaX's isolated Vault signer contract now requires chain-specific signing methods and `dispose()`, and rejects adapters exposing `keyPair`, `privateKey`, `secretKey`, `mnemonic`, `seed` or key-export methods.
 - Bitcoin uses `signPsbt`; EVM, BNB, TRON and Solana use `signTransaction`.
-- The Vault runtime remains fail-closed and release-disabled. Native signer implementations and full five-chain test vectors are not yet implemented.
+- Added a session-based `NativeVaultKeyEngine` TypeScript bridge contract for native creation, one-share-at-a-time display, original-share restore, five-chain address derivation, chain-specific signing and explicit disposal. Added a versioned derivation specification using per-chain HKDF-SHA-512 domains, BIP-32 secp256k1 paths for EVM/BNB/TRON/Bitcoin, and SLIP-0010 Ed25519 for Solana.
+- These are design contracts only. No production native implementation, deterministic test vectors or full five-chain signer integration exists yet. The Vault runtime remains fail-closed and release-disabled.
 
 ### 3. JavaScript buffer cleanup
 
@@ -48,7 +50,7 @@ Added `vault-data-egress-policy.js` and tests for these classifications. Static 
 
 ### 5. Native and physical acceptance
 
-No physical-device tests have been performed by this CI pass. Android/iOS simulator builds are not evidence of physical device memory erasure, Keychain/Keystore semantics, OS backup exclusion or cross-device recovery. These remain release gates.
+Added the native key-engine bridge contract and five-chain derivation profile specification. Android/iOS CI build jobs remain the next verification gate; no physical-device tests have been performed. Simulator builds are not evidence of physical device memory erasure, Keychain/Keystore semantics, OS backup exclusion or cross-device recovery. These remain release gates.
 
 ## Current release decision
 
