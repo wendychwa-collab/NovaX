@@ -1,16 +1,16 @@
 /**
- * Shared Vault cryptographic release gate.
+ * NovaX Vault cryptographic release gate.
  *
- * The experimental third-party SLIP-0039 entropy bridge is retired. NovaX now
- * uses Tether WDK Utils' native BIP-39 Shamir implementation, but backup and
- * restore remain disabled until authenticated share records and full
- * five-network wallet-identity recovery checks are integrated and validated.
+ * The previous BIP-39-backed WDK Shamir prototype is retired and removed
+ * from the mobile backup/restore service. V2 is not approved until an
+ * independent random Vault root is integrated with a reviewed Shamir engine,
+ * original-share-only recovery is complete, and local-custody QA passes.
  */
 export const SHARED_VAULT_CRYPTO_STATUS = Object.freeze({
   enabled: false,
-  status: 'universal-vault-root-isolation-and-k-of-n-qa-pending',
+  status: 'v2-isolated-root-shamir-and-local-custody-qa-pending',
   requiredSecret: 'vault-root-secret',
-  reason: 'Vault recovery must use an isolated Vault root secret reconstructed only from original k-of-n NXMS share mnemonics. The current BIP-39-backed prototype is not compliant; ordinary BIP-39 import, HMAC-key capsules, alternate recovery credentials and post-backup secret export are prohibited. Physical-device QA and independent security review remain mandatory.'
+  reason: 'Vault recovery must use an isolated Vault root secret reconstructed only from original k-of-n NXMS share mnemonics. The former BIP-39-backed Shamir and HMAC-capsule implementation has been removed. Ordinary BIP-39, passwords, cloud state, device keys, identity manifests and alternate credentials are prohibited as recovery substitutes. Physical Android/iOS cross-device drills, egress/log/backup/memory tests and independent security review remain mandatory.'
 })
 
 const APPROVED_IMPLEMENTATIONS = new Set()
@@ -29,7 +29,7 @@ export function assertSharedVaultCryptoReady({ implementationId, secretType } = 
     typeof implementationId !== 'string' ||
     !APPROVED_IMPLEMENTATIONS.has(implementationId)
   ) {
-    throw new Error('Shared Vault remains disabled pending isolated Vault-root recovery, universal k-of-n enforcement, BIP-39 isolation, and secret-export lock validation')
+    throw new Error('Vault remains disabled pending isolated Vault-root recovery, universal k-of-n enforcement, BIP-39 isolation, local-only custody, and secret-export lock validation')
   }
   return true
 }
