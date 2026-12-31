@@ -10,7 +10,7 @@ const CODAS = ["nd","nt","mp","nk","rd","rt","ld","lt","rm","rn","rk","rs","st",
 
 export const NXMS_1_WORDLIST_ID = 'novax-nxms1-en-2048-v1'
 export const NXMS_1_WORDLIST = Object.freeze(
-  ONSETS.flatMap((onset) => NUCLEI.flatMap((nucleus) => CODAS.map((coda) => onset + nucleus + coda))
+  ONSETS.flatMap((onset) => NUCLEI.flatMap((nucleus) => CODAS.map((coda) => onset + nucleus + coda)))
 )
 
 if (NXMS_1_WORDLIST.length !== 2048 || new Set(NXMS_1_WORDLIST).size !== 2048) {
