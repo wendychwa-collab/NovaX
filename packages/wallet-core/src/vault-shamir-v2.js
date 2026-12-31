@@ -18,8 +18,8 @@ function validateDescriptor(d) {
       !Number.isInteger(d.shareIndex) || !Number.isInteger(d.byteLength) ||
       !Number.isInteger(d.wordCount)) throw new Error('Invalid public Vault share descriptor')
   assertVaultThreshold(d.threshold, d.totalShares)
-  if (d.shareIndex < 1 || d.shareIndex > d.totalShares || d.byteLength !== 33 ||
-      d.wordCount < 8 || d.wordCount > 30 || d.wordCount !== Math.ceil((d.byteLength + 4) * 8 / 11)) {
+  if (d.shareIndex < 1 || d.shareIndex > 255 || d.byteLength !== 33 ||
+      d.wordCount < 8 || d.wordCount > 30) {
     throw new Error('Vault share descriptor index, length or word count is invalid')
   }
 }
