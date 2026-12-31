@@ -1,4 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js'
+import { NXMS_1_WORDLIST, NXMS_1_WORDLIST_ID } from './nxms-1-wordlist.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
 export const NXMS_SCHEME = 'NOVAX-NXMS-1'
@@ -6,6 +7,7 @@ export const NXMS_VERSION = 1
 export const NXMS_WORDLIST_SIZE = 2048
 export const NXMS_MIN_WORDS = 8
 export const NXMS_MAX_WORDS = 30
+export { NXMS_1_WORDLIST, NXMS_1_WORDLIST_ID }
 const CHECKSUM_BYTES = 4
 
 function assertWordlist(wordlist) {
@@ -69,7 +71,7 @@ function checksum(payload) {
  * appended for transcription-error detection. Recovery metadata is returned
  * separately and must be stored with the share, never guessed.
  */
-export function encodeWdkShareToNxms(shareHex, wordlist) {
+export function encodeWdkShareToNxms(shareHex, wordlist = NXMS_1_WORDLIST) {
   if (typeof shareHex !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(shareHex)) {
     throw new Error('A complete byte-aligned WDK share is required')
   }
@@ -95,7 +97,7 @@ export function encodeWdkShareToNxms(shareHex, wordlist) {
 }
 
 /** Decode words using the separately persisted byteLength metadata. */
-export function decodeNxmsToWdkShare(wordsOrPhrase, metadata, wordlist) {
+export function decodeNxmsToWdkShare(wordsOrPhrase, metadata, wordlist = NXMS_1_WORDLIST) {
   const dictionary = assertWordlist(wordlist)
   if (!metadata || metadata.scheme !== NXMS_SCHEME || metadata.version !== NXMS_VERSION ||
       !Number.isInteger(metadata.byteLength) || metadata.byteLength < 1) {
