@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -65,4 +66,15 @@ test('canonical dictionary ID is required for default-dictionary recovery', () =
     () => decodeNxmsToWdkShare(encoded.phrase, { ...encoded, wordlistId: 'other-dictionary-v1' }),
     /metadata/
   )
+})
+
+
+test('published CSV preserves every frozen dictionary index exactly', () => {
+  const csv = readFileSync(new URL('../../../docs/security/NXMS-1-wordlist.csv', import.meta.url), 'utf8')
+  const rows = csv.trimEnd().split('\\n')
+  assert.equal(rows[0], 'index,word')
+  assert.equal(rows.length, 2049)
+  for (let index = 0; index < NXMS_1_WORDLIST.length; index += 1) {
+    assert.equal(rows[index + 1], index + ',' + NXMS_1_WORDLIST[index])
+  }
 })
