@@ -38,6 +38,7 @@ const NETWORK_EGRESS = new Set([
  * not a global network interceptor. Transaction artifacts require user intent.
  */
 export function assertVaultDataEgressAllowed({ dataClass, destination, userAuthorized = false } = {}) {
+  if (destination === 'local') return true
   if (NEVER_EGRESS.has(dataClass)) {
     throw new Error(`Vault secret class is device-local and cannot egress: ${dataClass}`)
   }
@@ -48,6 +49,5 @@ export function assertVaultDataEgressAllowed({ dataClass, destination, userAutho
     }
     return true
   }
-  if (destination === 'local') return true
   throw new Error('Unclassified Vault data or destination is denied by default')
 }
