@@ -16,10 +16,10 @@ function validateDescriptor(d) {
       d.wordlistId !== NXMS_2_WORDLIST_ID || !/^[a-f0-9]{32}$/.test(d.shareSetId) ||
       !/^[a-f0-9]{64}$/.test(d.rootCommitment) ||
       !Number.isInteger(d.threshold) || !Number.isInteger(d.totalShares) ||
-      !Number.isInteger(d.shareIndex) || !Number.isInteger(d.shareCoordinate) || !Number.isInteger(d.byteLength) ||
+      !Number.isInteger(d.shareIndex) || !Number.isInteger(d.byteLength) ||
       !Number.isInteger(d.wordCount)) throw new Error('Invalid public Vault share descriptor')
   assertVaultThreshold(d.threshold, d.totalShares)
-  if (d.shareIndex < 1 || d.shareIndex > d.totalShares || d.shareCoordinate < 1 || d.shareCoordinate > 255 || d.byteLength !== 33) {
+  if (d.shareIndex < 1 || d.shareIndex > 255 || d.byteLength !== 33) {
     throw new Error('Vault share descriptor index or length is invalid')
   }
 }
@@ -46,8 +46,7 @@ export async function createVaultShamirV2({ threshold, totalShares, randomSource
         shareSetId,
         threshold,
         totalShares,
-        shareIndex: index + 1,
-        shareCoordinate: raw[raw.length - 1],
+        shareIndex: raw[raw.length - 1],
         byteLength: raw.length,
         wordCount: encoded.wordCount,
         rootCommitment
@@ -89,7 +88,7 @@ export async function restoreVaultShamirV2(items) {
   try {
     for (let i = 0; i < items.length; i++) {
       const raw = decodeVaultShareV2(items[i].phrase, descriptors[i])
-      if (raw[raw.length - 1] !== descriptors[i].shareCoordinate) {
+      if (raw[raw.length - 1] !== descriptors[i].shareIndex) {
         raw.fill(0)
         throw new Error('Phrase share index does not match its public descriptor')
       }
