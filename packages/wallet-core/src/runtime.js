@@ -4,7 +4,7 @@ import WalletManagerTron from '@tetherto/wdk-wallet-tron'
 import WalletManagerBtc from '@tetherto/wdk-wallet-btc'
 import WalletManagerSolana from '@tetherto/wdk-wallet-solana'
 import { mnemonicToSeedSync, validateMnemonic } from 'bip39'
-import { evaluateTransaction, ShieldDecision } from '../../novax-shield/src/index.js'
+import { evaluateTransaction } from '../../novax-shield/src/index.js'
 
 const CHAINS=['ethereum','bnb','tron','bitcoin','solana']
 const SIGNING_METHODS=new Set(['sendTransaction','signTransaction','transfer','approve','sendRawTransaction','signAndSendTransaction','sign'])
@@ -71,7 +71,7 @@ export function createShieldedAccount(account,chain,onShieldWarning){
   }})
 }
 /** Only the local client passes unlocked phrases here. WDK receives zeroizable BIP-39 seed bytes, never the phrase string. */
-export async function createNovaXRuntime({mnemonic,rpc,confirmTransaction,verifyNetworks=true}){
+export async function createNovaXRuntime({mnemonic,rpc,onShieldWarning,confirmTransaction,verifyNetworks=true}){
   if(!validateMnemonic(mnemonic))throw new Error('A valid unlocked mnemonic is required')
   for(const chain of CHAINS){const endpoint=rpc?.[chain];if(typeof endpoint!=='string'||!endpoint.startsWith('https://'))throw new Error(`Missing HTTPS testnet RPC for ${chain}`)}
   if(verifyNetworks)await verifyTestnetEndpoints(rpc)
@@ -88,7 +88,7 @@ export async function createNovaXRuntime({mnemonic,rpc,confirmTransaction,verify
       .registerWallet('tron',WalletManagerTron,{provider:rpc.tron})
       .registerWallet('bitcoin',WalletManagerBtc,{network:'testnet',type:'p2wpkh',client:BTC_TESTNET_CLIENT})
       .registerWallet('solana',WalletManagerSolana,{provider:rpc.solana,commitment:'confirmed'})
-    for(const chain of CHAINS)wdk.registerMiddleware(chain,async account=>createShieldedAccount(account,chain,confirmTransaction))
+    for(const chain of CHAINS)wdk.registerMiddleware(chain,async account=>createShieldedAccount(account,chain,onShieldWarning||confirmTransaction))
   }catch(error){wdk?.dispose();seed.fill(0);throw error}
   let disposed=false
   async function getAccount(chain,index=0){
