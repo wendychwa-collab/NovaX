@@ -7,14 +7,9 @@ import { encodeVaultShareV2, decodeVaultShareV2, NXMS_2_SCHEME, NXMS_2_VERSION, 
 function randomHex(bytes) {
   const value = new Uint8Array(bytes)
   if (!globalThis.crypto || typeof globalThis.crypto.getRandomValues !== 'function') throw new Error('Secure random source unavailable')
-  try {
-    globalThis.crypto.getRandomValues(value)
-    return bytesToHex(value)
-  } finally {
-    value.fill(0)
-  }
+  try { globalThis.crypto.getRandomValues(value); return bytesToHex(value) }
+  finally { value.fill(0) }
 }
-
 function validateDescriptor(d) {
   if (!d || d.scheme !== NXMS_2_SCHEME || d.version !== NXMS_2_VERSION ||
       d.wordlistId !== NXMS_2_WORDLIST_ID || !/^[a-f0-9]{32}$/.test(d.shareSetId) ||
@@ -23,16 +18,13 @@ function validateDescriptor(d) {
       !Number.isInteger(d.shareIndex) || !Number.isInteger(d.byteLength) ||
       !Number.isInteger(d.wordCount)) throw new Error('Invalid public Vault share descriptor')
   assertVaultThreshold(d.threshold, d.totalShares)
-  if (d.shareIndex < 1 || d.shareIndex > 255 || d.byteLength !== 33) {
-    throw new Error('Vault share descriptor index or length is invalid')
+  if (d.shareIndex < 1 || d.shareIndex > d.totalShares || d.byteLength !== 33 ||
+      d.wordCount < 8 || d.wordCount > 30 || d.wordCount !== Math.ceil((d.byteLength + 4) * 8 / 11)) {
+    throw new Error('Vault share descriptor index, length or word count is invalid')
   }
 }
 
-/**
- * Create a V2 Vault from an independent 256-bit CSPRNG root.
- * Returned descriptors are public metadata; each phrase is a secret.
- * Caller must keep phrases local and clear them from UI state after confirmation.
- */
+/** Create a V2 Vault from an independent 256-bit CSPRNG root. */
 export async function createVaultShamirV2({ threshold, totalShares }) {
   assertVaultThreshold(threshold, totalShares)
   const root = generateVaultRootV2()
@@ -40,20 +32,15 @@ export async function createVaultShamirV2({ threshold, totalShares }) {
   try {
     const rootCommitment = createVaultRootCommitmentV2(root)
     rawShares = await split(root, totalShares, threshold)
+    if (!Array.isArray(rawShares) || rawShares.length !== totalShares) throw new Error('Shamir implementation returned an unexpected share count')
     const shareSetId = randomHex(16)
-    return Object.freeze(rawShares.map((raw, index) => {
+    return Object.freeze(rawShares.map(raw => {
+      if (!(raw instanceof Uint8Array) || raw.length !== 33) throw new Error('Shamir implementation returned an invalid share encoding')
       const encoded = encodeVaultShareV2(raw)
       const descriptor = Object.freeze({
-        scheme: NXMS_2_SCHEME,
-        version: NXMS_2_VERSION,
-        wordlistId: NXMS_2_WORDLIST_ID,
-        shareSetId,
-        threshold,
-        totalShares,
-        shareIndex: raw[raw.length - 1],
-        byteLength: raw.length,
-        wordCount: encoded.wordCount,
-        rootCommitment
+        scheme: NXMS_2_SCHEME, version: NXMS_2_VERSION, wordlistId: NXMS_2_WORDLIST_ID,
+        shareSetId, threshold, totalShares, shareIndex: raw[raw.length - 1],
+        byteLength: raw.length, wordCount: encoded.wordCount, rootCommitment
       })
       validateDescriptor(descriptor)
       return Object.freeze({ descriptor, phrase: encoded.phrase })
@@ -64,10 +51,7 @@ export async function createVaultShamirV2({ threshold, totalShares }) {
   }
 }
 
-/**
- * Restore only from original NXMS-2 phrases belonging to one original share-set.
- * The public descriptors cannot reconstruct the root and are not credentials.
- */
+/** Restore only from original NXMS-2 phrases belonging to one original share-set. */
 export async function restoreVaultShamirV2(items) {
   if (!Array.isArray(items) || items.length < 2) throw new Error('At least the original Vault threshold shares are required')
   const descriptors = items.map(item => item?.descriptor)
@@ -80,38 +64,30 @@ export async function restoreVaultShamirV2(items) {
       throw new Error('Mixed Vault share-set or altered original threshold is forbidden')
     }
   }
-  const policyShares = descriptors.map(d => ({
-    shareSetId: d.shareSetId, threshold: d.threshold, totalShares: d.totalShares,
-    shareIndex: d.shareIndex, scheme: d.scheme, version: d.version
-  }))
-  assertVaultRestoreShares(policyShares)
-  const indices = new Set(descriptors.map(d => d.shareIndex))
-  if (indices.size !== descriptors.length) throw new Error('Duplicate Vault share index')
+  assertVaultRestoreShares(descriptors.map(d => ({
+    shareSetId:d.shareSetId, threshold:d.threshold, totalShares:d.totalShares,
+    shareIndex:d.shareIndex, scheme:d.scheme, version:d.version
+  })))
   const rawShares = []
   let root
   try {
-    for (let i = 0; i < items.length; i++) {
-      const raw = decodeVaultShareV2(items[i].phrase, descriptors[i])
-      if (raw[raw.length - 1] !== descriptors[i].shareIndex) {
-        raw.fill(0)
-        throw new Error('Phrase share index does not match its public descriptor')
-      }
+    for (let i=0;i<items.length;i++) {
+      const raw=decodeVaultShareV2(items[i].phrase,descriptors[i])
+      if(raw[raw.length-1]!==descriptors[i].shareIndex){raw.fill(0);throw new Error('Phrase share index does not match its public descriptor')}
       rawShares.push(raw)
     }
-    root = await combine(rawShares)
-    if (!verifyVaultRootCommitmentV2(root, first.rootCommitment)) {
+    root=await combine(rawShares)
+    if(!(root instanceof Uint8Array)||root.byteLength!==32||!verifyVaultRootCommitmentV2(root,first.rootCommitment)){
       throw new Error('Vault root integrity check failed; shares may be corrupted or mismatched')
     }
     return root
-  } catch (error) {
-    if (root) root.fill(0)
+  } catch(error) {
+    if(root instanceof Uint8Array)root.fill(0)
     throw error
   } finally {
-    for (const share of rawShares) share.fill(0)
+    for(const share of rawShares)share.fill(0)
   }
 }
-
-/** Public-only metadata helper; never returns root bytes or share material. */
 export function getVaultShareSetPublicMetadata(share) {
   validateDescriptor(share?.descriptor)
   return Object.freeze({ ...share.descriptor })
