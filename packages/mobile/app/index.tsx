@@ -182,7 +182,7 @@ export default function Home() {
         </View>
         <View style={styles.panel}>
           <Text style={styles.panelTitle}>{t('vaultStatus')}</Text>
-          <Text style={styles.description}>{VAULT_STATUS.enabled ? t('vaultEnabled') : t('vaultDisabled')}</Text>
+          <Text style={styles.description}>{t('vaultDisabled')}</Text>
           <Text style={styles.status}>CRYPTO STATUS: {VAULT_STATUS.status.toUpperCase()}</Text>
         </View>
         <Text style={styles.footer}>NovaX · Local-first · Testnet only</Text>
