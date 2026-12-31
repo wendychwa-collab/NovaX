@@ -41,6 +41,9 @@ export class ShieldConfirmationRequiredError extends Error{
 }
 function validAssessment(assessment,intent){
  if(!assessment||assessment.status!=='complete'||!['allow','warn','block'].includes(assessment.decision))return false
+ if(typeof assessment.assessmentId!=='string'||!assessment.assessmentId.trim()||assessment.assessmentId.length>128)return false
+ if(typeof assessment.transactionDigest!=='string'||!/^[a-f0-9]{64}$/i.test(assessment.transactionDigest))return false
+ if(typeof assessment.receiptBase64!=='string'||assessment.receiptBase64.length<4||assessment.receiptBase64.length>65536||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(assessment.receiptBase64))return false
  if(assessment.severity!==undefined&&!['info','low','medium','high','critical'].includes(assessment.severity))return false
  if(assessment.severity==='critical'||(assessment.decision==='allow'&&assessment.severity==='high'))return false
  if(assessment.reason!==undefined&&(typeof assessment.reason!=='string'||assessment.reason.length>256))return false
@@ -75,5 +78,5 @@ export async function executeWithShield({intent,assessRisk,confirm,onWarning,exe
  let accepted
  try{accepted=await approve({intent,result,assessment})}catch{throw new ShieldConfirmationRequiredError('confirmation_failed_or_cancelled')}
  if(accepted!==true)throw new ShieldConfirmationRequiredError('user_did_not_explicitly_confirm')
- return execute()
+ return execute({assessment,result})
 }
