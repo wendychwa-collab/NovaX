@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { createNxmsVaultBackup, type NxmsVaultBackupPackage } from './vault-secure-store'
+import { createNxmsVaultBackup, deleteNxmsAuthenticationKey, type NxmsVaultBackupPackage } from './vault-secure-store'
 import { VaultShareFlow } from './VaultShareFlow'
 
 type Props = Readonly<{
@@ -30,8 +30,11 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
   const [capsuleConfirmed, setCapsuleConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const pendingShareSetId = useRef<string | null>(null)
 
   useEffect(() => () => {
+    const pending = pendingShareSetId.current
+    if (pending) void deleteNxmsAuthenticationKey(pending)
     setBackup(null)
     setPassphrase('')
   }, [])
@@ -45,6 +48,7 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
     setError('')
     try {
       const result = await createNxmsVaultBackup(mnemonic, passphrase, { threshold: 3, totalShares: 5 })
+      pendingShareSetId.current = result.shareSetId
       setBackup(result)
       setPassphrase('')
     } catch (reason) {
@@ -57,7 +61,7 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
   if (backup) {
     return <VaultShareFlow
       shares={backup.shares}
-      onCancel={() => { setBackup(null); onCancel() }}
+      onCancel={() => { const id = pendingShareSetId.current; pendingShareSetId.current = null; if (id) void deleteNxmsAuthenticationKey(id); setBackup(null); onCancel() }}
       onComplete={() => {
         setFinalBackup({
           capsule: backup.authKeyCapsule,
@@ -91,10 +95,10 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
       <Pressable style={styles.confirm} onPress={() => setCapsuleConfirmed(value => !value)}>
         <Text style={styles.secondaryText}>{capsuleConfirmed ? '✓ 已確認密鑰備份與分片分開保存' : '確認已獨立保存加密密鑰備份'}</Text>
       </Pressable>
-      <Pressable disabled={!capsuleConfirmed} style={[styles.primary, !capsuleConfirmed ? styles.disabled : null]} onPress={() => onComplete(mnemonic)}>
+      <Pressable disabled={!capsuleConfirmed} style={[styles.primary, !capsuleConfirmed ? styles.disabled : null]} onPress={() => { pendingShareSetId.current = null; onComplete(mnemonic) }}>
         <Text style={styles.primaryText}>完成備份並建立測試錢包</Text>
       </Pressable>
-      <Pressable style={styles.cancel} onPress={onCancel}><Text style={styles.secondaryText}>取消並清除本次流程</Text></Pressable>
+      <Pressable style={styles.cancel} onPress={() => { const id = pendingShareSetId.current; pendingShareSetId.current = null; if (id) void deleteNxmsAuthenticationKey(id); onCancel() }}><Text style={styles.secondaryText}>取消並清除本次流程</Text></Pressable>
     </ScrollView>
   }
 
