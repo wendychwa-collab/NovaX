@@ -32,7 +32,7 @@ export function VaultV2CreateFlow({ threshold, totalShares, authorize, onComplet
   }, [])
 
   const start = async () => {
-    if (status !== 'ready') return
+    if (status !== 'ready' && status !== 'error') return
     setStatus('creating')
     setError('')
     try {
