@@ -70,3 +70,11 @@ Added the native key-engine bridge contract and five-chain derivation profile sp
 - Security boundary: this password is local live-session authorization only. It cannot restore/recreate a Vault, reconstruct the root, replace original Shamir shares, bypass the original k-of-n threshold, or act as a cross-device recovery credential.
 - The password feature is specification-only. Native-only secure input, KDF, rate limiting, lifecycle handling, Android/iOS parity, no-egress tests and independent review are not implemented yet.
 - The five-chain native derivation/signing work remains at interface/specification stage; no production native key engine or five-chain test vectors are claimed.
+
+
+### 6. Three-segment password scope tightened (2026-12-31)
+
+- User clarified the password's sole purpose: local confirmation of an outgoing payment signature.
+- It must not be used for general Vault access, Vault unlock, creation, recovery, root reconstruction, share recovery, migration or cross-device recovery.
+- Three ordered input segments form one password, combined minimum 8 characters; successful verification must authorize only one reviewed transaction digest and must not be reusable.
+- Updated the dedicated security specification and V2 implementation plan. Native secure input, digest binding, rate limiting, lifecycle clearing, cross-platform tests and independent review remain unimplemented.
