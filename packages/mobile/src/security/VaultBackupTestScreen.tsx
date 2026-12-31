@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { createNxmsVaultBackup, deleteNxmsAuthenticationKey, type NxmsVaultBackupPackage } from './vault-secure-store'
 import { VaultShareFlow } from './VaultShareFlow'
 
@@ -35,8 +35,19 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
   useEffect(() => () => {
     const pending = pendingShareSetId.current
     if (pending) void deleteNxmsAuthenticationKey(pending)
-    setBackup(null)
-    setPassphrase('')
+  }, [])
+
+  useEffect(() => {
+    if (!capsuleVisible) return
+    const timer = setTimeout(() => setCapsuleVisible(false), 8000)
+    return () => clearTimeout(timer)
+  }, [capsuleVisible])
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') setCapsuleVisible(false)
+    })
+    return () => subscription.remove()
   }, [])
 
   const start = async () => {
