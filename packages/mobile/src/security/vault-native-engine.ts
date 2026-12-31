@@ -41,7 +41,7 @@ export const vaultNativeEngine = Object.freeze({
   async signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transactionBase64: string }>) {
     return nativeModule().signEvmTransaction(input)
   },
-  async signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>) {
+  async signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transactionBase64: string }>) {
     return nativeModule().signTronTransaction(input)
   },
   async signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbtBase64: string }>) {
