@@ -81,7 +81,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
         {stage === 1 ? <View style={styles.panel}>
           <Text style={styles.heading}>NovaX 專屬分片助記詞</Text>
           <Text style={styles.body}>共 {descriptor.wordCount} 個詞。預設遮罩，手動顯示後 8 秒自動遮罩。此助記詞只在本機記憶體中暫存。</Text>
-          <Text style={styles.metadata}>恢復組別：{descriptor.shareSetId}{'\\n'}恢復門檻：{descriptor.threshold}-of-{descriptor.totalShares}{'\\n'}本份分片識別碼：{descriptor.shareIndex}{'\\n'}詞表：{descriptor.wordlistId}</Text>
+          <Text style={styles.metadata}>恢復組別：{descriptor.shareSetId}{'\\n'}恢復門檻：{descriptor.threshold}-of-{descriptor.totalShares}{'\\n'}本份分片識別碼：{descriptor.shareIndex}{'\\n'}詞表：{descriptor.wordlistId}{'\\n'}字節長度：{descriptor.byteLength} bytes{'\\n'}完整性承諾：{descriptor.rootCommitment}</Text>\n          <Text selectable style={styles.metadata}>公開描述資料（不含秘密，可單獨保存）：{JSON.stringify(descriptor)}</Text>
           <Text selectable={false} style={styles.phrase}>{revealed ? current.phrase : masked}</Text>
           <Pressable style={styles.secondary} onPress={() => setRevealed(value => !value)}>
             <Text style={styles.secondaryText}>{revealed ? '立即遮罩' : '短暫顯示分片助記詞'}</Text>
