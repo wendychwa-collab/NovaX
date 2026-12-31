@@ -6,7 +6,7 @@ import {verifyTestnetEndpoint} from '../config/wdk'
 
 export type NovaXShieldRiskAssessor=(context:{intent:ShieldIntent;structural:ShieldResult})=>Promise<ShieldRiskAssessment>|ShieldRiskAssessment
 export type NovaXShieldConfirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
-export type NovaXShieldOptions=Readonly<{assessRisk?:NovaXShieldRiskAssessor;confirm?:NovaXShieldConfirmation}>
+export type NovaXShieldOptions=Readonly<{assessRisk?:NovaXShieldRiskAssessor;verifyReceipt?:(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean;confirm?:NovaXShieldConfirmation}>
 
 /**
  * Mobile WDK sends are fail-closed. A connected risk assessor must verify
@@ -44,10 +44,11 @@ export function useShieldedAccount(network:NovaXChain,accountIndex=0,shield:Nova
   return executeWithShield({
    intent,
    assessRisk:shield.assessRisk,
+   verifyReceipt:shield.verifyReceipt,
    confirm:shield.confirm,
    execute:()=>account.send(transaction as Parameters<typeof account.send>[0])
   })
- },[account.send,network,shield.assessRisk,shield.confirm])
+ },[account.send,network,shield.assessRisk,shield.verifyReceipt,shield.confirm])
  const signMessage=useCallback(async(message:string)=>{
   await verifyTestnetEndpoint(network)
   return account.sign(message)
