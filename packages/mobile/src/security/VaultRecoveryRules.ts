@@ -27,7 +27,13 @@ export const VAULT_RECOVERY_POLICY = Object.freeze({
     autoMaskOnBackground: true,
     autoMaskOnIdle: true,
     independentBackupConfirmation: true,
-    requireFiveChainAddressVerification: true
+    requireFiveChainAddressVerification: true,
+    mnemonicStandard: 'NOVAX-NXMS-1',
+    minimumWordsPerShare: 8,
+    maximumWordsPerShare: 30,
+    wordlistSize: 2048,
+    preserveWdkShareBytesExactly: true,
+    rejectOversizedShares: true
   })
 });
 
