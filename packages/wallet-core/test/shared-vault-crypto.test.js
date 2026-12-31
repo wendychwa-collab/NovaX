@@ -1,60 +1,45 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import Slip39 from 'slip39'
-import { entropyToMnemonic } from 'bip39'
 import {
-  splitMnemonicToSlip39Shares,
-  combineSlip39MnemonicShares,
-  validateSlip39MnemonicShare
+  splitMnemonicToShamirShares,
+  combineShamirMnemonicShares,
+  validateShamirMnemonicShare
 } from '../src/shared-vault-crypto.js'
 
-// Official SLIP-0039 reference vector: 2-of-3, 128-bit secret.
-const vectorShares=[
-  'shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed',
-  'shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking'
-]
+const bip39_12 = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+const bip39_24 = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art'
+const authenticated = async () => true
 
-const bip39_12='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
-const bip39_24='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art'
-
-test('SLIP-0039 shares use standard 20-word mnemonics and reconstruct original 12-word BIP-39 phrase',()=>{
-  const shares=splitMnemonicToSlip39Shares(bip39_12,{threshold:3,shares:5})
-  assert.equal(shares.length,5)
-  for(const share of shares){
-    assert.equal(share.scheme,'SLIP-0039')
-    assert.equal(share.threshold,3)
-    assert.equal(share.totalShares,5)
-    assert.equal(share.mnemonic.split(/\s+/).length,20)
-    assert.equal(validateSlip39MnemonicShare(share.mnemonic),true)
-  }
-  assert.equal(combineSlip39MnemonicShares([shares[0],shares[2],shares[4]]),bip39_12)
-  assert.equal(combineSlip39MnemonicShares([shares[1],shares[3],shares[4]]),bip39_12)
+test('WDK Shamir splits and restores the original 12-word BIP-39 phrase', async () => {
+  const shares = await splitMnemonicToShamirShares(bip39_12, { threshold: 3, shares: 5 })
+  assert.equal(shares.length, 5)
+  assert.ok(shares.every(share => share.scheme === 'WDK-SHAMIR-BIP39' && validateShamirMnemonicShare(share)))
+  assert.equal(await combineShamirMnemonicShares([shares[0], shares[2], shares[4]], { verifyShare: authenticated }), bip39_12)
+  assert.equal(await combineShamirMnemonicShares([shares[1], shares[3], shares[4]], { verifyShare: authenticated }), bip39_12)
 })
 
-test('SLIP-0039 supports 256-bit BIP-39 entropy and 33-word shares',()=>{
-  const shares=splitMnemonicToSlip39Shares(bip39_24,{threshold:3,shares:5})
-  assert.equal(shares.length,5)
-  assert.ok(shares.every(share=>share.mnemonic.split(/\s+/).length===33))
-  assert.equal(combineSlip39MnemonicShares([shares[0],shares[2],shares[4]]),bip39_24)
+test('WDK Shamir supports 24-word BIP-39 recovery', async () => {
+  const shares = await splitMnemonicToShamirShares(bip39_24, { threshold: 2, shares: 3 })
+  assert.equal(await combineShamirMnemonicShares(shares.slice(0, 2), { verifyShare: authenticated }), bip39_24)
 })
 
-test('SLIP-0039 rejects insufficient, duplicate and invalid-checksum shares',()=>{
-  const shares=splitMnemonicToSlip39Shares(bip39_12,{threshold:3,shares:5})
-  assert.throws(()=>combineSlip39MnemonicShares(shares.slice(0,2)))
-  assert.throws(()=>combineSlip39MnemonicShares([shares[0],shares[0],shares[1]]))
-  const damaged=shares[0].mnemonic.split(' ')
-  damaged[19]=damaged[19]==='abandon'?'ability':'abandon'
-  assert.equal(validateSlip39MnemonicShare(damaged.join(' ')),false)
-  assert.throws(()=>combineSlip39MnemonicShares([damaged.join(' '),shares[1].mnemonic,shares[2].mnemonic]))
+test('WDK Shamir rejects insufficient, duplicate, malformed and corrupted shares', async () => {
+  const shares = await splitMnemonicToShamirShares(bip39_12, { threshold: 3, shares: 5 })
+  await assert.rejects(combineShamirMnemonicShares(shares.slice(0, 2), { verifyShare: authenticated }), /threshold/)
+  await assert.rejects(combineShamirMnemonicShares([shares[0], shares[0], shares[1]], { verifyShare: authenticated }), /Duplicate/)
+  assert.equal(validateShamirMnemonicShare('not-hex'), false)
+  const damaged = { ...shares[0], share: (shares[0].share[0] === '0' ? '1' : '0') + shares[0].share.slice(1) }
+  await assert.rejects(combineShamirMnemonicShares([damaged, shares[1], shares[2]], { verifyShare: authenticated }))
 })
 
-test('SLIP-0039 implementation recovers the official 2-of-3 reference vector',()=>{
-  const recovered=Slip39.recoverSecret(vectorShares,'TREZOR')
-  const recoveredHex=Array.from(recovered,byte=>byte.toString(16).padStart(2,'0')).join('')
-  assert.equal(recoveredHex,'b43ceb7e57a0ea8766221624d01b0864')
-  assert.equal(
-    combineSlip39MnemonicShares(vectorShares,{passphrase:'TREZOR'}),
-    entropyToMnemonic(recoveredHex)
-  )
-  assert.ok(vectorShares.every(validateSlip39MnemonicShare))
+test('WDK Shamir refuses recovery without authenticated share verification', async () => {
+  const shares = await splitMnemonicToShamirShares(bip39_12, { threshold: 2, shares: 3 })
+  await assert.rejects(combineShamirMnemonicShares(shares.slice(0, 2)), /authenticated share verifier/)
+  await assert.rejects(combineShamirMnemonicShares(shares.slice(0, 2), { verifyShare: async () => false }), /authentication failed/)
+})
+
+test('WDK Shamir rejects shares from different generated sets', async () => {
+  const first = await splitMnemonicToShamirShares(bip39_12, { threshold: 2, shares: 3 })
+  const second = await splitMnemonicToShamirShares(bip39_12, { threshold: 2, shares: 3 })
+  await assert.rejects(combineShamirMnemonicShares([first[0], second[1]], { verifyShare: authenticated }), /same NovaX recovery set/)
 })
