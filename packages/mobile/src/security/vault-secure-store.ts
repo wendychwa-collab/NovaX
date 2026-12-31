@@ -2,6 +2,8 @@ import * as SecureStore from 'expo-secure-store'
 import {
   createNxmsAuthenticationKeyCapsule,
   createNxmsShareAuthenticationRecord,
+  createNxmsVaultIdentityAuthenticationRecord,
+  verifyNxmsVaultIdentityAuthenticationRecord,
   generateShareAuthenticationKey,
   restoreNxmsAuthenticationKeyFromCapsule,
   splitMnemonicToNxmsShamirShares,
@@ -25,6 +27,7 @@ export type NxmsVaultBackupPackage = Readonly<{
   shares: readonly VaultDisplayShare[]
   authKeyCapsule: NxmsAuthKeyCapsule
   expectedAddresses: Readonly<Record<'ethereum' | 'bnb' | 'tron' | 'bitcoin' | 'solana', string>>
+  identityAuthenticationRecord: Readonly<{ scheme: string; version: number; shareSetId: string; tag: string }>
   shareSetId: string
   threshold: number
   totalShares: number
@@ -83,6 +86,9 @@ export async function createNxmsVaultBackup(
     rpc: NOVAX_RPC_ENDPOINTS,
     verifyNetworks: true
   })
+  const identityAuthenticationRecord = createNxmsVaultIdentityAuthenticationRecord({
+    shareSetId, threshold: profile.threshold, totalShares: profile.totalShares, expectedAddresses
+  }, keyHex)
   await saveNxmsAuthenticationKey(shareSetId, keyHex)
   const displayShares: VaultDisplayShare[] = shares.map((share, index) => ({
     ...share,
@@ -92,6 +98,7 @@ export async function createNxmsVaultBackup(
     shares: Object.freeze(displayShares),
     authKeyCapsule: capsule,
     expectedAddresses,
+    identityAuthenticationRecord,
     shareSetId,
     threshold: profile.threshold,
     totalShares: profile.totalShares
@@ -108,6 +115,7 @@ export async function restoreNxmsVaultBackup(input: {
   authKeyCapsule: NxmsAuthKeyCapsule
   recoveryPassphrase: string
   expectedAddresses: NxmsVaultBackupPackage['expectedAddresses']
+  identityAuthenticationRecord: NxmsVaultBackupPackage['identityAuthenticationRecord']
 }): Promise<string> {
   if (!input.shares.length) throw new Error('NXMS-1 recovery shares are required')
   const shareSetId = input.shares[0].shareSetId
@@ -115,6 +123,12 @@ export async function restoreNxmsVaultBackup(input: {
     throw new Error('NXMS-1 shares belong to different recovery sets')
   }
   const keyHex = restoreNxmsAuthenticationKeyFromCapsule(input.authKeyCapsule, input.recoveryPassphrase)
+  const first = input.shares[0]
+  if (!verifyNxmsVaultIdentityAuthenticationRecord({
+    shareSetId, threshold: first.threshold, totalShares: first.totalShares, expectedAddresses: input.expectedAddresses
+  }, input.identityAuthenticationRecord, keyHex)) {
+    throw new Error('NXMS-1 five-chain recovery identity manifest authentication failed')
+  }
   const authRecords = input.shares.map(share => share.authenticationRecord)
   const verifyShare = createNxmsShareAuthenticator(authRecords, keyHex)
   const mnemonic = await combineNxmsShamirMnemonicShares(input.shares, { verifyShare })
