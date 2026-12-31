@@ -14,7 +14,9 @@ import {
   splitMnemonicToNxmsShamirShares,
   combineNxmsShamirMnemonicShares,
   createNxmsShareAuthenticationRecord,
-  verifyNxmsShareAuthenticationRecord
+  verifyNxmsShareAuthenticationRecord,
+  createNxmsAuthenticationKeyCapsule,
+  restoreNxmsAuthenticationKeyFromCapsule
 } from '../src/shared-vault-crypto.js'
 
 const bip39_12 = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -149,4 +151,16 @@ test('NXMS-1 enforces 8–30 words for every supported BIP-39 entropy size', asy
     splitMnemonicToNxmsShamirShares(bip39_12, { threshold: 2, shares: 5 }),
     /only the 2-of-3 and 3-of-5/
   )
+})
+
+
+test('NXMS authentication key is portable only inside a separately encrypted capsule', () => {
+  const key = generateShareAuthenticationKey()
+  const capsule = createNxmsAuthenticationKeyCapsule(key, passphrase)
+  assert.equal(capsule.scheme, 'NOVAX-NXMS-1-AUTH-KEY')
+  assert.equal(capsule.cipher, 'WDK-AES-256-GCM-SCRYPT')
+  assert.equal(JSON.stringify(capsule).includes(key), false)
+  assert.equal(restoreNxmsAuthenticationKeyFromCapsule(capsule, passphrase), key)
+  assert.throws(() => restoreNxmsAuthenticationKeyFromCapsule(capsule, 'incorrect-password-123'), /decrypt|authentication|tag/i)
+  assert.throws(() => restoreNxmsAuthenticationKeyFromCapsule({ ...capsule, scheme: 'wrong' }, passphrase), /capsule/)
 })
