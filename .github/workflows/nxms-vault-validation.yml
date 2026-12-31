@@ -28,7 +28,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Generate npm lockfile with workspace and integrity metadata
         run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Validate exact Shamir release and integrity lock entry
