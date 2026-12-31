@@ -73,15 +73,15 @@ export function VaultBackupTestScreen({ mnemonic, onComplete, onCancel }: Props)
   }
 
   if (finalBackup) {
-    const capsuleText = JSON.stringify(finalBackup.capsule)
+    const capsuleText = JSON.stringify({ authKeyCapsule: finalBackup.capsule, expectedAddresses: finalBackup.addresses, identityAuthenticationRecord: finalBackup.identityAuthenticationRecord })
     return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text style={styles.kicker}>NOVAX VAULT · CROSS-DEVICE RECOVERY</Text>
-      <Text style={styles.title}>獨立備份驗證密鑰</Text>
-      <Text style={styles.body}>五份分片已逐份確認。現在顯示的是另一份獨立的加密驗證密鑰備份，不是分片。請把它保存在與五份分片不同的位置；跨設備恢復時需要它和你設定的備份密碼。</Text>
+      <Text style={styles.title}>獨立恢復驗證資料</Text>
+      <Text style={styles.body}>五份分片已逐份確認。現在顯示的是獨立恢復資料 JSON，包含加密驗證密鑰及經 HMAC 簽署的五鏈地址清單，不包含任何分片。請把它保存在與五份分片不同的位置；跨設備恢復時需要它和你設定的備份密碼。</Text>
       <Text style={styles.meta}>恢復組別：{finalBackup.shareSetId}{'\n'}門檻：{finalBackup.threshold}-of-{finalBackup.totalShares}</Text>
       <Text selectable style={styles.capsule}>{capsuleVisible ? capsuleText : '••••••••••••••••••••••••••••••••••••••••••••••••'}</Text>
       <Pressable style={styles.secondary} onPress={() => setCapsuleVisible(value => !value)}>
-        <Text style={styles.secondaryText}>{capsuleVisible ? '立即遮罩密鑰備份' : '短暫顯示加密密鑰備份'}</Text>
+        <Text style={styles.secondaryText}>{capsuleVisible ? '立即遮罩密鑰備份' : '短暫顯示獨立恢復資料'}</Text>
       </Pressable>
       <Text style={styles.body}>五鏈公開地址核對記錄：</Text>
       <Text style={styles.meta}>身份清單 HMAC：{finalBackup.identityAuthenticationRecord.tag}</Text>
