@@ -1,4 +1,4 @@
-import { NativeModules } from 'react-native'
+import { requireNativeModule } from 'expo-modules-core'
 import type {
   NativeVaultKeyEngine,
   VaultChain,
@@ -12,17 +12,21 @@ import type {
 type NativeModuleShape = NativeVaultKeyEngine & Readonly<{ isAvailable?: boolean }>
 
 function nativeModule(): NativeModuleShape {
-  const module = NativeModules.NovaXVaultKeyEngine as NativeModuleShape | undefined
-  if (!module || module.isAvailable !== true) {
+  try {
+    const module = requireNativeModule<NativeModuleShape>('NovaXVaultKeyEngine')
+    if (!module || module.isAvailable !== true) {
+      throw new Error('unavailable')
+    }
+    return module
+  } catch {
     throw new Error('NovaX native Vault key engine is unavailable; Vault remains disabled')
   }
-  return module
 }
 
 /**
- * Typed access to the native-only Vault engine. This wrapper intentionally
- * has no JS derivation, BIP-39, key export, password handling, or raw-signing
- * fallback. Until a reviewed native module is shipped, every call fails closed.
+ * Typed access to the native-only Vault engine. The Expo native module is
+ * registered on both platforms but intentionally reports isAvailable=false
+ * until reviewed native cryptography is implemented. No JS fallback exists.
  */
 export const vaultNativeEngine = Object.freeze({
   async beginCreateShares(input: Readonly<{ threshold: number; totalShares: number }>) {
