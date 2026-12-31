@@ -81,11 +81,22 @@ export function assertVaultWdkPublicBuildRequest(input:VaultUnsignedTransactionB
  if(totalOut>=totalIn)throw new Error('NovaX Vault: Bitcoin outputs must leave a positive fee')
  if(input.changeAddress!==undefined)assertAddress('bitcoin',input.changeAddress,'Bitcoin change address')
 }
-export interface VaultPublicChainGateway{
+
+const signedArtifactKeys=['chain','network','networkId','address','transactionDigest','shieldReceiptHash','signedTransactionBase64'] as const
+/** Enforce the public-only signed-artifact envelope before any WDK broadcast adapter. */
+export function assertVaultSignedArtifactForBroadcast(artifact:VaultSignedArtifact):void{
+ if(!artifact||typeof artifact!=='object')throw new Error('NovaX Vault: signed transaction artifact is required')
+ assertExactKeys(artifact,signedArtifactKeys,'signed artifact')
+ assertVaultNetworkIdentity(artifact)
+ assertAddress(artifact.chain,artifact.address,'signed sender address')
+ if(!/^[a-f0-9]{64}$/i.test(artifact.transactionDigest)||!/^[a-f0-9]{64}$/i.test(artifact.shieldReceiptHash))throw new Error('NovaX Vault: signed artifact is missing its transaction or Shield receipt digest')
+ if(typeof artifact.signedTransactionBase64!=='string'||artifact.signedTransactionBase64.length<4||artifact.signedTransactionBase64.length>2_000_000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(artifact.signedTransactionBase64))throw new Error('NovaX Vault: signed transaction artifact encoding is invalid')
+}
+\nexport interface VaultPublicChainGateway{
  getBalance(account:VaultPublicAccount):Promise<Readonly<{atomicUnits:string;assetSymbol:string}>>
  estimateFee(transaction:VaultUnsignedTransaction):Promise<Readonly<{feeAtomicUnits:string;assetSymbol:string}>>
  buildUnsignedTransaction(input:VaultUnsignedTransactionBuildRequest):Promise<VaultUnsignedTransaction>
- /** Broadcast only the already-signed artifact returned by the native engine. */
+ /** Must call assertVaultSignedArtifactForBroadcast; broadcast only the native-signed artifact with its Shield receipt hash. */
  broadcastSignedTransaction(artifact:VaultSignedArtifact):Promise<Readonly<{transactionId:string}>>
 }
 export const NOVAX_VAULT_WDK_PUBLIC_DATA_ONLY=Object.freeze({
