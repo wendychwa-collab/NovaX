@@ -10,8 +10,8 @@ import {
 } from '../src/vault-universal-policy.js'
 
 const shares = (k,n,count=k) => Array.from({length:count},(_,i)=>({
-  scheme:'NOVAX-NXMS-1',version:1,shareSetId:'a'.repeat(32),
-  index:i+1,threshold:k,totalShares:n
+  scheme:'NOVAX-NXMS-2',version:2,shareSetId:'a'.repeat(32),
+  shareIndex:i+1,threshold:k,totalShares:n
 }))
 
 test('universal Vault policy prohibits ordinary BIP39 and alternate recovery',()=>{
