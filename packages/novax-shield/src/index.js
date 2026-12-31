@@ -59,7 +59,7 @@ function validAssessment(assessment,intent){
  return true
 }
 /** Requires a real risk assessment and literal-true user confirmation before any signer/broadcaster runs. */
-export async function executeWithShield({intent,assessRisk,confirm,onWarning,execute}){
+export async function executeWithShield({intent,assessRisk,verifyReceipt,confirm,onWarning,execute}){
  if(typeof execute!=='function')throw new Error('A transaction execution callback is required')
  const structural=evaluateTransaction(intent)
  if(structural.decision===ShieldDecision.BLOCK)throw new ShieldBlockedError(structural.reason,structural)
@@ -70,6 +70,10 @@ export async function executeWithShield({intent,assessRisk,confirm,onWarning,exe
   const reason=assessment?.reason||'risk_assessment_incomplete_or_flagged'
   throw new ShieldBlockedError(reason,block(reason,assessment?.severity||ShieldSeverity.CRITICAL))
  }
+ if(typeof verifyReceipt!=='function')throw new ShieldBlockedError('shield_receipt_verifier_not_connected',block('shield_receipt_verifier_not_connected',ShieldSeverity.CRITICAL))
+ let receiptValid=false
+ try{receiptValid=await verifyReceipt({assessment,intent})===true}catch{receiptValid=false}
+ if(!receiptValid)throw new ShieldBlockedError('shield_receipt_signature_invalid_or_unverified',block('shield_receipt_signature_invalid_or_unverified',ShieldSeverity.CRITICAL))
  const result=assessment.decision==='warn'
   ?warn(assessment.reason||structural.reason,assessment.severity||structural.severity)
   :warn('risk_checks_passed_user_confirmation_required',ShieldSeverity.LOW)
