@@ -10,6 +10,13 @@
  */
 export type VaultChain = 'ethereum' | 'bnb' | 'tron' | 'bitcoin' | 'solana'
 export type VaultNetwork = 'mainnet' | 'testnet' | 'devnet'
+/** Exact chain/network identity. A generic "testnet" label is never sufficient for signing authorization. */
+export type VaultNetworkId =
+  | 'eip155:11155111'
+  | 'eip155:97'
+  | 'tron:shasta'
+  | 'bip122:000000000933ea01ad0ee984209779ba'
+  | 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 export type VaultPublicDescriptor = Readonly<{
   scheme: 'NOVAX-NXMS-2'
   version: 2
@@ -89,7 +96,7 @@ export interface NativeVaultKeyEngine {
   getNextShare(input: Readonly<{ sessionId: string }>): Promise<NativeVaultShareView | null>
   finalizeCreateShares(input: Readonly<{ sessionId: string; confirmedShareIndexes: readonly number[] }>): Promise<void>
   restoreFromShares(input: readonly Readonly<{ phrase: string; descriptor: VaultPublicDescriptor }>[]): Promise<Readonly<{ sessionId: string }>>
-  deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>): Promise<string>
+  deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; networkId: VaultNetworkId; accountIndex: number }>): Promise<string>
   authorizeAndSignTransaction(input: VaultTransactionRequest): Promise<VaultSignedArtifact>
   dispose(input: Readonly<{ sessionId: string }>): Promise<void>
 }
