@@ -43,3 +43,30 @@ test('V2 descriptors are public and cannot restore without original share phrase
   const descriptors = shares.slice(0,2).map(s => ({ descriptor: s.descriptor }))
   await assert.rejects(() => restoreVaultShamirV2(descriptors))
 })
+
+function combinations(values, size, start = 0, prefix = []) {
+  if (prefix.length === size) return [prefix]
+  const out = []
+  for (let i = start; i <= values.length - (size - prefix.length); i++) {
+    out.push(...combinations(values, size, i + 1, [...prefix, values[i]]))
+  }
+  return out
+}
+
+test('every threshold subset restores and every below-threshold subset is rejected for bounded profiles', async () => {
+  for (let totalShares = 2; totalShares <= 7; totalShares++) {
+    for (let threshold = 2; threshold <= totalShares; threshold++) {
+      const shares = await createVaultShamirV2({ threshold, totalShares, randomSource: webcrypto })
+      for (const subset of combinations(shares, threshold)) {
+        const root = await restoreVaultShamirV2(subset)
+        assert.equal(root.length, 32)
+        root.fill(0)
+      }
+      if (threshold > 2) {
+        for (const subset of combinations(shares, threshold - 1)) {
+          await assert.rejects(() => restoreVaultShamirV2(subset))
+        }
+      }
+    }
+  }
+})
