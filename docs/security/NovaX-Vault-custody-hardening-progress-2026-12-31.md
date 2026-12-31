@@ -8,7 +8,9 @@
 - The generated lock resolved `shamir-secret-sharing@0.0.4` and validated its exact SRI:
   `sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==`.
 - First CI attempt generated the lock but did not track it because it was untracked; the next attempt force-added it but push raced with newer branch commits and was rejected as non-fast-forward.
-- The bootstrap workflow now fetches/rebases before pushing, retains only the latest validation run, and verifies the npm tarball against upstream tag `v0.0.4` before writing the lock. The latest run must still complete and the root `package-lock.json` must be read back from GitHub before this is called done. Until then, lockfile is **pending**, not complete.
+- The CI bootstrap completed successfully: it generated and committed root `package-lock.json` (lockfile v3), and GitHub read-back confirms `shamir-secret-sharing@0.0.4` resolves to the exact registry tarball URL and SRI `sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==`.
+- CI also downloaded the exact npm tarball and verified its `src/index.ts` matches the upstream `v0.0.4` tag. The bootstrap job is now skipped once the tracked lockfile exists.
+- Source provenance and lockfile are **complete**. Cryptographic applicability of the upstream audit to this release remains **pending independent review**.
 - Direct source inspection found an unresolved audit mapping: the Cure53 report cites commit `3383ad927211615f3d70b5ceb5489f8a149be191` and reports its high-severity degree issue as fixed, but the `v0.0.4` tag's visible `newCoefficients()` samples all coefficients without an explicit non-zero highest-degree check. Privy's Jan 2025 post discusses allowing zero leading coefficients. This requires independent cryptographic reconciliation; `0.0.4` is not approved merely because its README lists audits.
 
 ### 2. WDK dedicated signer boundary and native contract
