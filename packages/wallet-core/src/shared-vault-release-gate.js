@@ -8,9 +8,9 @@
  */
 export const SHARED_VAULT_CRYPTO_STATUS = Object.freeze({
   enabled: false,
-  status: 'wdk-bip39-shamir-integrated-validation-pending',
+  status: 'wdk-bip39-shamir-encrypted-share-and-five-chain-validation-pending',
   requiredSecret: 'bip39-mnemonic',
-  reason: 'WDK Shamir is integrated; authenticated share records and five-network restore identity checks are still pending.'
+  reason: 'WDK Shamir and WDK Utils AES-256-GCM/scrypt share encryption are integrated; platform-backed share authentication and five-network restore identity checks remain pending.'
 })
 
 const APPROVED_IMPLEMENTATIONS = new Set()
@@ -29,7 +29,7 @@ export function assertSharedVaultCryptoReady({ implementationId, secretType } = 
     typeof implementationId !== 'string' ||
     !APPROVED_IMPLEMENTATIONS.has(implementationId)
   ) {
-    throw new Error('Shared Vault backup and restore remain disabled pending authenticated WDK BIP-39 recovery validation')
+    throw new Error('Shared Vault backup and restore remain disabled pending authenticated encrypted WDK BIP-39 recovery and five-chain identity validation')
   }
   return true
 }
