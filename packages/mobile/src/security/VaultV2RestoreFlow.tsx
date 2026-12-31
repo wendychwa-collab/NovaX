@@ -29,11 +29,11 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
   }, [entries])
 
   useEffect(() => {
-    const clearReachableState = () => {
+    const clearReachableState = (updateUI = true) => {
       rootRef.current?.fill(0)
       rootRef.current = undefined
       entriesRef.current = [{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }]
-      setEntries(entriesRef.current)
+      if (updateUI) setEntries(entriesRef.current)
     }
     const subscription = AppState.addEventListener('change', state => {
       activeRef.current = state === 'active'
@@ -44,7 +44,7 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
     })
     return () => {
       subscription.remove()
-      clearReachableState()
+      clearReachableState(false)
     }
   }, [])
 
