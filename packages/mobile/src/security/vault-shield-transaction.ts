@@ -13,6 +13,7 @@ type TransactionParser=(unsigned:VaultUnsignedTransaction)=>Promise<Omit<ShieldI
  * receipt -> native Vault receipt verification / three-segment authorization /
  * signing -> signed-artifact validation -> WDK broadcast.
  *
+ * Release gate: this flow must stay blocked until every dependency below is real.
  * It remains unusable until the public gateway, parser, Shield provider and
  * verifier, native Vault engine and native confirmation UI are connected.
  */
