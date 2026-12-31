@@ -1,14 +1,17 @@
 import { useCallback } from 'react'
 import { useAccount } from '@tetherto/wdk-react-native-core'
-import type { NovaXChain, NovaXMobileAccount } from '@novax/wallet-core/mobile-contract'
+import { executeWithShield, type ShieldIntent } from '@novax/shield'
+import type { NovaXChain, NovaXMobileAccount, NovaXMobileTransaction } from '@novax/wallet-core/mobile-contract'
 import { verifyTestnetEndpoint } from '../config/wdk'
 
+export type NovaXConfirmTransaction = (context: { intent: ShieldIntent; result: { decision: 'allow'|'warn'|'block'; reason: string } }) => Promise<boolean>
+
 /**
- * React Native WDK adapter for the shared NovaX account contract.
- * Reads and fee quotes use the chain-selected WDK account. Broadcast is fail-closed
- * until the five-chain decoder and end-to-end QA gate are implemented and passed.
+ * The React Native WDK adapter uses the same NovaX Shield policy package as
+ * the Node WDK middleware. No caller can reach account.send without passing
+ * network attestation, intent decoding, risk policy and explicit UI approval.
  */
-export function useShieldedAccount(network: NovaXChain, accountIndex = 0): NovaXMobileAccount {
+export function useShieldedAccount(network: NovaXChain, accountIndex = 0, confirmTransaction?: NovaXConfirmTransaction): NovaXMobileAccount {
   const account = useAccount({ network, accountIndex })
 
   const getAddress = useCallback(async () => {
@@ -28,10 +31,27 @@ export function useShieldedAccount(network: NovaXChain, accountIndex = 0): NovaX
     return quote
   }, [account.estimateFee, network])
 
-  const sendTransaction = useCallback(async (_params: Parameters<typeof account.send>[0]) => {
+  const sendTransaction = useCallback(async (transaction: NovaXMobileTransaction) => {
     await verifyTestnetEndpoint(network)
-    throw new Error('NovaX transfers are fail-closed until all five-chain transaction decoding, signing, broadcast and confirmation tests pass')
-  }, [network])
+    if (!/^[0-9]+$/.test(transaction.amount) || BigInt(transaction.amount) <= 0n) throw new Error('NovaX Shield: invalid transaction amount')
+    const native = transaction.asset.isNative()
+    const contract = transaction.asset.getContractAddress()
+    const intent: ShieldIntent = {
+      chain: network,
+      operation: native ? `${network}_transfer` : 'token_transfer',
+      to: transaction.to,
+      amount: transaction.amount,
+      ...(native ? {} : { assetContract: contract || '', decoded: true })
+    }
+    return executeWithShield({
+      intent,
+      confirm: async context => {
+        if (!confirmTransaction) return false
+        return confirmTransaction(context)
+      },
+      execute: () => account.send(transaction as Parameters<typeof account.send>[0])
+    })
+  }, [account.send, confirmTransaction, network])
 
   const signMessage = useCallback(async (message: string) => {
     await verifyTestnetEndpoint(network)
