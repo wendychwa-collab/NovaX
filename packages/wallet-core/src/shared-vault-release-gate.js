@@ -8,9 +8,9 @@
  */
 export const SHARED_VAULT_CRYPTO_STATUS = Object.freeze({
   enabled: false,
-  status: 'wdk-bip39-shamir-encrypted-share-and-five-chain-validation-pending',
+  status: 'nxms-authenticated-cross-device-and-five-chain-device-qa-pending',
   requiredSecret: 'bip39-mnemonic',
-  reason: 'WDK Shamir and WDK Utils AES-256-GCM/scrypt share encryption are integrated; platform-backed share authentication and five-network restore identity checks remain pending.'
+  reason: 'NXMS-1 authenticated shares, device-local SecureStore custody, a separately encrypted portable authentication-key capsule and signed five-chain address verification are implemented in development flows; physical-device Keychain/Keystore tests, cross-device drills and external security review remain mandatory.'
 })
 
 const APPROVED_IMPLEMENTATIONS = new Set()
