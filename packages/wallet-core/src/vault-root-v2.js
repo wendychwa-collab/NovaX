@@ -5,7 +5,8 @@ export const NOVAX_VAULT_ROOT_VERSION = 2
 export const NOVAX_VAULT_ROOT_BYTES = 32
 const COMMITMENT_DOMAIN = new TextEncoder().encode('NovaX/VaultRoot/V2/commitment\0')
 
-function secureRandomSource(source = globalThis.crypto) {
+function secureRandomSource() {
+  const source = globalThis.crypto
   if (!source || typeof source.getRandomValues !== 'function') {
     throw new Error('A cryptographically secure local random-number generator is required')
   }
@@ -18,9 +19,9 @@ function secureRandomSource(source = globalThis.crypto) {
  * The caller must split it immediately with the approved Shamir adapter and
  * clear this buffer on every exit path. This function never persists or exports it.
  */
-export function generateVaultRootV2(randomSource = globalThis.crypto) {
+export function generateVaultRootV2() {
   const root = new Uint8Array(NOVAX_VAULT_ROOT_BYTES)
-  secureRandomSource(randomSource).getRandomValues(root)
+  secureRandomSource().getRandomValues(root)
   return root
 }
 
