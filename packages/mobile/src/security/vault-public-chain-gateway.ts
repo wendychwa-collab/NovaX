@@ -11,12 +11,14 @@ import type { VaultChain, VaultNetwork, VaultNetworkId, VaultSignedArtifact } fr
 export type VaultPublicAccount = Readonly<{
   chain: VaultChain
   network: VaultNetwork
+  networkId: VaultNetworkId
   address: string
 }>
 
 export type VaultUnsignedTransaction = Readonly<{
   chain: VaultChain
   network: VaultNetwork
+  networkId: VaultNetworkId
   payloadKind: 'evm-transaction' | 'tron-transaction' | 'bitcoin-psbt' | 'solana-transaction'
   unsignedPayloadBase64: string
 }>
