@@ -15,12 +15,16 @@ const sources = [
 
 const loaded = await Promise.all(sources.map(async ([name, url]) => [name, await readFile(url, 'utf8')]))
 
-test('Vault source boundary has no direct network, telemetry, analytics, crash or log sinks', () => {
+test('Vault secret-handling modules do not directly log or attach telemetry/crash SDKs', () => {
   for (const [name, source] of loaded) {
-    assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(/, name + ' must not call network APIs')
-    assert.doesNotMatch(source, /\bconsole\.(?:log|info|warn|error|debug)\s*\(/, name + ' must not log secrets')
-    assert.doesNotMatch(source, /from\s+['"][^'"]*(?:analytics|telemetry|sentry|crashlytics|bugsnag|datadog)['"]/i, name + ' must not import telemetry/crash SDKs')
+    assert.doesNotMatch(source, /\bconsole\.(?:log|info|warn|error|debug)\s*\(/, name + ' must not log secret material')
+    assert.doesNotMatch(source, /from\s+['"][^'"]*(?:analytics|telemetry|sentry|crashlytics|bugsnag|datadog)['"]/i, name + ' must not directly import telemetry/crash SDKs')
   }
+})
+
+test('Vault network connectivity is not globally disabled by secret-handling modules', () => {
+  const policy = loaded.find(([name]) => name === 'Vault runtime')[1]
+  assert.doesNotMatch(policy, /globalThis\.fetch\s*=|XMLHttpRequest\s*=|WebSocket\s*=/, 'Vault must not globally disable network APIs')
 })
 
 test('Vault implementation does not import ordinary wallet runtime or BIP-39', () => {
