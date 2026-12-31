@@ -9,7 +9,11 @@ import {
   generateShareAuthenticationKey,
   createShareAuthenticationRecord,
   createShareAuthenticator,
-  verifyShareAuthenticationRecord
+  verifyShareAuthenticationRecord,
+  splitMnemonicToNxmsShamirShares,
+  combineNxmsShamirMnemonicShares,
+  createNxmsShareAuthenticationRecord,
+  verifyNxmsShareAuthenticationRecord
 } from '../src/shared-vault-crypto.js'
 
 const bip39_12 = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -84,4 +88,45 @@ test('each exact share and its metadata require a separate HMAC authentication r
   assert.equal(verifyShareAuthenticationRecord({ ...shares[0], share: shares[0].share.slice(0, -2) + '00' }, auth.records[0], auth.key), false)
   assert.equal(verifyShareAuthenticationRecord(shares[0], { ...auth.records[0], index: 2 }, auth.key), false)
   assert.equal(verifyShareAuthenticationRecord(shares[0], auth.records[0], generateShareAuthenticationKey()), false)
+})
+
+
+function combinations(items, count) {
+  if (count === 0) return [[]]
+  if (items.length < count) return []
+  return [
+    ...combinations(items.slice(1), count - 1).map((tail) => [items[0], ...tail]),
+    ...combinations(items.slice(1), count)
+  ]
+}
+
+test('NXMS-1 uses the pinned WDK Shamir output and restores every valid threshold subset', async () => {
+  for (const [mnemonic, threshold, total] of [[bip39_12, 2, 3], [bip39_24, 3, 5]]) {
+    const shares = await splitMnemonicToNxmsShamirShares(mnemonic, { threshold, shares: total })
+    assert.equal(shares.length, total)
+    assert.ok(shares.every((share) => share.scheme === 'NOVAX-NXMS-1'))
+    assert.ok(shares.every((share) => share.shareMetadata.wordCount >= 8 && share.shareMetadata.wordCount <= 30))
+    const key = generateShareAuthenticationKey()
+    const authRecords = shares.map((share) => createNxmsShareAuthenticationRecord(share, key))
+    const verifyShare = async (_phrase, record) => verifyNxmsShareAuthenticationRecord(
+      record, authRecords.find((auth) => auth.index === record.index), key
+    )
+    for (const subset of combinations(shares, threshold)) {
+      assert.equal(await combineNxmsShamirMnemonicShares(subset, { verifyShare }), mnemonic)
+    }
+  }
+})
+
+test('NXMS-1 authenticates the exact words and decoding metadata before WDK recovery', async () => {
+  const shares = await splitMnemonicToNxmsShamirShares(bip39_12, { threshold: 2, shares: 3 })
+  const key = generateShareAuthenticationKey()
+  const authRecords = shares.map((share) => createNxmsShareAuthenticationRecord(share, key))
+  const verifyShare = async (_phrase, record) => verifyNxmsShareAuthenticationRecord(
+    record, authRecords.find((auth) => auth.index === record.index), key
+  )
+  const damaged = { ...shares[0], share: shares[0].share.split(' ').reverse().join(' ') }
+  await assert.rejects(combineNxmsShamirMnemonicShares([damaged, shares[1]], { verifyShare }), /authentication|checksum|word count/i)
+  const wrongSet = { ...shares[1], shareSetId: 'another-set' }
+  await assert.rejects(combineNxmsShamirMnemonicShares([shares[0], wrongSet], { verifyShare }), /same recovery set/)
+  await assert.rejects(combineNxmsShamirMnemonicShares([shares[0]], { verifyShare }), /at least two|threshold/i)
 })
