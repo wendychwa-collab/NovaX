@@ -51,21 +51,27 @@ function checksum(bytes) { return sha256(bytes).slice(0, CHECKSUM_BYTES) }
 export function encodeVaultShareV2(shareBytes) {
   if (!(shareBytes instanceof Uint8Array) || shareBytes.byteLength < 2) throw new Error('A complete Shamir share is required')
   const framed = new Uint8Array(shareBytes.length + CHECKSUM_BYTES)
-  framed.set(shareBytes)
-  framed.set(checksum(shareBytes), shareBytes.length)
-  const words = bytesToIndices(framed).map(i => WORDS[i])
-  if (words.length < NXMS_2_MIN_WORDS || words.length > NXMS_2_MAX_WORDS) {
-    throw new Error(`NXMS-2 share must contain 8–30 words; got ${words.length}`)
+  const digest = checksum(shareBytes)
+  try {
+    framed.set(shareBytes)
+    framed.set(digest, shareBytes.length)
+    const words = bytesToIndices(framed).map(i => WORDS[i])
+    if (words.length < NXMS_2_MIN_WORDS || words.length > NXMS_2_MAX_WORDS) {
+      throw new Error(`NXMS-2 share must contain 8–30 words; got ${words.length}`)
+    }
+    return Object.freeze({
+      scheme: NXMS_2_SCHEME,
+      version: NXMS_2_VERSION,
+      wordlistId: NXMS_2_WORDLIST_ID,
+      byteLength: shareBytes.length,
+      wordCount: words.length,
+      phrase: words.join(' '),
+      words: Object.freeze(words)
+    })
+  } finally {
+    digest.fill(0)
+    framed.fill(0)
   }
-  return Object.freeze({
-    scheme: NXMS_2_SCHEME,
-    version: NXMS_2_VERSION,
-    wordlistId: NXMS_2_WORDLIST_ID,
-    byteLength: shareBytes.length,
-    wordCount: words.length,
-    phrase: words.join(' '),
-    words: Object.freeze(words)
-  })
 }
 
 /** Decode with explicit public descriptor metadata; never infer or migrate V1. */
@@ -86,8 +92,17 @@ export function decodeVaultShareV2(phrase, metadata) {
   const payload = framed.slice(0, metadata.byteLength)
   const supplied = framed.slice(metadata.byteLength)
   const expected = checksum(payload)
-  let diff = 0
-  for (let i = 0; i < CHECKSUM_BYTES; i++) diff |= supplied[i] ^ expected[i]
-  if (diff !== 0) throw new Error('NXMS-2 checksum verification failed')
-  return payload
+  try {
+    let diff = 0
+    for (let i = 0; i < CHECKSUM_BYTES; i++) diff |= supplied[i] ^ expected[i]
+    if (diff !== 0) {
+      payload.fill(0)
+      throw new Error('NXMS-2 checksum verification failed')
+    }
+    return payload
+  } finally {
+    framed.fill(0)
+    supplied.fill(0)
+    expected.fill(0)
+  }
 }
