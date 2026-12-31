@@ -17,6 +17,7 @@ export default function SendScreen() {
           <MobileStatus label="餘額與手續費估算" value="尚未驗收" tone="pending" />
           <MobileStatus label="原生交易解析與審閱" value="尚未接通；未知交易拒絕簽名" tone="blocked" />
           <MobileStatus label="Shield 風險評估與模擬" value="風險資料源／合約解析／模擬器未接通，付款保持阻止" tone="blocked" />
+          <MobileStatus label="Canonical unsigned transaction" value="尚未建立與綁定；Shield 不允許進入簽名" tone="blocked" />
           <MobileStatus label="Vault 原生簽名" value="安全鎖定" tone="blocked" />
         </MobileCard>
         <MobileSectionLabel>Supported test networks</MobileSectionLabel>
