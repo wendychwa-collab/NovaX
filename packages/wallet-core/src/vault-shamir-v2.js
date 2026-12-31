@@ -4,10 +4,10 @@ import { createVaultRootCommitmentV2, generateVaultRootV2, clearVaultRootV2, ver
 import { assertVaultThreshold, assertVaultRestoreShares } from './vault-universal-policy.js'
 import { encodeVaultShareV2, decodeVaultShareV2, NXMS_2_SCHEME, NXMS_2_VERSION, NXMS_2_WORDLIST_ID } from './nxms-2.js'
 
-function randomHex(bytes, source = globalThis.crypto) {
+function randomHex(bytes) {
   const value = new Uint8Array(bytes)
-  if (!source || typeof source.getRandomValues !== 'function') throw new Error('Secure random source unavailable')
-  source.getRandomValues(value)
+  if (!globalThis.crypto || typeof globalThis.crypto.getRandomValues !== 'function') throw new Error('Secure random source unavailable')
+  globalThis.crypto.getRandomValues(value)
   return bytesToHex(value)
 }
 
@@ -29,14 +29,14 @@ function validateDescriptor(d) {
  * Returned descriptors are public metadata; each phrase is a secret.
  * Caller must keep phrases local and clear them from UI state after confirmation.
  */
-export async function createVaultShamirV2({ threshold, totalShares, randomSource = globalThis.crypto }) {
+export async function createVaultShamirV2({ threshold, totalShares }) {
   assertVaultThreshold(threshold, totalShares)
-  const root = generateVaultRootV2(randomSource)
+  const root = generateVaultRootV2()
   let rawShares = []
   try {
     const rootCommitment = createVaultRootCommitmentV2(root)
     rawShares = await split(root, totalShares, threshold)
-    const shareSetId = randomHex(16, randomSource)
+    const shareSetId = randomHex(16)
     return Object.freeze(rawShares.map((raw, index) => {
       const encoded = encodeVaultShareV2(raw)
       const descriptor = Object.freeze({
