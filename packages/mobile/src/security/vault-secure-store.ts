@@ -75,6 +75,10 @@ export async function createNxmsVaultBackup(
   recoveryPassphrase: string,
   profile: { threshold: 2; totalShares: 3 } | { threshold: 3; totalShares: 5 }
 ): Promise<NxmsVaultBackupPackage> {
+  // SECURITY: legacy prototype splits an ordinary BIP-39 phrase. It is forbidden
+  // for every Vault type and remains hard-disabled until isolated Vault-root
+  // secret sharing is implemented with NXMS V2 original share mnemonics.
+  throw new Error('Vault backup is disabled: ordinary BIP-39 phrases must never be split into or used as Vault recovery material')
   const keyHex = generateShareAuthenticationKey()
   const shares = await splitMnemonicToNxmsShamirShares(mnemonic, {
     threshold: profile.threshold,
@@ -122,6 +126,9 @@ export async function restoreNxmsVaultBackup(input: {
   expectedAddresses: NxmsVaultBackupPackage['expectedAddresses']
   identityAuthenticationRecord: NxmsVaultBackupPackage['identityAuthenticationRecord']
 }): Promise<string> {
+  // SECURITY: legacy prototype returns an ordinary BIP-39 phrase and requires
+  // an HMAC capsule. Both violate the universal Vault recovery policy.
+  throw new Error('Vault restore is disabled: only original NXMS V2 Vault k-of-n share mnemonics may restore an isolated Vault root')
   if (!input.shares.length) throw new Error('NXMS-1 recovery shares are required')
   const shareSetId = input.shares[0].shareSetId
   if (input.shares.some(share => share.shareSetId !== shareSetId)) {
