@@ -1,6 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js'
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { NXMS_1_WORDLIST, NXMS_1_WORDLIST_ID } from './nxms-1-wordlist.js'
+import { NXMS_1_WORDLIST } from './nxms-1-wordlist.js'
 
 export const NXMS_2_SCHEME = 'NOVAX-NXMS-2'
 export const NXMS_2_VERSION = 2
