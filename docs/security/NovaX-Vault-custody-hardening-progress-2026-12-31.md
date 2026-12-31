@@ -61,3 +61,12 @@ Added the native key-engine bridge contract and five-chain derivation profile sp
 - Ordinary BIP-39, passwords, cloud backups, HMAC capsules and device-local markers are not Vault recovery credentials.
 - Vault stays disabled until lockfile/SRI verification, independent five-chain signer review, sensitive-data egress audit, native memory review and physical Android/iOS acceptance all pass.
 - No claim of absolute zero residual memory is made or technically supportable by the current JavaScript implementation.
+
+
+### 6. Optional three-segment local password gate (2026-12-31)
+
+- Added `NovaX-Vault-three-segment-password-gate.md` and linked it from the V2 implementation plan.
+- Product rule: optional three-field password entry; the three ordered fields form one password with a combined minimum of 8 characters.
+- Security boundary: this password is local live-session authorization only. It cannot restore/recreate a Vault, reconstruct the root, replace original Shamir shares, bypass the original k-of-n threshold, or act as a cross-device recovery credential.
+- The password feature is specification-only. Native-only secure input, KDF, rate limiting, lifecycle handling, Android/iOS parity, no-egress tests and independent review are not implemented yet.
+- The five-chain native derivation/signing work remains at interface/specification stage; no production native key engine or five-chain test vectors are claimed.
