@@ -1,40 +1,46 @@
-# NovaX Vault optional three-segment password gate
+# NovaX Vault three-segment payment-signing confirmation
 
 Status: **SECURITY REQUIREMENT / DESIGN ONLY — NOT IMPLEMENTED; Vault remains disabled.**
 
-## User-facing option
+## Exclusive purpose
 
-Vault may offer two complementary ways to keep the original recovery material:
-1. The user independently stores each original Shamir share mnemonic, one share per separate page/record, with the existing three-stage non-returnable confirmation ceremony.
-2. The user may additionally enable a three-segment password entry gate for local Vault-session authorization.
+The optional three-segment password is used **only to confirm and authorize an outgoing payment signature** initiated by the user in an already active Vault session. It is not a general Vault password, login password, unlock password, recovery password, or device-migration credential.
 
-The three password fields are UI segmentation of one password, not three independent passwords and not a 3-of-3 recovery scheme. Concatenate the three segments in their displayed order as the password value. The combined password must contain at least 8 characters. Do not silently trim, normalize, lowercase, or otherwise transform it. Enforce a documented maximum length and Unicode handling consistently on Android and iOS before implementation.
+The three fields are UI segments of one password, concatenated in displayed order. The combined password must contain at least 8 characters. Define a documented maximum length and consistent Unicode handling across Android and iOS. Do not silently trim, lowercase, normalize, or otherwise transform the password.
 
-## Non-negotiable recovery boundary
+## Strictly prohibited uses
 
-- This password is **not** a Vault recovery credential.
-- It must never create, restore, unlock after loss of the original shares, recreate, attach, or recover any Vault on a new device.
-- It cannot replace any original Shamir share or reduce the original k-of-n threshold.
-- It cannot be used as an alternate input to Shamir combine, root reconstruction, or root commitment verification.
-- Forgetting or losing the password must not create a password-reset backdoor. Cross-device recovery remains possible only with the original same-set share mnemonics meeting the original threshold.
-- Ordinary BIP-39 remains completely unrelated and prohibited for Vault recovery.
+The password must never:
+- create, unlock, open, or generally authorize access to a Vault;
+- restore, recreate, attach, recover, or reconstruct any Vault or Vault root;
+- replace, supplement, or reduce the original same-set Shamir share threshold;
+- recover a lost share, authorize cross-device recovery, or migrate a Vault;
+- authorize private-key export, mnemonic display/export, or any secret extraction;
+- serve as a password-reset or alternate recovery mechanism.
 
-## Local authorization boundary
+Vault recovery remains possible only with the original same-Vault-set Shamir share mnemonics meeting that Vault's original k-of-n threshold. Ordinary BIP-39 and all alternative credentials remain prohibited.
 
-Until a reviewed native design exists, the password feature must not persist the Vault root, share phrases, private keys, or a reversible/encrypted copy of them. The password may only authorize an already-live native Vault session; it is not a means to recover a root after process termination, device loss, app reinstall, or session disposal.
+## Payment signing flow
 
-Password processing must occur in the native security boundary. Do not send the password or derived verifier through JavaScript bridge, analytics, telemetry, crash reporting, logs, clipboard, cloud sync, or backend. Never store plaintext password. Native implementation must use a reviewed password KDF with per-install random salt and calibrated cost, constant-time verification, bounded attempts/backoff, secure input clearing, and platform-specific secure memory handling. These controls are not yet implemented or independently reviewed.
+1. User constructs/reviews an outgoing transaction in the active Vault.
+2. App displays chain, network, destination, amount, fee and other material transaction fields for review.
+3. User explicitly initiates payment signing.
+4. The three password segments are entered in a secure native UI. Their ordered concatenation is verified inside the native security boundary.
+5. On successful verification, the native engine authorizes **only that specific pending transaction digest/signing request**. Authorization must be bound to the transaction digest, chain, network, account and a short expiry; it must not be reusable for another transaction.
+6. Native code signs locally and returns only the signed transaction artifact needed for user-authorized broadcast. No private key, seed, root, share phrase or derivation intermediate crosses the native boundary.
+7. Clear all password input and authorization state after success, failure, cancellation, timeout, app background or transaction mutation. Any material transaction change requires fresh user review and fresh password confirmation.
+
+The password must not be sent through the React Native bridge, analytics, telemetry, crash reporting, logs, clipboard, cloud sync or backend. Prefer native secure input and native verification so plaintext never enters JavaScript. Never store plaintext password. Use a reviewed password KDF with per-install random salt, calibrated cost, constant-time verification, bounded attempts/backoff and secure input clearing. These controls are not yet implemented or independently reviewed.
 
 ## UI requirements
 
-- Three separate secure text-entry fields, clearly labeled Segment 1, Segment 2, Segment 3.
-- Combined length at least 8 characters; show a clear validation message without revealing the password.
-- Mask input by default; optional brief reveal only if approved by UX/security review.
-- Disable copy, cut, paste, autofill, keyboard suggestions, and screenshots where platform support permits; do not claim perfect screenshot prevention.
-- Clear each field on success, failure, cancellation, app background, and navigation away.
-- Do not provide password hints, recovery questions, or reset-by-email/cloud.
-- Explain plainly: “This password only protects the current local Vault session. It cannot replace or recover your original Vault share mnemonics.”
+- Three separate secure text-entry fields, labeled Segment 1, Segment 2 and Segment 3.
+- Combined length at least 8 characters.
+- Mask by default; no copy/cut/paste, autofill, keyboard suggestions or clipboard persistence.
+- Clear each field on every exit path.
+- Explain: “此密碼只用於確認本次對外支付簽名，不可用於 Vault 解鎖、恢復或跨設備恢復。”
+- Do not provide password hints, recovery questions, reset-by-email/cloud or any recovery UX.
 
 ## Release gates
 
-No password feature may be enabled until native-only implementation, Android/iOS parity tests, brute-force/rate-limit tests, memory/lifecycle tests, no-egress tests, and independent security review pass. Vault remains disabled until the wider Vault release gates also pass.
+No password feature may be enabled until native-only implementation, transaction-digest binding, replay/mutation/timeout tests, Android/iOS parity, brute-force/rate-limit tests, memory/lifecycle tests, no-egress tests and independent security review pass. Vault remains disabled until all wider Vault release gates pass.
