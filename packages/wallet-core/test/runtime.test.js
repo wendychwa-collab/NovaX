@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createNovaXRuntime,createShieldedAccount,verifyTestnetEndpoints,verifyRecoveredWalletAddresses} from '../src/runtime.js'
 const PHRASE='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
-const CLEAR_SHIELD_ASSESSMENT={status:'complete',decision:'allow',recipientRisk:'clear',contractStatus:'not-applicable',simulationStatus:'success',networkStatus:'verified'}
+const CLEAR_SHIELD_ASSESSMENT={status:'complete',assessmentId:'test-assessment-0001',transactionDigest:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',receiptBase64:'AQIDBA==',decision:'allow',recipientRisk:'clear',contractStatus:'not-applicable',simulationStatus:'success',networkStatus:'verified'}
 const RPC={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',bitcoin:'https://bitcoin-testnet.blockstream.info',solana:'https://api.devnet.solana.com'}
 test('derives local addresses for all five WDK managers (network identity is tested separately)',async()=>{
  const runtime=await createNovaXRuntime({mnemonic:PHRASE,rpc:RPC,confirmTransaction:async()=>false,verifyNetworks:false})
