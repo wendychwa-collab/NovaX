@@ -18,12 +18,12 @@ export function evaluateTransaction(intent){
  if(typeof intent.operation!=='string'||!OPERATIONS.has(intent.operation))return warning('unrecognized_transaction_type',ShieldSeverity.HIGH)
  if(!validAddress(intent.chain,intent.to))return warning('recipient_format_could_not_be_verified',ShieldSeverity.HIGH)
  if(intent.data&&intent.decoded!==true)return warning('contract_calldata_not_decoded',ShieldSeverity.CRITICAL)
- if(intent.decoded!==true)return warning('transaction_not_fully_decoded',ShieldSeverity.HIGH)
+ if(intent.decoded!==true)return warning('transaction_not_fully_decoded',ShieldSeverity.MEDIUM)
  if(typeof intent.amount!=='string'||!/^[0-9]+$/.test(intent.amount)||BigInt(intent.amount)<=0n)return warning('amount_format_could_not_be_verified',ShieldSeverity.HIGH)
  if(intent.operation==='approval')return warning('token_approval_has_unlimited_or_external_spend_risk',ShieldSeverity.HIGH)
  if(intent.operation==='token_transfer'){
   if(intent.chain==='bitcoin')return warning('token_transfer_not_native_to_bitcoin',ShieldSeverity.HIGH)
-  if(!validAddress(intent.chain,intent.assetContract))return warning('token_contract_could_not_be_verified',ShieldSeverity.HIGH)
+  if(!validAddress(intent.chain,intent.assetContract))return warning('token_contract_could_not_be_verified',ShieldSeverity.MEDIUM)
  }
  return warning('standard_transfer_review',ShieldSeverity.LOW)
 }
