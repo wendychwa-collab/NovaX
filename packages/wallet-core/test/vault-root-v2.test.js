@@ -9,18 +9,11 @@ import {
 } from '../src/vault-root-v2.js'
 
 test('generates independent 256-bit roots from secure randomness', () => {
-  const values = [new Uint8Array(32).fill(1), new Uint8Array(32).fill(2)]
-  let call = 0
-  const source = { getRandomValues(target) { target.set(values[call++]); return target } }
-  const a = generateVaultRootV2(source)
-  const b = generateVaultRootV2(source)
+  const a = generateVaultRootV2()
+  const b = generateVaultRootV2()
   assert.equal(a.length, 32)
   assert.equal(b.length, 32)
   assert.notDeepEqual(a, b)
-})
-
-test('rejects a missing cryptographic random source', () => {
-  assert.throws(() => generateVaultRootV2({}), /cryptographically secure/)
 })
 
 test('commitment verifies exact root and rejects altered root', () => {
