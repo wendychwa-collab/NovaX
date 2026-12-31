@@ -39,3 +39,13 @@ test('Vault secure storage module only stores the non-secret local lock marker',
   assert.match(lock, /setItemAsync\(lockKey\(input\.shareSetId\), LOCKED_STATE/)
   assert.doesNotMatch(lock, /setItemAsync\([^,]+,\s*(?:input\.|.*phrase|.*root|.*secret)/i)
 })
+
+test('Vault share ceremony enforces three forward-only warning stages', () => {
+  const flow = loaded.find(([name]) => name === 'mobile share flow')[1]
+  assert.match(flow, /BackHandler\.addEventListener\('hardwareBackPress'/)
+  assert.match(flow, /Vault 助記詞不可匯出/)
+  assert.match(flow, /第一頁：不可逆安全確認/)
+  assert.match(flow, /第二頁：短暫顯示與獨立抄錄/)
+  assert.match(flow, /第三頁：最終確認（不可返回）/)
+  assert.match(flow, /不可匯出、複製或透過雲端同步/)
+})
