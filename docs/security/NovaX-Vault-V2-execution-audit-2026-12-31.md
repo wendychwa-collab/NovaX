@@ -13,15 +13,32 @@ This audit records the actual state of the feature branch after commit `1773b2a8
 - The legacy backup and restore test screens now show a disabled-state notice. They no longer ask for an ordinary wallet phrase, a recovery passphrase, an HMAC capsule, or old share JSON.
 - A device-local mnemonic-vault lock-marker module exists in `packages/mobile/src/security/vault-mnemonic-lock.ts`. It stores only a non-secret marker in Expo SecureStore, requires confirmation of every share index, and invokes a caller-provided memory-clearing callback.
 
+
+## V2 Shamir and NXMS implementation added (not yet release-approved)
+
+- Added exact direct dependency `shamir-secret-sharing@0.0.4` to wallet-core. Published artifact integrity recorded from a public npm lockfile reference: `sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==`. The repository still has no committed root package-lock, so npm SRI enforcement is not yet committed in a generated lockfile. Do not treat this as complete supply-chain pinning.
+- Added an adapter that generates a fresh 32-byte root, splits it using the upstream Uint8Array Shamir API, and clears mutable root/share buffers on exit. The share-set ID uses the platform CSPRNG. The adapter verifies the reconstructed root against a domain-separated SHA-256 commitment.
+- Added NXMS-2 codec over the frozen 2048-word V2 dictionary. A 33-byte Shamir share plus 4-byte transcription checksum encodes to 27 words, within the user's 8–30 word limit.
+- Each share has separate public metadata: scheme/version, dictionary ID, share-set ID, original k/n, share coordinate, byte/word lengths and root commitment. This descriptor is not a recovery credential; the original phrase is still mandatory. The phrase is never placed inside the descriptor.
+- Universal recovery policy now accepts only NXMS-2 shares and validates unique coordinates in the Shamir byte range. Ordinary BIP-39, V1 and HMAC capsule recovery remain prohibited for Vault.
+- Added adversarial tests for 2-of-3, 3-of-5, 4-of-7, 5-of-9, insufficient shares, mixed share sets, duplicate coordinates, changed thresholds, corrupted phrases and descriptor-only restore attempts. These tests are authored but have not yet been observed passing in CI.
+- Added a mobile V2 creation ceremony that shows one phrase at a time, masks after eight seconds/background, accepts per-share confirmation, writes only a local non-secret SecureStore lock marker, and drops local phrase references after completion.
+- Added a mobile cross-device restore input flow. It accepts original phrases plus their public descriptors, clears entered phrases when the app backgrounds, and passes reconstructed root bytes to an in-memory callback which must consume and clear them. The WDK chain-key derivation/signing integration is not yet implemented.
+- The V2 mobile creation and restore components are not wired into the production navigation; the release gate remains disabled.
+
+## Dependency installation blocker — investigation status
+
+The previous CI log shows an npm 404 for `sodium-native@5.5.0`. Public package metadata inspected during this investigation shows current published versions around 5.2.x, while Tether's current WDK secret-manager source pins `sodium-native@5.0.9`, and the Spark wallet dependency graph inspected uses `sodium-universal@5.0.1` which declares `sodium-native ^5.0.1`. The exact package in NovaX's resolved graph that requests `5.5.0` has not yet been identified. No override or downgrade has been applied because changing a native cryptographic dependency without identifying its parent and ABI/runtime requirements would be unsafe. CI must capture the full npm E404 ancestry or a reproducible npm dependency tree before this is called repaired.
+
 ## Still not implemented / not verified
 
-1. No reviewed Shamir engine is connected to the V2 root. Do not treat the current root helper as a complete Vault.
-2. NXMS V2 phrase generation and parsing for opaque Sharding output are not integrated. The existing NXMS codec still exports a V1 scheme identifier and requires separately supplied metadata.
-3. No public share descriptor format has been finalized to carry share-set ID, original threshold, share count, version, dictionary ID and root commitment while preserving the 8–30 word share limit.
-4. The local lock helper is not yet wired to a real V2 share-creation and confirmation flow. No real Vault can currently be created.
+1. The Shamir adapter is now connected to the V2 root in code, but the exact published artifact-to-audit correspondence, committed SRI lockfile, independent integration review, and passing adversarial CI remain outstanding. Do not treat it as production-approved.
+2. NXMS-2 phrase generation and parsing are implemented in code, but have not yet passed CI or independent encoding review. The V1 decoder remains separate and cannot be used for Vault recovery.
+3. A public descriptor format has been implemented separately from the 27-word phrase. Its portability, canonical serialization, checksum, and transcription workflow still need independent review and device drills.
+4. A local V2 create/confirm/lock component now calls the lock helper, but is not wired into production navigation and remains release-gated.
 5. No complete source-to-sink audit has proved that root bytes and share phrases cannot reach RPC/network requests, backend APIs, telemetry, analytics, crash reports, ordinary logs, clipboard history, screenshots, OS backups, or persisted application state.
-6. JavaScript garbage collection and immutable strings prevent a claim of guaranteed complete memory zeroization. The current callback only permits best-effort dropping/clearing of references and mutable buffers.
-7. No physical Android/iOS cross-device restore drill or independent security review has passed.
+6. JavaScript garbage collection and immutable strings prevent a claim of guaranteed complete memory zeroization. The current callbacks only permit best-effort dropping/clearing of references and mutable buffers.
+7. No WDK chain-key derivation/signing adapter, physical Android/iOS cross-device restore drill, or independent security review has passed.
 
 ## Shamir candidate review
 
