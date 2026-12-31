@@ -57,3 +57,12 @@ test('default NXMS-1 encoder uses the frozen NovaX dictionary', () => {
   assert.equal(encoded.wordCount, 30)
   assert.equal(decodeNxmsToWdkShare(encoded.phrase, encoded), source)
 })
+
+
+test('canonical dictionary ID is required for default-dictionary recovery', () => {
+  const encoded = encodeWdkShareToNxms('42'.repeat(21))
+  assert.throws(
+    () => decodeNxmsToWdkShare(encoded.phrase, { ...encoded, wordlistId: 'other-dictionary-v1' }),
+    /metadata/
+  )
+})
