@@ -6,11 +6,11 @@ const BITCOIN_CONFIG={network:'testnet',type:'p2wpkh',client:{type:'electrum',cl
 export const NOVAX_RPC_ENDPOINTS={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',solana:'https://api.devnet.solana.com'} as const
 export const NOVAX_NETWORKS=[{id:'ethereum',label:'Ethereum Sepolia',chainId:11155111},{id:'bnb',label:'BNB Chain Testnet',chainId:97},{id:'tron',label:'TRON Shasta',chainId:'shasta'},{id:'bitcoin',label:'Bitcoin Testnet',chainId:'testnet'},{id:'solana',label:'Solana Devnet',chainId:'devnet'}] as const
 export const wdkConfigs:WdkConfigs={networks:{
-ethereum:{blockchain:'ethereum',config:{provider:RPC.ethereum,chainId:11155111}},
-bnb:{blockchain:'ethereum',config:{provider:RPC.bnb,chainId:97}},
-tron:{blockchain:'tron',config:{provider:RPC.tron,transferMaxFee:10000000n}},
+ethereum:{blockchain:'ethereum',config:{provider:NOVAX_RPC_ENDPOINTS.ethereum,chainId:11155111}},
+bnb:{blockchain:'ethereum',config:{provider:NOVAX_RPC_ENDPOINTS.bnb,chainId:97}},
+tron:{blockchain:'tron',config:{provider:NOVAX_RPC_ENDPOINTS.tron,transferMaxFee:10000000n}},
 bitcoin:{blockchain:'bitcoin',config:BITCOIN_CONFIG},
-solana:{blockchain:'solana',config:{provider:RPC.solana,commitment:'confirmed'}}
+solana:{blockchain:'solana',config:{provider:NOVAX_RPC_ENDPOINTS.solana,commitment:'confirmed'}}
 }}
 const SOLANA_DEVNET_GENESIS='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 async function rpcResult(url:string,method:string):Promise<unknown>{
@@ -28,12 +28,12 @@ export async function verifyTestnetEndpoint(network:string):Promise<void>{
   return
  }
  if(network==='solana'){
-  const result=await rpcResult(RPC.solana,'getGenesisHash')
+  const result=await rpcResult(NOVAX_RPC_ENDPOINTS.solana,'getGenesisHash')
   if(result!==SOLANA_DEVNET_GENESIS)throw new Error('NovaX Shield: endpoint is not Solana Devnet')
   return
  }
  if(network==='tron'){
-  const result=await rpcResult(new URL('/jsonrpc',RPC.tron).toString(),'eth_chainId')
+  const result=await rpcResult(new URL('/jsonrpc',NOVAX_RPC_ENDPOINTS.tron).toString(),'eth_chainId')
   if(String(result).toLowerCase()!==TRON_SHASTA_CHAIN_ID)throw new Error('NovaX Shield: endpoint is not TRON Shasta')
   return
  }
