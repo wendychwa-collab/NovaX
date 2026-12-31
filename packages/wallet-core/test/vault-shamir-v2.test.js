@@ -18,7 +18,7 @@ test('V2 creates 2-of-3 shares and restores from original threshold', async () =
 
 test('V2 supports multiple original k-of-n profiles', async () => {
   for (const [threshold, totalShares] of [[2,3],[3,5],[4,7],[5,9]]) {
-    const shares = await createVaultShamirV2({ threshold, totalShares, randomSource: webcrypto })
+    const shares = await createVaultShamirV2({ threshold, totalShares })
     const root = await restoreVaultShamirV2(shares.slice(0, threshold))
     assert.equal(root.length, 32)
     root.fill(0)
@@ -26,8 +26,8 @@ test('V2 supports multiple original k-of-n profiles', async () => {
 })
 
 test('V2 rejects insufficient, mixed-set, duplicate, altered-threshold and corrupted shares', async () => {
-  const a = await createVaultShamirV2({ threshold: 3, totalShares: 5, randomSource: webcrypto })
-  const b = await createVaultShamirV2({ threshold: 3, totalShares: 5, randomSource: webcrypto })
+  const a = await createVaultShamirV2({ threshold: 3, totalShares: 5 })
+  const b = await createVaultShamirV2({ threshold: 3, totalShares: 5 })
   await assert.rejects(() => restoreVaultShamirV2(a.slice(0,2)))
   await assert.rejects(() => restoreVaultShamirV2([a[0], a[1], b[2]]))
   await assert.rejects(() => restoreVaultShamirV2([a[0], a[0], a[2]]))
@@ -38,7 +38,7 @@ test('V2 rejects insufficient, mixed-set, duplicate, altered-threshold and corru
 })
 
 test('V2 descriptors are public and cannot restore without original share phrases', async () => {
-  const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3, randomSource: webcrypto })
+  const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3 })
   const descriptors = shares.slice(0,2).map(s => ({ descriptor: s.descriptor }))
   await assert.rejects(() => restoreVaultShamirV2(descriptors))
 })
@@ -55,7 +55,7 @@ function combinations(values, size, start = 0, prefix = []) {
 test('every threshold subset restores and every below-threshold subset is rejected for bounded profiles', async () => {
   for (let totalShares = 2; totalShares <= 7; totalShares++) {
     for (let threshold = 2; threshold <= totalShares; threshold++) {
-      const shares = await createVaultShamirV2({ threshold, totalShares, randomSource: webcrypto })
+      const shares = await createVaultShamirV2({ threshold, totalShares })
       for (const subset of combinations(shares, threshold)) {
         const root = await restoreVaultShamirV2(subset)
         assert.equal(root.length, 32)
