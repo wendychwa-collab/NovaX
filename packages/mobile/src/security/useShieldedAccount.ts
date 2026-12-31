@@ -7,9 +7,10 @@ import { verifyTestnetEndpoint } from '../config/wdk'
 export type NovaXShieldWarning = (context: { intent: ShieldIntent; result: { decision: 'warn'; severity: 'info'|'low'|'medium'|'high'|'critical'; reason: string; blocking: false } }) => Promise<unknown> | unknown
 
 /**
- * The React Native WDK adapter uses the same NovaX Shield policy package as
- * the Node WDK middleware. No caller can reach account.send without passing
- * network attestation, intent decoding, risk policy and explicit UI approval.
+ * The React Native WDK adapter uses the same advisory-only NovaX Shield policy
+ * package as the Node WDK middleware. Shield warnings never veto a send.
+ * Network identity checks and reliable fee estimation remain independent
+ * execution prerequisites; they are not Shield risk decisions.
  */
 export function useShieldedAccount(network: NovaXChain, accountIndex = 0, onShieldWarning?: NovaXShieldWarning): NovaXMobileAccount {
   const account = useAccount({ network, accountIndex })
