@@ -55,6 +55,6 @@ export function useShieldedAccount(network:NovaXChain,accountIndex=0,shield:Nova
  const verifyMessage=useCallback(async(message:string,signature:string)=>{
   await verifyTestnetEndpoint(network)
   return account.verify(message,signature)
- },[account.verify,account.verify,network])
+ },[account.verify,network])
  return{chain:network,address:account.address,isLoading:account.isLoading,error:account.error,getAddress,getBalance,quoteSendTransaction,sendTransaction,signMessage,verifyMessage}
 }
