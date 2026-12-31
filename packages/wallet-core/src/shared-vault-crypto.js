@@ -28,11 +28,11 @@ export function generateShareAuthenticationKey() {
   const crypto = globalThis.crypto
   if (!crypto?.getRandomValues) throw new Error('Secure random generation is unavailable')
   const key = crypto.getRandomValues(new Uint8Array(AUTH_TAG_BYTES))
-  return bytesToHex(key)
+  try { return bytesToHex(key) } finally { key.fill(0) }
 }
 
 export function createShareAuthenticationRecord(record, authenticationKeyHex) {
-  if (!record || !validateShamirMnemonicShare(record) || record.scheme !== SCHEME || record.version !== VERSION) throw new Error('Invalid share record for authentication')
+  if (!record || !validateShamirMnemonicShare(record) || record.scheme !== SCHEME || record.version !== VERSION ||\n      typeof record.shareSetId !== 'string' || !record.shareSetId || !Number.isInteger(record.index) ||\n      !Number.isInteger(record.threshold) || !Number.isInteger(record.totalShares) || record.index < 1 ||\n      record.threshold < 2 || record.totalShares < record.threshold || record.index > record.totalShares) throw new Error('Invalid share record for authentication')
   const key = parseAuthenticationKey(authenticationKeyHex)
   try {
     const tag = hmac(sha256, key, new TextEncoder().encode(canonicalShareRecord(record)))
