@@ -9,7 +9,8 @@ import {
 
 // Test-only synthetic dictionary. The production dictionary must be curated,
 // frozen, reviewed and shipped as a separately versioned 2048-word asset.
-const letters = (n) => { let out = ''; for (let i = 0; i < 3; i++) { out = String.fromCharCode(97 + (n % 26)) + out; n = Math.floor(n / 26) } return out }\nconst wordlist = Array.from({ length: 2048 }, (_, i) => `word${letters(i)}`)
+const letters = (n) => { let out = ''; for (let i = 0; i < 3; i++) { out = String.fromCharCode(97 + (n % 26)) + out; n = Math.floor(n / 26) } return out }
+const wordlist = Array.from({ length: 2048 }, (_, i) => `word${letters(i)}`)
 
 test('NXMS-1 round-trips WDK share bytes without changing them', () => {
   for (const length of [21, 25, 29, 33, 37]) {
