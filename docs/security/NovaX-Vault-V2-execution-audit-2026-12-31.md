@@ -41,6 +41,13 @@ The latest Vault validation run for head commit `1773b2a8a4c5dfc76746504b154a6f3
 
 The repository does not contain a root `package-lock.json`. The dependency chain responsible for requesting this exact tarball still needs to be identified and corrected; do not silently substitute a different crypto/native dependency or use an unverified tarball.
 
+After the legacy screens/service were disabled and removed, new workflows were created for head commit `000282783e1cba813f57a0266dce3ba66d21c48b`:
+- PR Vault validation: run `52981056491`
+- Push Vault validation: run `52981052526`
+- PR NovaX CI: run `52981056563`
+
+At the latest inspection these runs were still in progress (wallet-core/mobile dependency installation, Android build, and other workspace jobs). No successful conclusion has yet been recorded. The iOS simulator jobs were queued. These runs are the first validation attempts against the hardened head; do not report them as passed until their final conclusions and artifacts are inspected.
+
 ## Release gate
 
 Keep Vault disabled until all of the following are true:
