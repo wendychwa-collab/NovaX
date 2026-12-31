@@ -1,144 +1,103 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native'
-import { createVaultShamirV2 } from '@novax/wallet-core/vault-shamir-v2'
-import { finalizeVaultMnemonicVault } from './vault-mnemonic-lock'
-import { VaultShareFlow, type VaultV2DisplayShare } from './VaultShareFlow'
+import React,{useEffect,useRef,useState} from 'react'
+import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,View} from 'react-native'
+import {vaultNativeEngine} from './vault-native-engine'
+import type {VaultPublicDescriptor} from './vault-native-key-engine.contract'
 
-type Props = Readonly<{
-  threshold: number
-  totalShares: number
-  authorize: () => Promise<boolean>
-  onComplete: (publicShareSet: Readonly<Record<string, unknown>>) => void
-  onCancel: () => void
+type Props=Readonly<{
+ threshold:number;totalShares:number;authorize:()=>Promise<boolean>
+ onComplete:(publicShareSet:Readonly<Record<string,unknown>>)=>void;onCancel:()=>void
 }>
-
 /**
- * QA-gated local-only V2 creation ceremony.
- * The caller must keep this component unreachable while Vault release gate is false.
- * No phrase/root is sent to onComplete; only public descriptor metadata is returned.
+ * Production-shaped native ceremony. Share words are displayed only by native
+ * secure UI; this React component receives public descriptors, never phrases.
+ * The native engine is currently unavailable, so creation remains fail-closed.
  */
-export function VaultV2CreateFlow({ threshold, totalShares, authorize, onComplete, onCancel }: Props) {
-  const [shares, setShares] = useState<readonly VaultV2DisplayShare[]>([])
-  const [status, setStatus] = useState<'ready' | 'creating' | 'displaying' | 'locked' | 'error'>('ready')
-  const [error, setError] = useState('')
-  const sharesRef = useRef<readonly VaultV2DisplayShare[]>([])
-  const activeRef = useRef(AppState.currentState === 'active')
-
-  useEffect(() => {
-    sharesRef.current = shares
-  }, [shares])
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      activeRef.current = state === 'active'
-      if (state !== 'active') {
-        // Abort the display ceremony and drop all reachable phrase references.
-        sharesRef.current = []
-        setShares([])
-        setStatus(current => current === 'displaying' || current === 'creating' ? 'error' : current)
-        setError('App 已進入背景，本次分片展示流程已中止並清除可控的畫面參照。請重新建立，不要嘗試從本機取回分片。')
-      }
-    })
-    return () => subscription.remove()
-  }, [])
-
-  useEffect(() => () => {
-    sharesRef.current = []
-  }, [])
-
-  const start = async () => {
-    if (status !== 'ready' && status !== 'error') return
-    setStatus('creating')
-    setError('')
-    try {
-      if (!(await authorize())) {
-        setStatus('ready')
-        return
-      }
-      if (!activeRef.current) throw new Error('App is not active; Vault creation was aborted')
-      const created = await createVaultShamirV2({ threshold, totalShares })
-      if (!activeRef.current) {
-        // Phrase strings cannot be overwritten in JavaScript; discard every reference immediately.
-        sharesRef.current = []
-        setShares([])
-        throw new Error('App entered background; newly created share references were discarded')
-      }
-      sharesRef.current = created
-      setShares(created)
-      setStatus('displaying')
-    } catch (cause) {
-      sharesRef.current = []
-      setShares([])
-      setError(cause instanceof Error ? cause.message : 'Vault creation failed')
-      setStatus('error')
-    }
+export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,onCancel}:Props){
+ const [status,setStatus]=useState<'ready'|'creating'|'displaying'|'finalizing'|'error'>('ready')
+ const [descriptor,setDescriptor]=useState<VaultPublicDescriptor|null>(null)
+ const [confirmed,setConfirmed]=useState<number[]>([])
+ const [error,setError]=useState('')
+ const sessionRef=useRef<string|undefined>(undefined)
+ const firstRef=useRef<VaultPublicDescriptor|undefined>(undefined)
+ const activeRef=useRef(AppState.currentState==='active')
+ useEffect(()=>{
+  const sub=AppState.addEventListener('change',state=>{
+   activeRef.current=state==='active'
+   if(state!=='active'){
+    const id=sessionRef.current;sessionRef.current=undefined;setDescriptor(null)
+    if(id)void vaultNativeEngine.dispose(id).catch(()=>{})
+    setStatus('error');setError('App 進入背景，原生 Vault 建立工作階段已中止。')
+   }
+  })
+  return()=>{sub.remove();const id=sessionRef.current;sessionRef.current=undefined;if(id)void vaultNativeEngine.dispose(id).catch(()=>{})}
+ },[])
+ const next=async(sessionId:string)=>{
+  const view=await vaultNativeEngine.getNextShare(sessionId)
+  if(!activeRef.current)throw new Error('App is not active; native share ceremony was aborted')
+  if(!view){
+   setStatus('finalizing')
+   await vaultNativeEngine.finalizeCreateShares(sessionId,confirmed)
+   sessionRef.current=undefined
+   const first=firstRef.current
+   if(!first)throw new Error('Native Vault returned no public share descriptor')
+   onComplete(Object.freeze({scheme:first.scheme,version:first.version,shareSetId:first.shareSetId,threshold:first.threshold,totalShares:first.totalShares,wordlistId:first.wordlistId,rootCommitment:first.rootCommitment}))
+   return
   }
-
-  const clearLocal = () => {
-    sharesRef.current = []
-    setShares([])
-    setStatus('locked')
-  }
-
-  const finish = async (confirmedShareIndexes: readonly number[]) => {
-    if (status !== 'displaying' || shares.length === 0) return
-    const first = shares[0]
-    if (!first) return
-    try {
-      await finalizeVaultMnemonicVault({
-        shareSetId: first.descriptor.shareSetId,
-        totalShares,
-        confirmedShareIndexes,
-        clearInMemorySecrets: clearLocal
-      })
-      const publicShareSet = Object.freeze({
-        scheme: first.descriptor.scheme,
-        version: first.descriptor.version,
-        shareSetId: first.descriptor.shareSetId,
-        threshold: first.descriptor.threshold,
-        totalShares: first.descriptor.totalShares,
-        wordlistId: first.descriptor.wordlistId,
-        rootCommitment: first.descriptor.rootCommitment
-      })
-      onComplete(publicShareSet)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Local Vault lock failed')
-    }
-  }
-
-  const cancel = () => {
-    clearLocal()
-    onCancel()
-  }
-
-  if (status === 'displaying' && shares.length > 0) {
-    return <VaultShareFlow shares={shares} onComplete={indexes => { void finish(indexes) }} onCancel={cancel} />
-  }
-
-  if (status === 'locked') {
-    return <View style={styles.page}><Text style={styles.title}>Vault 分片倉已鎖定</Text><Text style={styles.body}>本機分片顯示狀態已清除。此後不能從本機匯出或重新顯示分片助記詞；跨設備恢復必須使用原始分片。</Text></View>
-  }
-
-  return <View style={styles.page}>
-    <Text style={styles.kicker}>NOVAX VAULT · V2 LOCAL CUSTODY</Text>
-    <Text style={styles.title}>建立獨立 Vault</Text>
-    <Text style={styles.body}>將在本機產生獨立隨機根密鑰，使用原始 {threshold}-of-{totalShares} Shamir 門檻分片。根密鑰與分片助記詞不會由此流程上傳或寫入雲端。完成所有分片逐份確認後，會寫入本機非秘密鎖定標記並清除畫面參照。</Text>
-    {error ? <Text style={styles.error}>{error}</Text> : null}
-    <Pressable style={styles.button} disabled={status === 'creating'} onPress={() => { void start() }}>
-      {status === 'creating' ? <ActivityIndicator color="#0c1724" /> : <Text style={styles.buttonText}>開始本機建立</Text>}
-    </Pressable>
-    <Pressable style={styles.cancel} onPress={cancel}><Text style={styles.cancelText}>取消</Text></Pressable>
-  </View>
+  if(view.displayed!==true)throw new Error('Native secure share display was not confirmed')
+  if(!firstRef.current)firstRef.current=view.descriptor
+  setDescriptor(view.descriptor);setStatus('displaying')
+ }
+ const start=async()=>{
+  if(status!=='ready'&&status!=='error')return
+  setStatus('creating');setError('')
+  try{
+   if(!(await authorize())){setStatus('ready');return}
+   if(!activeRef.current)throw new Error('App is not active')
+   const session=await vaultNativeEngine.beginCreateShares({threshold,totalShares})
+   sessionRef.current=session.sessionId
+   await next(session.sessionId)
+  }catch(cause){const id=sessionRef.current;sessionRef.current=undefined;if(id)await vaultNativeEngine.dispose(id).catch(()=>{});setDescriptor(null);setStatus('error');setError(cause instanceof Error?cause.message:'Native Vault creation failed')}
+ }
+ const confirm=async()=>{
+  const current=descriptor,id=sessionRef.current
+  if(!current||!id||status!=='displaying')return
+  setConfirmed(items=>[...items,current.shareIndex]);setDescriptor(null);setStatus('creating')
+  try{await next(id)}catch(cause){sessionRef.current=undefined;await vaultNativeEngine.dispose(id).catch(()=>{});setStatus('error');setError(cause instanceof Error?cause.message:'Native share display failed')}
+ }
+ const cancel=async()=>{
+  const id=sessionRef.current;sessionRef.current=undefined;setDescriptor(null)
+  if(id)await vaultNativeEngine.dispose(id).catch(()=>{})
+  onCancel()
+ }
+ return <View style={styles.page}>
+  <Text style={styles.kicker}>NOVAX VAULT · NATIVE NXMS-2</Text>
+  <Text style={styles.title}>建立獨立 Vault</Text>
+  <Text style={styles.body}>分片助記詞只能由 Android／iOS 原生安全介面顯示與處理，不會傳入 React Native、JavaScript 狀態或雲端。每份分片逐份確認，必須完整完成原始 {threshold}-of-{totalShares} 備份。</Text>
+  {descriptor?<View style={styles.panel}>
+   <Text style={styles.heading}>原生安全介面已展示分片 {descriptor.shareIndex} / {descriptor.totalShares}</Text>
+   <Text style={styles.body}>本畫面只接收公開描述資料。請在原生安全畫面完成該份抄錄及獨立保存，再回到此處確認。</Text>
+   <Text style={styles.meta}>Share-set：{descriptor.shareSetId}{"\n"}門檻：{descriptor.threshold}-of-{descriptor.totalShares}{"\n"}詞數：{descriptor.wordCount}</Text>
+   <Pressable style={styles.button} onPress={()=>{void confirm()}}><Text style={styles.buttonText}>已完成本份獨立備份</Text></Pressable>
+  </View>:null}
+  {error?<Text style={styles.error}>{error}</Text>:null}
+  {!descriptor?<Pressable style={styles.button} disabled={status==='creating'||status==='finalizing'} onPress={()=>{void start()}}>
+   {status==='creating'||status==='finalizing'?<ActivityIndicator color="#0c1724"/>:<Text style={styles.buttonText}>開始原生建立</Text>}
+  </Pressable>:null}
+  <Text style={styles.progress}>已確認 {confirmed.length} / {totalShares} 份</Text>
+  <Pressable style={styles.cancel} onPress={()=>{void cancel()}}><Text style={styles.cancelText}>取消並清除原生工作階段</Text></Pressable>
+ </View>
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, justifyContent: 'center', backgroundColor: '#080d16', padding: 26 },
-  kicker: { color: '#91abc6', fontSize: 10, letterSpacing: 2, marginBottom: 14 },
-  title: { color: '#f0f5fb', fontSize: 25, fontWeight: '800', marginBottom: 14 },
-  body: { color: '#a8b8c9', fontSize: 14, lineHeight: 23, marginBottom: 18 },
-  error: { color: '#f0a3a3', fontSize: 12, marginBottom: 14 },
-  button: { backgroundColor: '#c1d7ec', borderRadius: 11, padding: 15, alignItems: 'center' },
-  buttonText: { color: '#0c1724', fontWeight: '800' },
-  cancel: { padding: 14, alignItems: 'center', marginTop: 8 },
-  cancelText: { color: '#9aacc0', fontSize: 12 }
+const styles=StyleSheet.create({
+ page:{flex:1,justifyContent:'center',backgroundColor:'#080d16',padding:26},
+ kicker:{color:'#91abc6',fontSize:10,letterSpacing:2,marginBottom:14},
+ title:{color:'#f0f5fb',fontSize:25,fontWeight:'800',marginBottom:14},
+ body:{color:'#a8b8c9',fontSize:14,lineHeight:23,marginBottom:18},
+ panel:{backgroundColor:'#101b29',borderColor:'#293b50',borderWidth:1,borderRadius:16,padding:16,marginBottom:14},
+ heading:{color:'#edf4fb',fontSize:16,fontWeight:'700',marginBottom:10},
+ meta:{color:'#8fa6bd',fontSize:11,lineHeight:18,marginBottom:12},
+ error:{color:'#f0a3a3',fontSize:12,marginBottom:14},
+ button:{backgroundColor:'#c1d7ec',borderRadius:11,padding:15,alignItems:'center'},
+ buttonText:{color:'#0c1724',fontWeight:'800'},
+ progress:{color:'#9aacc0',fontSize:12,textAlign:'center',marginTop:16},
+ cancel:{padding:14,alignItems:'center',marginTop:8},cancelText:{color:'#9aacc0',fontSize:12}
 })
