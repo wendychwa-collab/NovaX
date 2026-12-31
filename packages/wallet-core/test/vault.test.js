@@ -29,17 +29,29 @@ test('rejects wrong passwords and tampered WDK ciphertext', async () => {
   await assert.rejects(unlockVault(bad, password), /wrong password or damaged data/)
 })
 
-test('keeps backward compatibility with existing v1 encrypted vaults', async () => {
+test('keeps backward compatibility with an existing v1 PBKDF2 vault', async () => {
+  const salt = Uint8Array.from({ length: 16 }, (_, index) => index + 1)
+  const iv = Uint8Array.from({ length: 12 }, (_, index) => index + 20)
+  const material = await webcrypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey'])
+  const key = await webcrypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  )
+  const ciphertext = new Uint8Array(await webcrypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(phrase)))
+  const toHex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
   const legacy = {
     version: 1,
     kdf: 'PBKDF2-SHA-256',
     iterations: 600000,
     cipher: 'AES-256-GCM',
-    salt: '00112233445566778899aabbccddeeff',
-    iv: '00112233445566778899aabb',
-    ciphertext: '00'
+    salt: toHex(salt),
+    iv: toHex(iv),
+    ciphertext: toHex(ciphertext)
   }
-  await assert.rejects(unlockVault(legacy, password), /wrong password or damaged data/)
+  assert.equal(await unlockVault(legacy, password), phrase)
 })
 
 test('rejects weak passwords and invalid phrases', async () => {
