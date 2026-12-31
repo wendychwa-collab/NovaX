@@ -2,14 +2,14 @@
 
 Status: **Vault disabled; V2 implementation incomplete; no production approval.**
 
-This audit records the actual state of the feature branch after commit `1773b2a8a4c5dfc76746504b154a6f34afec77da` and the subsequent hardening commits that disable the legacy backup/restore test screens.
+This audit records the actual state of the feature branch after commit `1773b2a8a4c5dfc76746504b154a6f34afec77da` and subsequent hardening commits that disable the legacy backup/restore test screens and remove the old mobile HMAC/BIP-39 service implementation.
 
 ## Verified changes
 
 - Independent 256-bit Vault root generation and domain-separated commitment helpers exist in `packages/wallet-core/src/vault-root-v2.js`.
 - Root export throws unconditionally.
 - Legacy BIP-39-backed Vault create/restore entry points throw.
-- Legacy mobile backup and restore service entry points throw before running the old implementation.
+- The legacy mobile backup and restore service has had the BIP-39 Shamir and HMAC capsule implementation removed. Its compatibility entry points fail closed; only deletion of a known obsolete local V1 auth-key item remains for cleanup.
 - The legacy backup and restore test screens now show a disabled-state notice. They no longer ask for an ordinary wallet phrase, a recovery passphrase, an HMAC capsule, or old share JSON.
 - A device-local mnemonic-vault lock-marker module exists in `packages/mobile/src/security/vault-mnemonic-lock.ts`. It stores only a non-secret marker in Expo SecureStore, requires confirmation of every share index, and invokes a caller-provided memory-clearing callback.
 
