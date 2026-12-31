@@ -26,7 +26,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Reconcile workspace lock metadata before clean install\n        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund\n      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Reconcile workspace lock metadata before clean install
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Generate Android native project
         working-directory: packages/mobile
         run: npx expo prebuild --platform android --clean
