@@ -15,7 +15,8 @@ export default function SendScreen() {
           <MobileStatus label="網絡身份與 Chain ID" value="逐鏈驗證中" tone="pending" />
           <MobileStatus label="收款地址與格式檢查" value="尚未驗收" tone="pending" />
           <MobileStatus label="餘額與手續費估算" value="尚未驗收" tone="pending" />
-          <MobileStatus label="原生交易解析與審閱" value="尚未驗收" tone="pending" />
+          <MobileStatus label="原生交易解析與審閱" value="尚未接通；未知交易拒絕簽名" tone="blocked" />
+          <MobileStatus label="Shield 風險評估與模擬" value="風險資料源／合約解析／模擬器未接通，付款保持阻止" tone="blocked" />
           <MobileStatus label="Vault 原生簽名" value="安全鎖定" tone="blocked" />
         </MobileCard>
         <MobileSectionLabel>Supported test networks</MobileSectionLabel>
@@ -27,7 +28,7 @@ export default function SendScreen() {
         ))}
         <MobileCard title="WDK / Vault 隔離">
           <MobileStatus label="WDK 私鑰匯入介面" value="Vault 禁止使用" tone="blocked" />
-          <MobileStatus label="原生引擎簽名結果" value="尚未接通" />
+          <MobileStatus label="原生引擎簽名結果" value="尚未接通；秘密不可經 JS bridge" tone="blocked" />
           <MobileStatus label="WDK 廣播已授權簽名結果" value="待整合" />
         </MobileCard>
       </MobileScreen>
