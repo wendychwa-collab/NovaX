@@ -56,6 +56,9 @@ jobs:
       - name: Generate WDK worklet bundle
         run: npm run build:wdk --workspace @novax/mobile
 
+      - name: Run wallet-core and Shared Vault release-gate tests
+        run: npm test --workspace @novax/wallet-core
+
       - name: Run Shield tests
         run: npm test --workspace @novax/shield
 
