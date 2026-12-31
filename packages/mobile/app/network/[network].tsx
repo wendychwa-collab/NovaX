@@ -1,34 +1,124 @@
 import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
-import { MobileCard, MobileScreen, MobileStatus, MobileSectionLabel } from '../../src/components/MobileScreen'
-import { MobileNavigation } from '../../src/components/MobileNavigation'
+import { MobileScreen, MobileNavigation } from '../../src/components/MobileScreen'
 import { NovaXTheme as T } from '../../src/theme/tokens'
 import { NOVAX_NETWORKS } from '../../src/config/wdk'
 import { NetworkAddress } from '../../src/components/NetworkAddress'
+import { NetworkBalance } from '../../src/components/NetworkBalance'
 
-type ActivityMode = 'receive' | 'send'
+type ActionMode = 'receive' | 'send'
 
 export default function ChainDetailScreen() {
   const { network: networkId } = useLocalSearchParams<{ network: string }>()
-  const [mode, setMode] = useState<ActivityMode>('receive')
+  const [mode, setMode] = useState<ActionMode>('receive')
   const network = NOVAX_NETWORKS.find(item => item.id === networkId)
+
   if (!network) return <View style={s.page}><MobileScreen title="Network not found" subtitle="Select a supported chain from Wallet." /></View>
-  return <View style={s.page}>
-    <MobileScreen eyebrow="NovaX · Chain account" title={network.label} subtitle="本链独立收款、付款与完整交易记录">
-      <MobileCard title="本链地址"><NetworkAddress network={network.id} label={network.label} /><MobileStatus label="Network ID" value={String(network.chainId)} /></MobileCard>
-      <MobileSectionLabel>选择操作</MobileSectionLabel>
-      <View style={s.actions}>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: mode === 'receive' }} style={[s.action, mode === 'receive' && s.selected]} onPress={() => setMode('receive')}><Text style={s.actionTitle}>收款</Text><Text style={s.actionHint}>本链收款地址及所有收款记录</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: mode === 'send' }} style={[s.action, mode === 'send' && s.selected]} onPress={() => setMode('send')}><Text style={s.actionTitle}>付款</Text><Text style={s.actionHint}>本链付款入口及所有付款记录</Text></Pressable>
-      </View>
-      {mode === 'receive' ? <MobileCard title="收款入口"><MobileStatus label="收款网络" value={network.label} tone="ready" /><MobileStatus label="收款地址" value="由本机钱包引擎提供" /><MobileStatus label="跨链地址混用" value="禁止" tone="blocked" /></MobileCard> : <MobileCard title="付款入口"><MobileStatus label="付款网络" value={network.label} tone="ready" /><MobileStatus label="交易签名" value="安全验收完成前保持锁定" tone="blocked" /><MobileStatus label="手续费与交易预览" value="待接通" tone="pending" /></MobileCard>}
-      <MobileSectionLabel>本链全部收款与付款记录</MobileSectionLabel>
-      <MobileCard title="全部收款记录"><MobileStatus label="链上历史索引" value="尚未接通" tone="pending" /><MobileStatus label="记录显示" value="接通后显示全部入账、确认数、时间、金额与交易哈希" /><MobileStatus label="当前结果" value="暂无已验证记录；不会用示例数据填充" tone="pending" /></MobileCard>
-      <MobileCard title="全部付款记录"><MobileStatus label="链上历史索引" value="尚未接通" tone="pending" /><MobileStatus label="记录显示" value="接通后显示全部付款、状态、时间、金额、手续费与交易哈希" /><MobileStatus label="当前结果" value="暂无已验证记录；不会用示例数据填充" tone="pending" /></MobileCard>
-      <MobileCard title="记录完整性"><MobileStatus label="记录范围" value="仅当前链路，不混合其他网络" tone="ready" /><MobileStatus label="数据来源" value="链上可验证数据" /><MobileStatus label="虚构或模拟交易" value="禁止显示" tone="blocked" /></MobileCard>
-    </MobileScreen>
-    <MobileNavigation />
-  </View>
+
+  return (
+    <View style={s.page}>
+      <MobileScreen eyebrow="NOVAX · TESTNET ACCOUNT" title={network.label} subtitle="资产、收款、付款与本链活动，集中管理。">
+        <View style={s.assetCard}>
+          <View style={s.assetTop}>
+            <View style={s.chainMark}><Text style={s.chainMarkText}>{network.label.slice(0, 1)}</Text></View>
+            <View style={s.chainMeta}><Text style={s.chainName}>{network.label}</Text><Text style={s.chainType}>独立测试网络账户</Text></View>
+            <View style={s.networkPill}><Text style={s.networkPillText}>TESTNET</Text></View>
+          </View>
+          <Text style={s.balanceCaption}>原生资产余额</Text>
+          <NetworkBalance network={network.id} />
+          <View style={s.addressBlock}>
+            <Text style={s.addressLabel}>钱包地址</Text>
+            <NetworkAddress network={network.id} label={network.label} />
+          </View>
+          <Text style={s.chainId}>网络识别 · Chain ID {String(network.chainId)}</Text>
+        </View>
+
+        <View style={s.actionRow}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: mode === 'receive' }} style={[s.actionButton, mode === 'receive' && s.actionSelected]} onPress={() => setMode('receive')}>
+            <Text style={s.actionIcon}>↓</Text><Text style={s.actionTitle}>收款</Text><Text style={s.actionSub}>接收资产</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: mode === 'send' }} style={[s.actionButton, mode === 'send' && s.actionSelected]} onPress={() => setMode('send')}>
+            <Text style={s.actionIcon}>↑</Text><Text style={s.actionTitle}>付款</Text><Text style={s.actionSub}>发送资产</Text>
+          </Pressable>
+        </View>
+
+        <View style={s.operationCard}>
+          {mode === 'receive' ? (
+            <>
+              <Text style={s.operationTitle}>收款 · {network.label}</Text>
+              <Text style={s.operationText}>请仅使用此网络对应的地址接收资产。转入其他网络的资产可能无法找回。</Text>
+              <View style={s.operationInfo}><Text style={s.operationLabel}>当前收款地址</Text><NetworkAddress network={network.id} label={network.label} /></View>
+              <Text style={s.operationFoot}>地址由本机钱包引擎提供；请在转账前再次核对网络。</Text>
+            </>
+          ) : (
+            <>
+              <Text style={s.operationTitle}>付款 · {network.label}</Text>
+              <Text style={s.operationText}>付款流程仍处于安全验收阶段。当前不会请求签名，也不会广播交易。</Text>
+              <View style={s.lockedRow}><Text style={s.lockIcon}>⌑</Text><View style={s.lockText}><Text style={s.lockTitle}>付款签名暂未开放</Text><Text style={s.lockSub}>待原生交易审阅、Shield 检查与 Vault 签名验收通过后启用。</Text></View></View>
+            </>
+          )}
+        </View>
+
+        <View style={s.sectionHeader}>
+          <Text style={s.sectionTitle}>本链交易活动</Text>
+          <Text style={s.sectionHint}>仅显示此网络</Text>
+        </View>
+        <View style={s.activityCard}>
+          <View style={s.activityTabs}><Text style={s.activityTabActive}>全部</Text><Text style={s.activityTab}>收款</Text><Text style={s.activityTab}>付款</Text></View>
+          <View style={s.emptyIcon}><Text style={s.emptyIconText}>↕</Text></View>
+          <Text style={s.emptyTitle}>交易记录暂不可用</Text>
+          <Text style={s.emptyText}>记录展示模块尚未接通。完成接入后，将在这里按时间显示本链收款与付款记录及交易状态；不会使用模拟数据。</Text>
+        </View>
+        <Text style={s.footerNote}>NovaX · 本链数据独立显示 · 测试网模式</Text>
+      </MobileScreen>
+      <MobileNavigation />
+    </View>
+  )
 }
-const s = StyleSheet.create({ page: { flex: 1, backgroundColor: T.color.canvas }, actions: { flexDirection: 'row', gap: 10, marginBottom: 14 }, action: { flex: 1, backgroundColor: T.color.surface, borderColor: T.color.border, borderWidth: 1, borderRadius: 14, padding: 14 }, selected: { borderColor: T.color.brand, backgroundColor: T.color.surfaceElevated }, actionTitle: { color: T.color.text, fontSize: 16, fontWeight: '800', marginBottom: 6 }, actionHint: { color: T.color.textSecondary, fontSize: 11, lineHeight: 16 } })
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: T.color.canvas },
+  assetCard: { backgroundColor: '#111d2b', borderColor: '#2a3c50', borderWidth: 1, borderRadius: 22, padding: 18, marginBottom: 16 },
+  assetTop: { flexDirection: 'row', alignItems: 'center', marginBottom: 22 },
+  chainMark: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#263b51', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
+  chainMarkText: { color: T.color.brandStrong, fontSize: 19, fontWeight: '800' },
+  chainMeta: { flex: 1 },
+  chainName: { color: T.color.text, fontSize: 16, fontWeight: '800' },
+  chainType: { color: T.color.textMuted, fontSize: 11, marginTop: 4 },
+  networkPill: { borderWidth: 1, borderColor: '#456b59', borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5 },
+  networkPillText: { color: T.color.success, fontSize: 9, fontWeight: '800', letterSpacing: 1 },
+  balanceCaption: { color: T.color.textSecondary, fontSize: 12, marginBottom: 7 },
+  addressBlock: { borderTopWidth: 1, borderTopColor: T.color.border, marginTop: 14, paddingTop: 13 },
+  addressLabel: { color: T.color.textMuted, fontSize: 11, marginBottom: 6 },
+  chainId: { color: T.color.textMuted, fontSize: 10, marginTop: 12 },
+  actionRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
+  actionButton: { flex: 1, minHeight: 94, borderRadius: 17, backgroundColor: T.color.surface, borderWidth: 1, borderColor: T.color.border, padding: 14, alignItems: 'center', justifyContent: 'center' },
+  actionSelected: { backgroundColor: '#1b2b3d', borderColor: T.color.brand },
+  actionIcon: { color: T.color.brandStrong, fontSize: 24, fontWeight: '700', marginBottom: 3 },
+  actionTitle: { color: T.color.text, fontSize: 15, fontWeight: '800' },
+  actionSub: { color: T.color.textMuted, fontSize: 10, marginTop: 4 },
+  operationCard: { backgroundColor: T.color.surface, borderColor: T.color.border, borderWidth: 1, borderRadius: 18, padding: 17, marginBottom: 24 },
+  operationTitle: { color: T.color.text, fontSize: 16, fontWeight: '800', marginBottom: 8 },
+  operationText: { color: T.color.textSecondary, fontSize: 12, lineHeight: 19, marginBottom: 14 },
+  operationInfo: { backgroundColor: '#0b1420', borderRadius: 12, padding: 12 },
+  operationLabel: { color: T.color.textMuted, fontSize: 10, marginBottom: 7 },
+  operationFoot: { color: T.color.textMuted, fontSize: 10, lineHeight: 16, marginTop: 10 },
+  lockedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#241e22', borderRadius: 12, padding: 13 },
+  lockIcon: { color: T.color.warning, fontSize: 23 },
+  lockText: { flex: 1 },
+  lockTitle: { color: T.color.text, fontSize: 13, fontWeight: '800', marginBottom: 4 },
+  lockSub: { color: T.color.textSecondary, fontSize: 10, lineHeight: 16 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  sectionTitle: { color: T.color.text, fontSize: 17, fontWeight: '800' },
+  sectionHint: { color: T.color.textMuted, fontSize: 10 },
+  activityCard: { backgroundColor: T.color.surface, borderWidth: 1, borderColor: T.color.border, borderRadius: 18, padding: 16, alignItems: 'center' },
+  activityTabs: { width: '100%', flexDirection: 'row', gap: 22, borderBottomWidth: 1, borderBottomColor: T.color.border, paddingBottom: 12, marginBottom: 20 },
+  activityTabActive: { color: T.color.brandStrong, fontSize: 12, fontWeight: '800' },
+  activityTab: { color: T.color.textMuted, fontSize: 12 },
+  emptyIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#1b2a3a', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  emptyIconText: { color: T.color.brand, fontSize: 24 },
+  emptyTitle: { color: T.color.text, fontSize: 14, fontWeight: '800', marginBottom: 6 },
+  emptyText: { color: T.color.textSecondary, fontSize: 11, lineHeight: 18, textAlign: 'center' },
+  footerNote: { color: T.color.textMuted, fontSize: 10, textAlign: 'center', marginTop: 12, marginBottom: 10 }
+})
