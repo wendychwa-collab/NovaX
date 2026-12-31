@@ -1,5 +1,5 @@
 import React, { createContext, PropsWithChildren, useContext, useMemo } from 'react'
-import { NativeModules, Platform } from 'react-native'
+import { NativeModules } from 'react-native'
 
 export type NovaXLanguage = 'en' | 'zh-Hans' | 'zh-Hant' | 'de' | 'fr' | 'es' | 'ja'
 type Dictionary = Record<string, string>
