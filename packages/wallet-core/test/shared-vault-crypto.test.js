@@ -1,31 +1,55 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {splitVaultSecret,combineVaultShares,sealVaultShare,openVaultShare} from '../src/shared-vault-crypto.js'
+import Slip39 from 'slip39'
+import {
+  splitMnemonicToSlip39Shares,
+  combineSlip39MnemonicShares,
+  validateSlip39MnemonicShare
+} from '../src/shared-vault-crypto.js'
 
-test('splits a wallet secret into Shamir shares and reconstructs at the threshold',()=>{
- const secret=Uint8Array.from({length:32},(_,i)=>(i*7+19)&255)
- const shares=splitVaultSecret(secret,{threshold:3,shares:5})
- assert.equal(shares.length,5)
- assert.deepEqual(combineVaultShares([shares[0],shares[2],shares[4]]),secret)
- assert.deepEqual(combineVaultShares([shares[1],shares[3],shares[4]]),secret)
- assert.throws(()=>combineVaultShares([shares[0],shares[1]]),/Insufficient shares/)
+// Official SLIP-0039 reference vector: 2-of-3, 128-bit secret.
+const vectorShares=[
+  'shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed',
+  'shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking'
+]
+
+const bip39_12='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+const bip39_24='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art'
+
+test('SLIP-0039 shares use standard 20-word mnemonics and reconstruct original 12-word BIP-39 phrase',()=>{
+  const shares=splitMnemonicToSlip39Shares(bip39_12,{threshold:3,shares:5})
+  assert.equal(shares.length,5)
+  for(const share of shares){
+    assert.equal(share.scheme,'SLIP-0039')
+    assert.equal(share.threshold,3)
+    assert.equal(share.totalShares,5)
+    assert.equal(share.mnemonic.split(/\s+/).length,20)
+    assert.equal(validateSlip39MnemonicShare(share.mnemonic),true)
+  }
+  assert.equal(combineSlip39MnemonicShares([shares[0],shares[2],shares[4]]),bip39_12)
+  assert.equal(combineSlip39MnemonicShares([shares[1],shares[3],shares[4]]),bip39_12)
 })
 
-test('rejects duplicate, incompatible and malformed shares',()=>{
- const secret=new Uint8Array(32).fill(7),shares=splitVaultSecret(secret,{threshold:2,shares:3})
- assert.throws(()=>combineVaultShares([shares[0],shares[0]]),/Duplicate/)
- assert.throws(()=>combineVaultShares([shares[0],{...shares[1],threshold:3}]),/Incompatible/)
- assert.throws(()=>splitVaultSecret(secret,{threshold:4,shares:3}),/Invalid Shamir/)
- assert.throws(()=>splitVaultSecret(new Uint8Array(8),{threshold:2,shares:3}),/16–128/)
+test('SLIP-0039 supports 256-bit BIP-39 entropy and 33-word shares',()=>{
+  const shares=splitMnemonicToSlip39Shares(bip39_24,{threshold:3,shares:5})
+  assert.equal(shares.length,5)
+  assert.ok(shares.every(share=>share.mnemonic.split(/\s+/).length===33))
+  assert.equal(combineSlip39MnemonicShares([shares[0],shares[2],shares[4]]),bip39_24)
 })
 
-test('encrypts each share for device-local custody and authenticates decryption',async()=>{
- const secret=new Uint8Array(32).fill(0x5a),shares=splitVaultSecret(secret,{threshold:2,shares:3})
- const wrappingKey=new Uint8Array(32).fill(0x31)
- const envelope=await sealVaultShare(shares[0],wrappingKey)
- assert.equal(envelope.cipher,'AES-256-GCM')
- const opened=await openVaultShare(envelope,wrappingKey)
- assert.deepEqual(opened,shares[0])
- const wrongKey=new Uint8Array(32).fill(0x32)
- await assert.rejects(openVaultShare(envelope,wrongKey),/unlock failed/)
+test('SLIP-0039 rejects insufficient, duplicate and invalid-checksum shares',()=>{
+  const shares=splitMnemonicToSlip39Shares(bip39_12,{threshold:3,shares:5})
+  assert.throws(()=>combineSlip39MnemonicShares(shares.slice(0,2)))
+  assert.throws(()=>combineSlip39MnemonicShares([shares[0],shares[0],shares[1]]))
+  const damaged=shares[0].mnemonic.split(' ')
+  damaged[19]=damaged[19]==='abandon'?'ability':'abandon'
+  assert.equal(validateSlip39MnemonicShare(damaged.join(' ')),false)
+  assert.throws(()=>combineSlip39MnemonicShares([damaged.join(' '),shares[1].mnemonic,shares[2].mnemonic]))
+})
+
+test('SLIP-0039 implementation recovers the official 2-of-3 reference vector',()=>{
+  const recovered=Slip39.recoverSecret(vectorShares,'')
+  const recoveredHex=Array.from(recovered,byte=>byte.toString(16).padStart(2,'0')).join('')
+  assert.equal(recoveredHex,'b43ceb7e57a0ea8766221624d01b0864')
+  assert.ok(vectorShares.every(validateSlip39MnemonicShare))
 })
