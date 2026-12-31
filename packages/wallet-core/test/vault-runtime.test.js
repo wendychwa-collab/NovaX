@@ -10,7 +10,7 @@ import {
 
 const adapters = Object.fromEntries(NOVAX_VAULT_CHAINS.map(chain => [
   chain,
-  { getAddress: async () => chain + '-address', signTransaction: async () => new Uint8Array([1]) }
+  { getAddress: async () => chain + '-address', signTransaction: async () => new Uint8Array([1]), signPsbt: async () => 'signed-psbt', dispose: () => {} }
 ]))
 
 test('Vault signer boundary is distinct and remains release-disabled', async () => {
@@ -32,6 +32,8 @@ test('Vault signer boundary requires all five dedicated chain adapters', () => {
   delete incomplete.solana
   assert.throws(() => assertVaultSigningBoundaryInput({ root, signerAdapters: incomplete }), /solana/)
   assert.throws(() => assertVaultSigningBoundaryInput({ root: new Uint8Array(16), signerAdapters: adapters }), /32-byte/)
+  const exportable = { ...adapters, ethereum: { ...adapters.ethereum, keyPair: { privateKey: new Uint8Array(32) } } }
+  assert.throws(() => assertVaultSigningBoundaryInput({ root, signerAdapters: exportable }), /exposes forbidden key material/)
 })
 
 test('ordinary BIP-39 wallet runtime cannot open a Vault', () => {
