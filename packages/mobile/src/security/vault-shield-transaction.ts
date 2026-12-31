@@ -1,8 +1,7 @@
 import {executeWithShield,type ShieldIntent,type ShieldResult,type ShieldRiskAssessment} from '@novax/shield'
 import {vaultNativeEngine} from './vault-native-engine'
 import {assertVaultSignedArtifactForBroadcast,assertVaultWdkPublicBuildRequest,type VaultPublicChainGateway,type VaultUnsignedTransactionBuildRequest,type VaultUnsignedTransaction} from './vault-public-chain-gateway'
-import type {VaultChain} from './vault-native-key-engine.contract'
-
+import 
 type RiskAssessor=(context:{intent:ShieldIntent;structural:ShieldResult})=>Promise<ShieldRiskAssessment>|ShieldRiskAssessment
 type ReceiptVerifier=(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
 type Confirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
@@ -32,7 +31,7 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
  if(unsigned.chain!==input.buildInput.chain||unsigned.network!==input.buildInput.network||unsigned.networkId!==input.buildInput.networkId)throw new Error('NovaX transaction build returned a different chain or network')
  if(typeof unsigned.unsignedPayloadBase64!=='string'||unsigned.unsignedPayloadBase64.length<4)throw new Error('NovaX transaction builder returned no canonical unsigned payload')
  const parsed=await input.parseTransaction(unsigned)
- if(!parsed||parsed.chain!==unsigned.chain as VaultChain)throw new Error('Shield parser chain does not match the unsigned transaction')
+ if(!parsed||parsed.chain!==unsigned.chain)throw new Error('Shield parser chain does not match the unsigned transaction')
  const intent:ShieldIntent={...parsed,canonicalPayloadBase64:unsigned.unsignedPayloadBase64}
  return executeWithShield({
   intent,
