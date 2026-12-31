@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native'
 import { createVaultShamirV2 } from '@novax/wallet-core/vault-shamir-v2'
 import { finalizeVaultMnemonicVault } from './vault-mnemonic-lock'
 import { VaultShareFlow, type VaultV2DisplayShare } from './VaultShareFlow'
@@ -22,10 +22,25 @@ export function VaultV2CreateFlow({ threshold, totalShares, authorize, onComplet
   const [status, setStatus] = useState<'ready' | 'creating' | 'displaying' | 'locked' | 'error'>('ready')
   const [error, setError] = useState('')
   const sharesRef = useRef<readonly VaultV2DisplayShare[]>([])
+  const activeRef = useRef(AppState.currentState === 'active')
 
   useEffect(() => {
     sharesRef.current = shares
   }, [shares])
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      activeRef.current = state === 'active'
+      if (state !== 'active') {
+        // Abort the display ceremony and drop all reachable phrase references.
+        sharesRef.current = []
+        setShares([])
+        setStatus(current => current === 'displaying' || current === 'creating' ? 'error' : current)
+        setError('App 已進入背景，本次分片展示流程已中止並清除可控的畫面參照。請重新建立，不要嘗試從本機取回分片。')
+      }
+    })
+    return () => subscription.remove()
+  }, [])
 
   useEffect(() => () => {
     sharesRef.current = []
@@ -40,7 +55,14 @@ export function VaultV2CreateFlow({ threshold, totalShares, authorize, onComplet
         setStatus('ready')
         return
       }
+      if (!activeRef.current) throw new Error('App is not active; Vault creation was aborted')
       const created = await createVaultShamirV2({ threshold, totalShares })
+      if (!activeRef.current) {
+        // Phrase strings cannot be overwritten in JavaScript; discard every reference immediately.
+        sharesRef.current = []
+        setShares([])
+        throw new Error('App entered background; newly created share references were discarded')
+      }
       sharesRef.current = created
       setShares(created)
       setStatus('displaying')
