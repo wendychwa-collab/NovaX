@@ -51,11 +51,13 @@ function normalizeAmount(value){
 function toIntent(chain,method,args){
   const input=args?.[0]
   if(!input||typeof input!=='object')return{chain,operation:'unknown',to:''}
-  if(method==='approve')return{chain,operation:'approval',to:input.spender||'',assetContract:input.token||'',amount:normalizeAmount(input.amount),decoded:true}
-  if(method==='transfer')return{chain,operation:input.token?'token_transfer':`${chain}_transfer`,to:input.recipient||input.to||'',assetContract:input.token||'',amount:normalizeAmount(input.amount),decoded:true}
+  const canonicalPayloadBase64=typeof input.unsignedPayloadBase64==='string'?input.unsignedPayloadBase64:undefined
+  const payload=canonicalPayloadBase64===undefined?{}:{canonicalPayloadBase64}
+  if(method==='approve')return{chain,operation:'approval',to:input.spender||'',assetContract:input.token||'',amount:normalizeAmount(input.amount),decoded:true,...payload}
+  if(method==='transfer')return{chain,operation:input.token?'token_transfer':`${chain}_transfer`,to:input.recipient||input.to||'',assetContract:input.token||'',amount:normalizeAmount(input.amount),decoded:true,...payload}
   const to=input.to||input.recipient||'',data=typeof input.data==='string'?input.data:''
-  if(data&&data!=='0x'&&data!=='0x0')return{chain,operation:'contract_call',to,data,decoded:false}
-  return{chain,operation:chain==='bitcoin'?'bitcoin_transfer':`${chain}_transfer`,to,amount:normalizeAmount(input.value??input.amount),decoded:true}
+  if(data&&data!=='0x'&&data!=='0x0')return{chain,operation:'contract_call',to,data,decoded:false,...payload}
+  return{chain,operation:chain==='bitcoin'?'bitcoin_transfer':`${chain}_transfer`,to,amount:normalizeAmount(input.value??input.amount),decoded:true,...payload}
 }
 export function createShieldedAccount(account,chain,onShieldWarning,assessShieldRisk,verifyShieldReceipt){
   return new Proxy(account,{get(target,property){
