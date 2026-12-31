@@ -39,6 +39,7 @@ export type VaultDerivationProfile = Readonly<{
   curve: 'secp256k1' | 'ed25519'
   path: string
   network: VaultNetwork
+  networkId: VaultNetworkId
   chainDomain: string
 }>
 export type VaultTransactionPayloadKind =
@@ -51,6 +52,7 @@ export type VaultTransactionRequest = Readonly<{
   sessionId: string
   chain: VaultChain
   network: VaultNetwork
+  networkId: VaultNetworkId
   accountIndex: number
   payloadKind: VaultTransactionPayloadKind
   /** Canonical unsigned transaction or PSBT bytes, base64 encoded. */
@@ -60,6 +62,7 @@ export type VaultTransactionRequest = Readonly<{
 export type VaultSignedArtifact = Readonly<{
   chain: VaultChain
   network: VaultNetwork
+  networkId: VaultNetworkId
   address: string
   /** Digest of the exact canonical unsigned transaction reviewed natively. */
   transactionDigest: string
