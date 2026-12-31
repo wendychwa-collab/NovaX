@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { restoreVaultShamirV2 } from '@novax/wallet-core/vault-shamir-v2'
@@ -20,9 +20,11 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
   const [entries, setEntries] = useState<Entry[]>([{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const activeRef = useRef(AppState.currentState === 'active')
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
+      activeRef.current = state === 'active'
       if (state !== 'active') {
         setEntries([{ phrase: '', descriptorText: '' }, { phrase: '', descriptorText: '' }])
         setError('App 已進入背景，為保護分片資料，輸入內容已清除。')
@@ -36,7 +38,7 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
   }
 
   const restore = async () => {
-    if (busy) return
+    if (busy || !activeRef.current) return
     setBusy(true)
     setError('')
     let root: Uint8Array | undefined
@@ -46,7 +48,9 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
         phrase: entry.phrase.trim(),
         descriptor: JSON.parse(entry.descriptorText)
       }))
+      if (!activeRef.current) throw new Error('App is not active; restore inputs were cleared')
       root = await restoreVaultShamirV2(items)
+      if (!activeRef.current) throw new Error('App entered background; restored root was discarded')
       await onRecovered(root)
       root.fill(0)
       root = undefined
@@ -77,7 +81,7 @@ export function VaultV2RestoreFlow({ onAuthorize, onRecovered, onCancel }: Props
     <Pressable style={styles.primary} disabled={busy} onPress={() => { void restore() }}>
       {busy ? <ActivityIndicator color="#0c1724"/> : <Text style={styles.primaryText}>驗證並在本機恢復 Vault</Text>}
     </Pressable>
-    <Pressable style={styles.cancel} disabled={busy} onPress={() => { setEntries([]); onCancel() }}><Text style={styles.cancelText}>取消並清除輸入</Text></Pressable>
+    <Pressable style={styles.cancel} disabled={busy} onPress={() => { activeRef.current = false; setEntries([]); onCancel() }}><Text style={styles.cancelText}>取消並清除輸入</Text></Pressable>
   </ScrollView>
 }
 
