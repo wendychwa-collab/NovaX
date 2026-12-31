@@ -84,6 +84,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
             <Text style={styles.body}>共 {current.shareMetadata.wordCount} 個詞。預設遮罩，點擊後僅短暫顯示 8 秒。</Text>
             <Text selectable style={styles.metadata}>恢復組別：{current.shareSetId}{'\n'}門檻：{current.threshold}-of-{current.totalShares}{'\n'}分片編號：{current.index}{'\n'}原始資料長度：{current.shareMetadata.byteLength} bytes{'\n'}詞表版本：{current.shareMetadata.wordlistId}{'\n'}HMAC 驗證標記：{current.authenticationRecord.tag}</Text>
             <Text selectable={revealed} style={styles.phrase}>{revealed ? current.share : masked}</Text>
+            {revealed ? <Text selectable style={styles.metadata}>{JSON.stringify(current)}</Text> : null}
             <Pressable style={styles.secondary} onPress={() => setRevealed((value) => !value)}>
               <Text style={styles.secondaryText}>{revealed ? '立即遮罩' : '短暫顯示恢復詞'}</Text>
             </Pressable>
