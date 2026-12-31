@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  wallet-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,15 +23,74 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: |
+      - name: Install workspace dependencies
+        run: |
           for attempt in 1 2 3; do
             npm install --ignore-scripts --no-audit --no-fund && exit 0
             echo "npm install attempt ${attempt} failed; retrying..."
             sleep 15
           done
           exit 1
-      - run: npm run build:wdk --workspace @novax/mobile
       - run: npm test
-      - run: npm run typecheck
+
+  mobile-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install workspace dependencies
+        run: |
+          for attempt in 1 2 3; do
+            npm install --ignore-scripts --no-audit --no-fund && exit 0
+            echo "npm install attempt ${attempt} failed; retrying..."
+            sleep 15
+          done
+          exit 1
+      - name: Build WDK worklet bundle
+        run: npm run build:wdk --workspace @novax/mobile
+      - name: Typecheck mobile
+        run: npm run typecheck --workspace @novax/mobile
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+  web-wallet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install workspace dependencies
+        run: |
+          for attempt in 1 2 3; do
+            npm install --ignore-scripts --no-audit --no-fund && exit 0
+            echo "npm install attempt ${attempt} failed; retrying..."
+            sleep 15
+          done
+          exit 1
       - run: npm run build:web
+
+  browser-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install workspace dependencies
+        run: |
+          for attempt in 1 2 3; do
+            npm install --ignore-scripts --no-audit --no-fund && exit 0
+            echo "npm install attempt ${attempt} failed; retrying..."
+            sleep 15
+          done
+          exit 1
       - run: npm run build:extension
