@@ -26,7 +26,7 @@ jobs:
       - name: Install workspace dependencies
         run: |
           for attempt in 1 2 3; do
-            npm install --ignore-scripts --no-audit --no-fund && exit 0
+            npm install --ignore-scripts --no-audit --no-fund && npm ls sodium-native --all && exit 0
             echo "npm install attempt ${attempt} failed; retrying..."
             sleep 15
           done
