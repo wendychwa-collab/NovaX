@@ -78,3 +78,23 @@ test('normalizes BigInt native amounts and treats Shield as advisory',async()=>{
  assert.equal(warning.intent.amount,'1')
  assert.equal(warning.decision.blocking,false)
 })
+
+
+test('the same advisory-only WDK middleware executes sends on all five chains',async()=>{
+ const samples={
+  ethereum:{to:'0x0000000000000000000000000000000000000001',value:1n},
+  bnb:{to:'0x0000000000000000000000000000000000000001',value:1n},
+  tron:{to:'TJRabPrwbZy45sbavfcj4b6fgZw9tseC6',amount:'1'},
+  bitcoin:{to:'tb1qfm7v6q9s0k4n2p8r5w3x6c9d7e2f4g5h6j7k8l',amount:'1'},
+  solana:{to:'11111111111111111111111111111111',amount:'1'}
+ }
+ for(const chain of ['ethereum','bnb','tron','bitcoin','solana']){
+  let sent=0,warned=0
+  const account=createShieldedAccount({
+   sendTransaction:async()=>{sent++;return chain+'-broadcasted'}
+  },chain,async context=>{warned++;assert.equal(context.chain,chain);assert.equal(context.decision.blocking,false);return false})
+  assert.equal(await account.sendTransaction(samples[chain]),chain+'-broadcasted')
+  assert.equal(warned,1,chain+' should emit one advisory warning')
+  assert.equal(sent,1,chain+' send must not be vetoed by the warning callback')
+ }
+})
