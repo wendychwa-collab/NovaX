@@ -16,7 +16,8 @@
     "./nxms-2": "./src/nxms-2.js",
     "./vault-shamir-v2": "./src/vault-shamir-v2.js",
     "./vault-runtime": "./src/vault-runtime.js",
-    "./bip39-wallet-runtime": "./src/runtime.js"
+    "./bip39-wallet-runtime": "./src/runtime.js",
+    "./vault-data-egress-policy": "./src/vault-data-egress-policy.js"
   },
   "dependencies": {
     "@tetherto/wdk": "1.0.0-beta.24",
