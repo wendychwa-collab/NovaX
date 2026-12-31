@@ -7,7 +7,8 @@
     "./vault": "./src/vault.js",
     "./runtime": "./src/runtime.js",
     "./shared-vault": "./src/shared-vault.js",
-    "./mobile-contract": "./src/mobile-contract.ts"
+    "./mobile-contract": "./src/mobile-contract.ts",
+    "./shared-vault-release-gate": "./src/shared-vault-release-gate.js"
   },
   "dependencies": {
     "@tetherto/wdk": "1.0.0-beta.24",
