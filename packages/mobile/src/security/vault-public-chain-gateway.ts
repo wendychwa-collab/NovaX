@@ -1,4 +1,4 @@
-import type { VaultChain, VaultNetwork, VaultSignedArtifact } from './vault-native-key-engine.contract'
+import type { VaultChain, VaultNetwork, VaultNetworkId, VaultSignedArtifact } from './vault-native-key-engine.contract'
 
 /**
  * Public-data-only WDK boundary for NovaX Vault.
@@ -24,7 +24,7 @@ export type VaultUnsignedTransaction = Readonly<{
 export interface VaultPublicChainGateway {
   getBalance(account: VaultPublicAccount): Promise<Readonly<{ atomicUnits: string; assetSymbol: string }>>
   estimateFee(transaction: VaultUnsignedTransaction): Promise<Readonly<{ feeAtomicUnits: string; assetSymbol: string }>>
-  buildUnsignedTransaction(input: Readonly<Record<string, string>> & Readonly<{ chain: VaultChain; network: VaultNetwork }>): Promise<VaultUnsignedTransaction>
+  buildUnsignedTransaction(input: Readonly<Record<string, string>> & Readonly<{ chain: VaultChain; network: VaultNetwork; networkId: VaultNetworkId }>): Promise<VaultUnsignedTransaction>
   /** Broadcast only the already-signed artifact returned by native engine. */
   broadcastSignedTransaction(artifact: VaultSignedArtifact): Promise<Readonly<{ transactionId: string }>>
 }
