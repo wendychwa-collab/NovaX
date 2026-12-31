@@ -17,7 +17,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npm run test --workspace @novax/wallet-core
       - run: npm run typecheck --workspace @novax/wallet-core
