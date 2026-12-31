@@ -15,45 +15,6 @@ concurrency:
 
 
 jobs:
-  bootstrap-lockfile:
-    if: github.event_name == 'push' && github.ref_name == 'feat/nxms-1-vault-mnemonic' && hashFiles('package-lock.json') == ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Generate npm lockfile with workspace and integrity metadata
-        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
-      - name: Verify npm tarball integrity and source provenance against upstream tag
-        run: |
-          npm view shamir-secret-sharing@0.0.4 dist.integrity gitHead --json
-          mkdir -p /tmp/novax-shamir
-          npm pack shamir-secret-sharing@0.0.4 --pack-destination /tmp/novax-shamir
-          tar -xzf /tmp/novax-shamir/shamir-secret-sharing-0.0.4.tgz -C /tmp/novax-shamir
-          git clone --depth 1 --branch v0.0.4 https://github.com/privy-io/shamir-secret-sharing.git /tmp/novax-shamir/upstream
-          diff -u /tmp/novax-shamir/upstream/src/index.ts /tmp/novax-shamir/package/src/index.ts
-          grep -n -A8 'function newCoefficients' /tmp/novax-shamir/package/src/index.ts
-          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('package-lock.json','utf8')); const x=p.packages?.['node_modules/shamir-secret-sharing']; if (!x || x.version !== '0.0.4' || x.integrity !== 'sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==') throw new Error('Unexpected Shamir 0.0.4 tarball SRI'); console.log({version:x.version,integrity:x.integrity});"
-      - name: Commit generated lockfile
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 || ! git diff --quiet -- package-lock.json; then
-            git add -f package-lock.json
-            git commit -m "build(deps): add npm lockfile with package integrity"
-            git fetch origin "${GITHUB_REF_NAME}"
-            git rebase "origin/${GITHUB_REF_NAME}"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          else
-            echo "package-lock.json is already tracked and current"
-          fi
-
   wallet-core:
     runs-on: ubuntu-latest
     steps:
