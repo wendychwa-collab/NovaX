@@ -1,3 +1,4 @@
+import { entropyToMnemonic } from 'bip39'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -129,4 +130,23 @@ test('NXMS-1 authenticates the exact words and decoding metadata before WDK reco
   const wrongSet = { ...shares[1], shareSetId: 'another-set' }
   await assert.rejects(combineNxmsShamirMnemonicShares([shares[0], wrongSet], { verifyShare }), /same recovery set/)
   await assert.rejects(combineNxmsShamirMnemonicShares([shares[0]], { verifyShare }), /at least two|threshold/i)
+})
+
+
+test('NXMS-1 enforces 8–30 words for every supported BIP-39 entropy size', async () => {
+  const fixtures = [
+    entropyToMnemonic('00'.repeat(16)),
+    entropyToMnemonic('11'.repeat(20)),
+    entropyToMnemonic('22'.repeat(24)),
+    entropyToMnemonic('33'.repeat(28)),
+    entropyToMnemonic('44'.repeat(32))
+  ]
+  for (const mnemonic of fixtures) {
+    const shares = await splitMnemonicToNxmsShamirShares(mnemonic, { threshold: 3, shares: 5 })
+    assert.ok(shares.every((share) => share.shareMetadata.wordCount >= 8 && share.shareMetadata.wordCount <= 30))
+  }
+  await assert.rejects(
+    splitMnemonicToNxmsShamirShares(bip39_12, { threshold: 2, shares: 5 }),
+    /only the 2-of-3 and 3-of-5/
+  )
 })
