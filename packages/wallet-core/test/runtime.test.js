@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createNovaXRuntime,createShieldedAccount,verifyTestnetEndpoints} from '../src/runtime.js'
+import {createNovaXRuntime,createShieldedAccount,verifyTestnetEndpoints,verifyRecoveredWalletAddresses} from '../src/runtime.js'
 const PHRASE='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const RPC={ethereum:'https://ethereum-sepolia-rpc.publicnode.com',bnb:'https://bsc-testnet-rpc.publicnode.com',tron:'https://api.shasta.trongrid.io',bitcoin:'https://bitcoin-testnet.blockstream.info',solana:'https://api.devnet.solana.com'}
 test('derives local addresses for all five WDK managers (network identity is tested separately)',async()=>{
@@ -97,4 +97,24 @@ test('the same advisory-only WDK middleware executes sends on all five chains',a
   assert.equal(warned,1,chain+' should emit one advisory warning')
   assert.equal(sent,1,chain+' send must not be vetoed by the warning callback')
  }
+})
+
+
+test('recovery verification re-derives and matches every full address across all five WDK chains',async()=>{
+ const runtime=await createNovaXRuntime({mnemonic:PHRASE,rpc:RPC,verifyNetworks:false})
+ let expectedAddresses
+ try{
+  expectedAddresses={}
+  for(const chain of runtime.configuredChains)expectedAddresses[chain]=await runtime.getAddress(chain)
+ }finally{runtime.dispose()}
+ const recovered=await verifyRecoveredWalletAddresses({mnemonic:PHRASE,rpc:RPC,expectedAddresses,verifyNetworks:false})
+ assert.deepEqual(recovered,expectedAddresses)
+ await assert.rejects(verifyRecoveredWalletAddresses({
+  mnemonic:PHRASE,rpc:RPC,verifyNetworks:false,
+  expectedAddresses:{...expectedAddresses,solana:'11111111111111111111111111111111'}
+ }),/wallet identity does not match/)
+})
+
+test('recovery verification requires independently recorded full addresses for all five chains',async()=>{
+ await assert.rejects(verifyRecoveredWalletAddresses({mnemonic:PHRASE,rpc:RPC,expectedAddresses:{ethereum:'0x1234'},verifyNetworks:false}),/All five/)
 })
