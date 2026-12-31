@@ -11,6 +11,8 @@ export type VaultV2DisplayShare = Readonly<{
     wordlistId: string
     scheme: string
     version: number
+    byteLength: number
+    rootCommitment: string
   }>
   phrase: string
 }>
@@ -73,7 +75,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.kicker}>NOVAX VAULT · NXMS-2</Text>
         <Text style={styles.title}>備份分片 {sharePosition + 1} / {descriptor.totalShares}</Text>
-        <Text style={styles.progress}>階段 {stage + 1} / 3 · 每份分片獨立處理</Text>
+        <Text style={styles.progress}>階段 {stage + 1} / 3 · 每份分片獨立處理 · 已確認 {confirmed.length} / {ordered.length}</Text>
         {stage === 0 ? <View style={styles.panel}>
           <Text style={styles.heading}>獨立保存這一份分片</Text>
           <Text style={styles.body}>請準備安全且獨立的離線備份位置。每份分片必須分開保存，不要把不同分片放在同一張照片或同一位置。</Text>
