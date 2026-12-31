@@ -3,6 +3,7 @@ import type {
   NativeVaultKeyEngine,
   VaultChain,
   VaultNetwork,
+  VaultNetworkId,
   VaultPublicDescriptor,
   NativeVaultShareView,
   VaultTransactionRequest,
