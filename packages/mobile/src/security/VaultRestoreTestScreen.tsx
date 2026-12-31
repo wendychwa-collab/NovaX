@@ -1,10 +1,7 @@
 import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
-type Props = Readonly<{
-  onComplete: (mnemonic: string) => void
-  onCancel: () => void
-}>
+type Props = Readonly<{ onCancel: () => void }>
 
 /**
  * Legacy BIP-39/HMAC capsule recovery UI is intentionally unavailable.
