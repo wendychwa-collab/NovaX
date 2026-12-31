@@ -71,15 +71,15 @@ export function createShieldedAccount(account,chain,onShieldWarning){
   }})
 }
 /** Only the local client passes unlocked phrases here. WDK receives zeroizable BIP-39 seed bytes, never the phrase string. */
-export async function createNovaXRuntime({mnemonic,rpc,onShieldWarning,confirmTransaction,verifyNetworks=true}){
-  if(!validateMnemonic(mnemonic))throw new Error('A valid unlocked mnemonic is required')
+export async function createNovaXRuntime({mnemonic,bip39Passphrase='',rpc,onShieldWarning,confirmTransaction,verifyNetworks=true}){
+  if(!validateMnemonic(mnemonic))throw new Error('A valid unlocked mnemonic is required')\n  if(typeof bip39Passphrase!=='string')throw new Error('BIP-39 passphrase must be a string')
   for(const chain of CHAINS){const endpoint=rpc?.[chain];if(typeof endpoint!=='string'||!endpoint.startsWith('https://'))throw new Error(`Missing HTTPS testnet RPC for ${chain}`)}
   if(verifyNetworks)await verifyTestnetEndpoints(rpc)
   else{
     if(new URL(rpc.tron).hostname!=='api.shasta.trongrid.io')throw new Error('TRON must use Shasta testnet')
     if(new URL(rpc.bitcoin).hostname!=='bitcoin-testnet.blockstream.info')throw new Error('Bitcoin must use testnet Electrum')
   }
-  const seed=mnemonicToSeedSync(mnemonic.trim())
+  const seed=mnemonicToSeedSync(mnemonic.trim(),bip39Passphrase)
   let wdk
   try{
     wdk=new WDK(seed)
@@ -116,4 +116,36 @@ export async function createNovaXRuntime({mnemonic,rpc,onShieldWarning,confirmTr
     async getTransfers(chain,options,index=0){return callAccount(chain,index,'getTransfers',options)},
     dispose(){if(!disposed){disposed=true;wdk.dispose();seed.fill(0)}}
   })
+}
+
+
+/**
+ * Re-derives the complete five-chain public wallet identity from the recovered
+ * BIP-39 phrase and optional separately protected BIP-39 passphrase. Expected
+ * full addresses must have been recorded independently when the backup was
+ * created; never use a short key fingerprint as the recovery identity check.
+ */
+export async function verifyRecoveredWalletAddresses({
+  mnemonic,
+  bip39Passphrase = '',
+  rpc,
+  expectedAddresses,
+  verifyNetworks = true
+}) {
+  if (!expectedAddresses || CHAINS.some(chain => typeof expectedAddresses[chain] !== 'string' || !expectedAddresses[chain])) {
+    throw new Error('All five independently recorded wallet addresses are required')
+  }
+  const runtime = await createNovaXRuntime({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
+  try {
+    const recovered = {}
+    for (const chain of CHAINS) {
+      recovered[chain] = await runtime.getAddress(chain)
+      if (recovered[chain] !== expectedAddresses[chain]) {
+        throw new Error('Recovered wallet identity does not match the independently recorded five-chain addresses')
+      }
+    }
+    return Object.freeze(recovered)
+  } finally {
+    runtime.dispose()
+  }
 }
