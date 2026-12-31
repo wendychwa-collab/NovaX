@@ -24,7 +24,7 @@ Scope: `feat/nxms-1-vault-mnemonic` branch, Vault native bridge, NXMS-2 share fl
 
 The previous WDK middleware displayed a warning but still called the underlying signer/broadcaster if the warning callback failed, returned false, or was absent. That was not a security gate.
 
-**Changed:** `executeWithShield` now blocks unknown/unparsed transactions, requires a risk assessor, requires the assessment to show a verified network, clear recipient risk, applicable contract verification, and successful simulation, and then requires a confirmation callback to return literal `true`. Missing, failed, declined, or incomplete checks do not call the underlying execution callback.
+**Changed:** `executeWithShield` now blocks unknown/unparsed transactions, requires a risk assessor, requires the assessment to show a verified network, clear recipient risk, applicable contract verification, successful simulation, a transaction digest and a signed one-transaction receipt, and then requires a confirmation callback to return literal `true`. Missing, failed, declined, or incomplete checks do not call the underlying execution callback.
 
 **Important limitation:** no real risk-assessment provider is connected yet. Therefore transactions remain blocked; the new contract is a fail-closed integration point, not evidence that address reputation or simulation is already operational.
 
@@ -73,8 +73,8 @@ The previous gateway checked key names but did not fully validate chain-specific
 2. Add chain-specific contract/token metadata and ABI parsing; token approvals and transfers remain blocked until the contract and exact call are verified.
 3. Connect a simulation engine for all supported chains; reverts, unknown outcomes and RPC identity mismatches must block.
 4. Connect the risk assessor to the mobile WDK send adapter and a native transaction confirmation surface.
-5. Ensure the exact canonical transaction reviewed by Shield is the one authorized by Vault and later broadcast. Recompute/compare the transaction digest at every boundary.
-6. Add tests for malicious recipients, malicious contracts, unlimited approvals, altered calldata, changed fee/recipient/amount, stale blockhashes, wrong chain IDs, RPC failures, callback exceptions and repeated submissions.
+5. Implement a signed, one-transaction Shield receipt with a pinned verifier key. The native engine must verify its signature, expiry, nonce, chain/network and canonical transaction digest; the WDK broadcast adapter must validate the signed artifact envelope and receipt hash. This verification key/provider is not yet implemented.\n6. Ensure the exact canonical transaction reviewed by Shield is the one authorized by Vault and later broadcast. Recompute/compare the transaction digest at every boundary.
+7. Add tests for malicious recipients, malicious contracts, unlimited approvals, altered calldata, changed fee/recipient/amount, stale blockhashes, wrong chain IDs, RPC failures, callback exceptions and repeated submissions.
 
 ## Current safety posture
 
