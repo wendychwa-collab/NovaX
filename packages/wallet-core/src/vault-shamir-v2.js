@@ -7,8 +7,12 @@ import { encodeVaultShareV2, decodeVaultShareV2, NXMS_2_SCHEME, NXMS_2_VERSION, 
 function randomHex(bytes) {
   const value = new Uint8Array(bytes)
   if (!globalThis.crypto || typeof globalThis.crypto.getRandomValues !== 'function') throw new Error('Secure random source unavailable')
-  globalThis.crypto.getRandomValues(value)
-  return bytesToHex(value)
+  try {
+    globalThis.crypto.getRandomValues(value)
+    return bytesToHex(value)
+  } finally {
+    value.fill(0)
+  }
 }
 
 function validateDescriptor(d) {
