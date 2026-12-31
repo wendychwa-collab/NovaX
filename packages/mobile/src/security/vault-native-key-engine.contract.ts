@@ -49,14 +49,16 @@ export type VaultSignedArtifact = Readonly<{
  * - Native code must reject ordinary BIP-39 and all alternate credentials.
  */
 export interface NativeVaultKeyEngine {
-  createShares(input: Readonly<{ threshold: number; totalShares: number }>): Promise<Readonly<{ shareSetId: string; nextShare(): Promise<NativeVaultShareView | null>; dispose(): Promise<void> }>>
-  restoreFromShares(input: readonly Readonly<{ phrase: string; descriptor: VaultPublicDescriptor }>[]): Promise<void>
-  deriveAddress(input: Readonly<{ chain: VaultChain; network: VaultNetwork; accountIndex: number }>): Promise<string>
-  signEvmTransaction(input: Readonly<{ chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
-  signTronTransaction(input: Readonly<{ network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
-  signBitcoinPsbt(input: Readonly<{ network: VaultNetwork; accountIndex: number; psbt: Uint8Array }>): Promise<Uint8Array>
-  signSolanaTransaction(input: Readonly<{ network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
-  dispose(): Promise<void>
+  beginCreateShares(input: Readonly<{ threshold: number; totalShares: number }>): Promise<Readonly<{ sessionId: string; shareSetId: string }>>
+  getNextShare(input: Readonly<{ sessionId: string }>): Promise<NativeVaultShareView | null>
+  finalizeCreateShares(input: Readonly<{ sessionId: string; confirmedShareIndexes: readonly number[] }>): Promise<void>
+  restoreFromShares(input: readonly Readonly<{ phrase: string; descriptor: VaultPublicDescriptor }>[]): Promise<Readonly<{ sessionId: string }>>
+  deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>): Promise<string>
+  signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
+  signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
+  signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbt: Uint8Array }>): Promise<Uint8Array>
+  signSolanaTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
+  dispose(input: Readonly<{ sessionId: string }>): Promise<void>
 }
 
 /** Stable profile IDs; exact derivation paths are versioned and must be fixed by test vectors. */
