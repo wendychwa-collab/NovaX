@@ -16,7 +16,9 @@ import {
   createNxmsShareAuthenticationRecord,
   verifyNxmsShareAuthenticationRecord,
   createNxmsAuthenticationKeyCapsule,
-  restoreNxmsAuthenticationKeyFromCapsule
+  restoreNxmsAuthenticationKeyFromCapsule,
+  createNxmsVaultIdentityAuthenticationRecord,
+  verifyNxmsVaultIdentityAuthenticationRecord
 } from '../src/shared-vault-crypto.js'
 
 const bip39_12 = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
@@ -163,4 +165,30 @@ test('NXMS authentication key is portable only inside a separately encrypted cap
   assert.equal(restoreNxmsAuthenticationKeyFromCapsule(capsule, passphrase), key)
   assert.throws(() => restoreNxmsAuthenticationKeyFromCapsule(capsule, 'incorrect-password-123'), /decrypt|authentication|tag/i)
   assert.throws(() => restoreNxmsAuthenticationKeyFromCapsule({ ...capsule, scheme: 'wrong' }, passphrase), /capsule/)
+})
+
+
+test('NXMS five-chain identity manifest is HMAC-bound and rejects altered addresses', () => {
+  const key = generateShareAuthenticationKey()
+  const record = {
+    shareSetId: '0123456789abcdef0123456789abcdef',
+    threshold: 3,
+    totalShares: 5,
+    expectedAddresses: {
+      bitcoin: 'tb1qexamplebitcoinaddress000000000000000',
+      ethereum: '0x1111111111111111111111111111111111111111',
+      bnb: '0x2222222222222222222222222222222222222222',
+      tron: 'TExampleTronAddress1234567890123456',
+      solana: '11111111111111111111111111111111'
+    }
+  }
+  const auth = createNxmsVaultIdentityAuthenticationRecord(record, key)
+  assert.equal(verifyNxmsVaultIdentityAuthenticationRecord(record, auth, key), true)
+  assert.equal(verifyNxmsVaultIdentityAuthenticationRecord({
+    ...record,
+    expectedAddresses: { ...record.expectedAddresses, bitcoin: record.expectedAddresses.bitcoin + 'x' }
+  }, auth, key), false)
+  assert.throws(() => createNxmsVaultIdentityAuthenticationRecord({
+    ...record, expectedAddresses: { ethereum: record.expectedAddresses.ethereum }
+  }, key), /five-chain/)
 })
