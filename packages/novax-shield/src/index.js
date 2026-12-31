@@ -3,6 +3,7 @@ export const ShieldDecision=Object.freeze({ALLOW:'allow',WARN:'warn',BLOCK:'bloc
 export const ShieldSeverity=Object.freeze({INFO:'info',LOW:'low',MEDIUM:'medium',HIGH:'high',CRITICAL:'critical'})
 const CHAINS=new Set(['ethereum','bnb','tron','bitcoin','solana'])
 const OPERATIONS=new Set(['approval','token_transfer','ethereum_transfer','bnb_transfer','tron_transfer','bitcoin_transfer','solana_transfer'])
+function validBase64(value,maxLength=2_000_000){return typeof value==='string'&&value.length>=4&&value.length<=maxLength&&/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)}
 function validAddress(chain,address){
  if(typeof address!=='string'||!address.trim())return false
  if(chain==='ethereum'||chain==='bnb')return /^0x[0-9a-fA-F]{40}$/.test(address)
@@ -63,6 +64,7 @@ export async function executeWithShield({intent,assessRisk,verifyReceipt,confirm
  if(typeof execute!=='function')throw new Error('A transaction execution callback is required')
  const structural=evaluateTransaction(intent)
  if(structural.decision===ShieldDecision.BLOCK)throw new ShieldBlockedError(structural.reason,structural)
+ if(!validBase64(intent?.canonicalPayloadBase64))throw new ShieldBlockedError('canonical_transaction_payload_not_connected',block('canonical_transaction_payload_not_connected',ShieldSeverity.CRITICAL))
  if(typeof assessRisk!=='function')throw new ShieldBlockedError('risk_engine_not_connected',block('risk_engine_not_connected',ShieldSeverity.CRITICAL))
  let assessment
  try{assessment=await assessRisk({intent,structural})}catch{throw new ShieldBlockedError('risk_assessment_failed',block('risk_assessment_failed',ShieldSeverity.CRITICAL))}
