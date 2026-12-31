@@ -4,7 +4,7 @@ import type { NativeVaultKeyEngine, VaultChain, VaultNetwork, VaultNetworkId, Va
 
 type NativeModuleShape=NativeVaultKeyEngine&Readonly<{isAvailable?:boolean}>
 function nativeModule():NativeModuleShape{
- try{const module=requireNativeModule<NativeModuleShape>('NovaXVaultKeyEngine');if(!module||module.isAvailable!==true)throw new Error('unavailable');return module}
+ try{const module=requireNativeModule<NativeModuleShape>('NovaXVaultKeyEngine');if (!module || module.isAvailable !== true)throw new Error('unavailable');return module}
  catch{throw new Error('NovaX native Vault key engine is unavailable; Vault remains disabled')}
 }
 /** Native-only boundary. Share phrases and recovery inputs never cross this JS bridge. */
