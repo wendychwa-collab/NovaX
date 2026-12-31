@@ -30,9 +30,8 @@ export async function finalizeVaultMnemonicVault(input: VaultMnemonicLockInput):
     throw new Error('A secure in-memory clearing callback is required')
   }
   const confirmed = new Set(input.confirmedShareIndexes)
-  if (confirmed.size !== input.totalShares) throw new Error('Every Vault share must be individually confirmed')
-  for (let index = 1; index <= input.totalShares; index += 1) {
-    if (!confirmed.has(index)) throw new Error('Every Vault share must be individually confirmed')
+  if (confirmed.size !== input.totalShares || [...confirmed].some(index => !Number.isInteger(index) || index < 1 || index > 255)) {
+    throw new Error('Every unique original Vault share must be individually confirmed')
   }
 
   if (!(await SecureStore.isAvailableAsync())) {
