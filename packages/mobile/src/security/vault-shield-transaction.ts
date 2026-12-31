@@ -1,0 +1,59 @@
+import {executeWithShield,type ShieldIntent,type ShieldResult,type ShieldRiskAssessment} from '@novax/shield'
+import {vaultNativeEngine} from './vault-native-engine'
+import {assertVaultSignedArtifactForBroadcast,assertVaultWdkPublicBuildRequest,type VaultPublicChainGateway,type VaultUnsignedTransactionBuildRequest} from './vault-public-chain-gateway'
+import type {VaultChain} from './vault-native-key-engine.contract'
+
+type RiskAssessor=(context:{intent:ShieldIntent;structural:ShieldResult})=>Promise<ShieldRiskAssessment>|ShieldRiskAssessment
+type ReceiptVerifier=(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
+type Confirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
+
+/**
+ * Single transaction orchestration boundary:
+ * public WDK build -> Shield exact-payload assessment + signed receipt ->
+ * native Vault receipt verification / three-segment authorization / signing ->
+ * signed-artifact validation -> WDK broadcast.
+ *
+ * It is intentionally unusable until the public gateway, Shield provider and
+ * verifier, native Vault engine and native confirmation UI are connected.
+ */
+export async function executeVaultTransactionWithShield(input:Readonly<{
+ sessionId:string
+ accountIndex:number
+ buildInput:VaultUnsignedTransactionBuildRequest
+ intent:Omit<ShieldIntent,'canonicalPayloadBase64'>
+ assessRisk:RiskAssessor
+ verifyReceipt:ReceiptVerifier
+ confirm:Confirmation
+ gateway:VaultPublicChainGateway
+}>):Promise<Readonly<{transactionId:string;transactionDigest:string;shieldReceiptHash:string}>>{
+ assertVaultWdkPublicBuildRequest(input.buildInput)
+ const unsigned=await input.gateway.buildUnsignedTransaction(input.buildInput)
+ if(unsigned.chain!==input.buildInput.chain||unsigned.network!==input.buildInput.network||unsigned.networkId!==input.buildInput.networkId)throw new Error('NovaX transaction build returned a different chain or network')
+ if(typeof unsigned.unsignedPayloadBase64!=='string'||unsigned.unsignedPayloadBase64.length<4)throw new Error('NovaX transaction builder returned no canonical unsigned payload')
+ if(input.intent.chain!==unsigned.chain as VaultChain)throw new Error('Shield intent chain does not match the unsigned transaction')
+ const intent:ShieldIntent={...input.intent,canonicalPayloadBase64:unsigned.unsignedPayloadBase64}
+ return executeWithShield({
+  intent,
+  assessRisk:input.assessRisk,
+  verifyReceipt:input.verifyReceipt,
+  confirm:input.confirm,
+  execute:async({assessment})=>{
+   const artifact=await vaultNativeEngine.authorizeAndSignTransaction({
+    sessionId:input.sessionId,
+    chain:unsigned.chain,
+    network:unsigned.network,
+    networkId:unsigned.networkId,
+    accountIndex:input.accountIndex,
+    payloadKind:unsigned.payloadKind,
+    unsignedPayloadBase64:unsigned.unsignedPayloadBase64,
+    shieldReceiptBase64:assessment.receiptBase64,
+    shieldTransactionDigest:assessment.transactionDigest
+   })
+   assertVaultSignedArtifactForBroadcast(artifact)
+   if(artifact.transactionDigest.toLowerCase()!==assessment.transactionDigest.toLowerCase())throw new Error('Vault native signature digest does not match the Shield-reviewed transaction')
+   const sent=await input.gateway.broadcastSignedTransaction(artifact)
+   if(typeof sent.transactionId!=='string'||!sent.transactionId.trim())throw new Error('WDK broadcast did not return a transaction identifier')
+   return Object.freeze({transactionId:sent.transactionId,transactionDigest:artifact.transactionDigest,shieldReceiptHash:artifact.shieldReceiptHash})
+  }
+ })
+}
