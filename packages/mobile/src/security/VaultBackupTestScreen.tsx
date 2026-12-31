@@ -1,12 +1,7 @@
 import React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
-type Props = Readonly<{
-  /** Ordinary wallet phrase is intentionally never read by this disabled screen. */
-  mnemonic: string
-  onComplete: (mnemonic: string) => void
-  onCancel: () => void
-}>
+type Props = Readonly<{ onCancel: () => void }>
 
 /**
  * Legacy BIP-39-backed Vault UI is intentionally unavailable.
