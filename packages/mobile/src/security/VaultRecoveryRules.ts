@@ -14,8 +14,8 @@ export const VAULT_RECOVERY_POLICY = Object.freeze({
   }),
   vault: Object.freeze({
     enabled: false,
-    mnemonicStandard: 'NOVAX-NXMS-1',
-    dictionaryId: 'novax-nxms1-en-2048-v2',
+    mnemonicStandard: 'NOVAX-NXMS-2',
+    dictionaryId: 'novax-nxms2-en-2048-v2',
     recoveryCredential: 'original-vault-share-mnemonics-only',
     supportsGenericKofN: true,
     thresholdMustMatchOriginal: true,
