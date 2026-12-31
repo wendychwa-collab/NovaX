@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: novax-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ios-simulator:
     runs-on: macos-15
@@ -30,7 +34,13 @@ jobs:
           node-version: "22"
 
       - name: Install workspace dependencies
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: |
+          for attempt in 1 2 3; do
+            npm install --ignore-scripts --no-audit --no-fund && exit 0
+            echo "npm install attempt ${attempt} failed; retrying..."
+            sleep 15
+          done
+          exit 1
 
       - name: Generate WDK worklet bundle
         run: npm run build:wdk --workspace @novax/mobile
