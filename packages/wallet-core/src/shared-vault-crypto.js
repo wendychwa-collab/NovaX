@@ -2,7 +2,6 @@ import Slip39 from 'slip39'
 import {mnemonicToEntropy,entropyToMnemonic,validateMnemonic} from 'bip39'
 
 const MAX_SHARES=16
-const encoder=new TextEncoder()
 
 function entropyBytesFromMnemonic(mnemonic){
   const normalized=String(mnemonic||'').trim().normalize('NFKD')
@@ -42,8 +41,7 @@ export function splitMnemonicToSlip39Shares(mnemonic,{threshold=3,shares=5}={}){
 
 export function validateSlip39MnemonicShare(mnemonic){
   if(typeof mnemonic!=='string')return false
-  const words=mnemonic.trim().split(/\s+/)
-  return (words.length===20||words.length===33)&&Slip39.validateMnemonic(mnemonic.trim())
+  return Slip39.validateMnemonic(mnemonic.trim())
 }
 
 export function combineSlip39MnemonicShares(shares){
