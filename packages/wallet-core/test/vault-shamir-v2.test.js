@@ -33,7 +33,7 @@ test('V2 rejects insufficient, mixed-set, duplicate, altered-threshold and corru
   await assert.rejects(() => restoreVaultShamirV2([a[0], a[0], a[2]]))
   const altered = { ...a[1], descriptor: { ...a[1].descriptor, threshold: 2 } }
   await assert.rejects(() => restoreVaultShamirV2([a[0], altered, a[2]]))
-  const corrupted = { ...a[0], phrase: a[0].phrase.replace(/^\\S+/, 'zzzzzzz') }
+  const corrupted = { ...a[0], phrase: a[0].phrase.replace(/^\S+/, 'zzzzzzz') }
   await assert.rejects(() => restoreVaultShamirV2([corrupted, a[1], a[2]]))
 })
 
