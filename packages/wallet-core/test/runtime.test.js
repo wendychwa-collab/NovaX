@@ -30,7 +30,7 @@ test('Shield blocks a transfer when the real risk engine is not connected',async
 })
 test('Shield declined confirmation blocks the transfer',async()=>{
  let sends=0,warnings=0
- const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async()=>{warnings++;return false},async()=>CLEAR_SHIELD_ASSESSMENT)
+ const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async()=>{warnings++;return false},async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
  await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n}),/confirmation/)
  assert.equal(warnings,1)
  assert.equal(sends,0)
