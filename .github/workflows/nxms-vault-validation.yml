@@ -37,12 +37,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- package-lock.json; then
-            git add package-lock.json
+          if ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 || ! git diff --quiet -- package-lock.json; then
+            git add -f package-lock.json
             git commit -m "build(deps): add npm lockfile with package integrity"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           else
-            echo "package-lock.json is already current"
+            echo "package-lock.json is already tracked and current"
           fi
 
   wallet-core:
