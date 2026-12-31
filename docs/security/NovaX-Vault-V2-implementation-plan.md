@@ -44,6 +44,8 @@ Derive and compare BTC, ETH, BNB, TRON, and SOL addresses after root recovery as
 6. **Release:** independent security review; only then may the Vault release gate be enabled.
 
 
-## Optional three-segment local password gate
 
-See `docs/security/NovaX-Vault-three-segment-password-gate.md`. This is an optional local-session authorization layer only: three ordered UI fields form one password with a combined minimum length of 8 characters. It is not a recovery credential, cannot reconstruct or restore a Vault, cannot replace original Shamir shares, and cannot bypass the original k-of-n threshold. The feature is design-only until a native-only implementation and independent review pass.
+
+## Optional three-segment payment-signing confirmation
+
+See `docs/security/NovaX-Vault-three-segment-password-gate.md`. This password is exclusively for authorizing one explicitly reviewed outgoing payment-signing request in an already active Vault session. It is not a Vault login/unlock credential and must never be used for creation, recovery, root reconstruction, share recovery, migration or cross-device recovery. The three ordered UI segments form one password with a combined minimum length of 8 characters. Authorization must be bound to the specific transaction digest and cleared after use, failure, cancellation, timeout, app background or transaction mutation. This remains design-only pending native implementation and independent review.
