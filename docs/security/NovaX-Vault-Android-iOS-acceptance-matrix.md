@@ -2,13 +2,23 @@
 
 Status: **NOT RUN ON PHYSICAL DEVICES — release gate remains closed**.
 
-## Automated build gates
+## Current CI evidence
 
-| Platform | Required automated gate | Current evidence |
+Latest code head at this update: `148643c5c1a0a296fa3ba5a88c5cde873c4f66c0`.
+
+GitHub Actions run: [52993046823](https://github.com/wendychwa-collab/NovaX/actions/runs/52993046823).
+
+| Platform / gate | Current result | Meaning |
 |---|---|---|
-| Android | WDK bundle, Expo prebuild, Gradle debug APK | GitHub Actions run 335 in progress |
-| iOS | WDK bundle, Expo prebuild, CocoaPods, simulator build | GitHub Actions run 335 queued |
-| Shared | wallet-core tests, mobile TypeScript check | GitHub Actions run 335 in progress |
+| wallet-core | PASS | Core automated tests passed for this run's head. |
+| mobile TypeScript | PASS | React Native TypeScript checks passed for this run's head. |
+| Android debug APK | IN PROGRESS at last inspection | Gradle `assembleDebug` was still running; no APK success claim. |
+| iOS simulator | QUEUED at last inspection | No iOS build result yet. |
+| Android physical device | NOT RUN | Requires real hardware. |
+| iOS physical device | NOT RUN | Requires real hardware. |
+| Cross-device restore | NOT RUN | Requires the completed native engine and real devices. |
+
+CI success is not a Vault security sign-off. The current native bridge wrapper intentionally fails closed because no `NovaXVaultKeyEngine` Kotlin/Swift implementation is registered.
 
 ## Physical-device cross-device restore drill
 
