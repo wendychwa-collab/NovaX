@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { webcrypto } from 'node:crypto'
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto
 import {createVault,unlockVault,generateRecoveryPhrase,isValidRecoveryPhrase} from '../src/vault.js'
 const phrase='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const password='test-only-password-123'
