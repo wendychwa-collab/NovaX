@@ -74,7 +74,7 @@ export function decodeVaultShareV2(phrase, metadata) {
       metadata.wordlistId !== NXMS_2_WORDLIST_ID || !Number.isInteger(metadata.byteLength) ||
       metadata.byteLength < 2) throw new Error('Valid NXMS-2 share descriptor is required')
   const words = Array.isArray(phrase) ? phrase : typeof phrase === 'string'
-    ? phrase.normalize('NFKD').trim().toLowerCase().split(/\\s+/) : null
+    ? phrase.normalize('NFKD').trim().toLowerCase().split(/\s+/) : null
   if (!words || words.length < NXMS_2_MIN_WORDS || words.length > NXMS_2_MAX_WORDS ||
       words.length !== metadata.wordCount) throw new Error('NXMS-2 phrase length or descriptor mismatch')
   const indices = words.map(word => {
