@@ -1,29 +1,33 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-export type VaultDisplayShare = Readonly<{
-  index: number
-  share: string
-  shareSetId: string
-  threshold: number
-  totalShares: number
-  shareMetadata: Readonly<{ byteLength: number; wordCount: number; wordlistId: string }>
-  authenticationRecord: Readonly<{ tag: string }>
+export type VaultV2DisplayShare = Readonly<{
+  descriptor: Readonly<{
+    shareSetId: string
+    threshold: number
+    totalShares: number
+    shareIndex: number
+    wordCount: number
+    wordlistId: string
+    scheme: string
+    version: number
+  }>
+  phrase: string
 }>
 
 type Props = Readonly<{
-  shares: readonly VaultDisplayShare[]
+  shares: readonly VaultV2DisplayShare[]
   onComplete: (confirmedShareIndexes: readonly number[]) => void
   onCancel: () => void
 }>
 
 /**
- * Isolated, forward-only three-stage display. Exactly one share is ever
- * rendered. The parent owns the share payload lifecycle and must clear it
- * after onComplete/onCancel.
+ * Forward-only V2 share ceremony: one share at a time, no clipboard,
+ * selection, JSON dumps, HMAC capsule, or navigation back to a prior share.
+ * The parent owns phrase state and must drop it after completion/cancellation.
  */
 export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
-  const ordered = useMemo(() => [...shares].sort((a, b) => a.index - b.index), [shares])
+  const ordered = useMemo(() => [...shares].sort((a, b) => a.descriptor.shareIndex - b.descriptor.shareIndex), [shares])
   const [sharePosition, setSharePosition] = useState(0)
   const [stage, setStage] = useState<0 | 1 | 2>(0)
   const [revealed, setRevealed] = useState(false)
@@ -38,72 +42,63 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
   }, [revealed])
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
+    const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') setRevealed(false)
     })
     return () => subscription.remove()
   }, [])
 
   if (!current) return null
-
+  const descriptor = current.descriptor
   const advance = () => {
     setRevealed(false)
     if (stage === 0) setStage(1)
     else if (stage === 1) setStage(2)
     else {
       if (!acknowledged) return
-      const nextConfirmed = [...confirmed, current.index]
-      setConfirmed(nextConfirmed)
+      const next = [...confirmed, descriptor.shareIndex]
+      setConfirmed(next)
       setAcknowledged(false)
-      if (sharePosition + 1 >= ordered.length) {
-        onComplete(nextConfirmed)
-      } else {
-        setSharePosition((position) => position + 1)
+      if (sharePosition + 1 >= ordered.length) onComplete(next)
+      else {
+        setSharePosition(position => position + 1)
         setStage(0)
       }
     }
   }
-
-  const masked = current.share.split(/\s+/).map(() => '••••••').join('  ')
+  const masked = current.phrase.split(/\\s+/).map(() => '•••••••').join('  ')
 
   return (
     <View style={styles.overlay}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>NOVAX VAULT · NXMS-1</Text>
-        <Text style={styles.title}>備份分片 {current.index} / {ordered.length}</Text>
-        <Text style={styles.progress}>階段 {stage + 1} / 3　·　每份分片獨立處理</Text>
-        {stage === 0 ? (
-          <View style={styles.panel}>
-            <Text style={styles.heading}>獨立保存這一份分片</Text>
-            <Text style={styles.body}>請準備一個安全、獨立的備份位置。每份分片都必須單獨完成備份確認；不要把不同分片拍在同一張照片或存放在同一位置。</Text>
-          </View>
-        ) : null}
-        {stage === 1 ? (
-          <View style={styles.panel}>
-            <Text style={styles.heading}>NovaX 專屬恢復詞</Text>
-            <Text style={styles.body}>共 {current.shareMetadata.wordCount} 個詞。預設遮罩，點擊後僅短暫顯示 8 秒。</Text>
-            <Text selectable style={styles.metadata}>恢復組別：{current.shareSetId}{'\n'}門檻：{current.threshold}-of-{current.totalShares}{'\n'}分片編號：{current.index}{'\n'}原始資料長度：{current.shareMetadata.byteLength} bytes{'\n'}詞表版本：{current.shareMetadata.wordlistId}{'\n'}HMAC 驗證標記：{current.authenticationRecord.tag}</Text>
-            <Text selectable={revealed} style={styles.phrase}>{revealed ? current.share : masked}</Text>
-            {revealed ? <Text selectable style={styles.metadata}>{JSON.stringify(current)}</Text> : null}
-            <Pressable style={styles.secondary} onPress={() => setRevealed((value) => !value)}>
-              <Text style={styles.secondaryText}>{revealed ? '立即遮罩' : '短暫顯示恢復詞'}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-        {stage === 2 ? (
-          <View style={styles.panel}>
-            <Text style={styles.heading}>確認分片備份</Text>
-            <Text style={styles.body}>請確認第 {current.index} 份分片已完整抄寫並獨立保存。未確認前不能進入下一份。</Text>
-            <Pressable style={styles.confirm} onPress={() => setAcknowledged((value) => !value)}>
-              <Text style={styles.confirmText}>{acknowledged ? '✓ 已確認此份備份' : '點擊確認此份已獨立備份'}</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        <Text style={styles.kicker}>NOVAX VAULT · NXMS-2</Text>
+        <Text style={styles.title}>備份分片 {descriptor.shareIndex} / {descriptor.totalShares}</Text>
+        <Text style={styles.progress}>階段 {stage + 1} / 3 · 每份分片獨立處理</Text>
+        {stage === 0 ? <View style={styles.panel}>
+          <Text style={styles.heading}>獨立保存這一份分片</Text>
+          <Text style={styles.body}>請準備安全且獨立的離線備份位置。每份分片必須分開保存，不要把不同分片放在同一張照片或同一位置。</Text>
+        </View> : null}
+        {stage === 1 ? <View style={styles.panel}>
+          <Text style={styles.heading}>NovaX 專屬分片助記詞</Text>
+          <Text style={styles.body}>共 {descriptor.wordCount} 個詞。預設遮罩，手動顯示後 8 秒自動遮罩。此助記詞只在本機記憶體中暫存。</Text>
+          <Text style={styles.metadata}>恢復組別：{descriptor.shareSetId}{'\\n'}恢復門檻：{descriptor.threshold}-of-{descriptor.totalShares}{'\\n'}分片編號：{descriptor.shareIndex}{'\\n'}詞表：{descriptor.wordlistId}</Text>
+          <Text selectable={false} style={styles.phrase}>{revealed ? current.phrase : masked}</Text>
+          <Pressable style={styles.secondary} onPress={() => setRevealed(value => !value)}>
+            <Text style={styles.secondaryText}>{revealed ? '立即遮罩' : '短暫顯示分片助記詞'}</Text>
+          </Pressable>
+        </View> : null}
+        {stage === 2 ? <View style={styles.panel}>
+          <Text style={styles.heading}>確認這份分片備份</Text>
+          <Text style={styles.body}>請確認第 {descriptor.shareIndex} 份分片已完整抄寫並獨立保存。未確認前不能進入下一份。</Text>
+          <Pressable style={styles.confirm} onPress={() => setAcknowledged(value => !value)}>
+            <Text style={styles.confirmText}>{acknowledged ? '✓ 已確認此份備份' : '確認此份已獨立備份'}</Text>
+          </Pressable>
+        </View> : null}
         <Pressable style={[styles.primary, stage === 2 && !acknowledged ? styles.disabled : null]} disabled={stage === 2 && !acknowledged} onPress={advance}>
-          <Text style={styles.primaryText}>{stage === 2 ? (sharePosition + 1 === ordered.length ? '完成全部分片備份' : '完成並前往下一份') : '下一步'}</Text>
+          <Text style={styles.primaryText}>{stage === 2 ? (sharePosition + 1 === ordered.length ? '完成全部分片備份並鎖定' : '完成並前往下一份') : '下一步'}</Text>
         </Pressable>
-        <Pressable style={styles.cancel} onPress={onCancel}><Text style={styles.cancelText}>取消並清除本次顯示</Text></Pressable>
-        <Text style={styles.warning}>安全提示：離開頁面或 App 進入背景時會自動遮罩。此流程不提供返回上一階段。</Text>
+        <Pressable style={styles.cancel} onPress={onCancel}><Text style={styles.cancelText}>取消並清除本次分片</Text></Pressable>
+        <Text style={styles.warning}>離開頁面或 App 進入背景時會自動遮罩。此流程不提供返回上一階段。</Text>
       </ScrollView>
     </View>
   )
