@@ -46,11 +46,13 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
   }
   if(view.displayed!==true)throw new Error('Native secure share display was not confirmed')
   if(!firstRef.current)firstRef.current=view.descriptor
+  else if(view.descriptor.shareSetId!==firstRef.current.shareSetId||view.descriptor.threshold!==firstRef.current.threshold||view.descriptor.totalShares!==firstRef.current.totalShares||view.descriptor.rootCommitment!==firstRef.current.rootCommitment)throw new Error('Native Vault returned descriptors from mixed share sets')
+  if(confirmedRef.current.includes(view.descriptor.shareIndex))throw new Error('Native Vault returned a duplicate share index')
   setDescriptor(view.descriptor);setStatus('displaying')
  }
  const start=async()=>{
   if(status!=='ready'&&status!=='error')return
-  setStatus('creating');setError('');confirmedRef.current=[];setConfirmed([])
+  setStatus('creating');setError('');confirmedRef.current=[];setConfirmed([]);firstRef.current=undefined
   try{
    if(!(await authorize())){setStatus('ready');return}
    if(!activeRef.current)throw new Error('App is not active')
