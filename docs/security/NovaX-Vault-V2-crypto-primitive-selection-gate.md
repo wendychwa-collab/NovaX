@@ -15,9 +15,9 @@ Status: **NOT APPROVED FOR PRODUCTION / Vault remains disabled**.
 
 ## Candidate investigation
 
-The Privy `shamir-secret-sharing` package (0.0.4, Apache-2.0) is a relevant candidate: it operates on Uint8Array and its repository states that it was independently audited by Cure53 and Zellic. Cure53's 2023 report describes a high-severity threshold-degree defect and says the fix was verified. The report also documents limitations around JavaScript side channels and the need for application-level integrity verification of reconstructed output.
+The Privy `shamir-secret-sharing` package (0.0.4, Apache-2.0) is a relevant candidate, but it is **not yet approved for NovaX**. The Cure53 report (2023) identifies a high-severity polynomial-degree issue and records that a fix was verified. However, the exact audited commit cited in the report (`3383ad927211615f3d70b5ceb5489f8a149be191`) and the published `v0.0.4` tag must be compared carefully: the visible `newCoefficients()` implementation in the tag still samples all non-intercept coefficients without an explicit non-zero highest-degree check. Privy's January 2025 engineering post discusses allowing zero leading coefficients, which needs a cryptographic reconciliation with the original Cure53 finding before adoption.
 
-Before adopting any release, engineering must pin the exact package tarball/integrity hash, verify the release source contains the audited fix, verify the CSPRNG implementation and platform behavior, review current advisories and the complete audit scope, and run independent adversarial tests. An audit of an upstream commit is not automatically an audit of every later package release or of NovaX's integration.
+The npm tarball integrity is known from registry-derived lock metadata (`sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==`), but an integrity hash proves byte identity, not audit applicability. Therefore `0.0.4` must not be treated as an audited-and-approved release until the exact tarball is downloaded in CI, its source is compared with the audit fix and current upstream rationale, the Zellic report scope is checked, and an independent cryptographer signs off the threshold semantics. The library's documented JavaScript side-channel and reconstruction-integrity limitations also remain.
 
 ## Why this gate exists
 
