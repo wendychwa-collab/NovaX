@@ -1,3 +1,4 @@
+import { NovaXTheme } from '../src/theme/tokens'
 import React from 'react'
 import {Pressable,ScrollView,Text,StyleSheet,View} from 'react-native'
 import {router} from 'expo-router'
@@ -12,4 +13,4 @@ export default function SendScreen(){
   </View>
  </ScrollView>
 }
-const styles=StyleSheet.create({page:{flex:1,backgroundColor:'#080d16'},content:{padding:22,paddingTop:52},back:{color:'#9dbbd9',fontSize:14,marginBottom:28},panel:{backgroundColor:'#101b29',borderColor:'#293b50',borderWidth:1,borderRadius:18,padding:20},title:{color:'#eef4fb',fontSize:26,fontWeight:'800',marginBottom:14},note:{color:'#b8c9db',fontSize:14,lineHeight:23},status:{color:'#e4c58e',fontSize:11,letterSpacing:1,marginTop:22}})
+const styles=StyleSheet.create({page:{flex:1,backgroundColor:NovaXTheme.color.canvas},content:{padding:22,paddingTop:52},back:{color:NovaXTheme.color.brand,fontSize:14,marginBottom:28},panel:{backgroundColor:NovaXTheme.color.surface,borderColor:NovaXTheme.color.border,borderWidth:1,borderRadius:18,padding:20},title:{color:NovaXTheme.color.text,fontSize:26,fontWeight:'800',marginBottom:14},note:{color:'#b8c9db',fontSize:14,lineHeight:23},status:{color:NovaXTheme.color.warning,fontSize:11,letterSpacing:1,marginTop:22}})
