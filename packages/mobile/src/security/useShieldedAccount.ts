@@ -41,7 +41,8 @@ export function useShieldedAccount(network: NovaXChain, accountIndex = 0, confir
       operation: native ? `${network}_transfer` : 'token_transfer',
       to: transaction.to,
       amount: transaction.amount,
-      ...(native ? {} : { assetContract: contract || '', decoded: true })
+      decoded: true,
+      ...(native ? {} : { assetContract: contract || '' })
     }
     return executeWithShield({
       intent,
