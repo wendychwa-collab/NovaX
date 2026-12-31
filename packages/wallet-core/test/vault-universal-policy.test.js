@@ -34,7 +34,7 @@ test('all k-of-n profiles use their own original threshold',()=>{
 test('restore rejects mixed sets, duplicate indexes and profile substitution',()=>{
   const mixed=shares(3,5); mixed[2]={...mixed[2],shareSetId:'b'.repeat(32)}
   assert.throws(()=>assertVaultRestoreShares(mixed),/same original Vault/)
-  const duplicate=shares(2,3); duplicate[1]={...duplicate[1],index:1}
+  const duplicate=shares(2,3); duplicate[1]={...duplicate[1],shareIndex:1}
   assert.throws(()=>assertVaultRestoreShares(duplicate),/unique/)
   const altered=shares(2,3); altered[1]={...altered[1],threshold:3}
   assert.throws(()=>assertVaultRestoreShares(altered),/same original Vault/)
