@@ -1,9 +1,12 @@
 /**
  * Native-only NovaX Vault key-engine contract.
  *
- * The native implementation must retain the root and all derived key material
- * in native memory. This TypeScript file defines the bridge shape only; it is
- * not an implementation and must not be used to enable Vault.
+ * This file defines the React Native boundary only. It is not a native
+ * implementation and must never be used to enable Vault by itself.
+ *
+ * Root material, shares, derived keys, password input and transaction signing
+ * authorization remain inside native memory/UI. The bridge exposes public
+ * descriptors, addresses and the signed artifact only.
  */
 export type VaultChain = 'ethereum' | 'bnb' | 'tron' | 'bitcoin' | 'solana'
 export type VaultNetwork = 'mainnet' | 'testnet' | 'devnet'
@@ -31,22 +34,55 @@ export type VaultDerivationProfile = Readonly<{
   network: VaultNetwork
   chainDomain: string
 }>
+export type VaultTransactionPayloadKind =
+  | 'evm-transaction'
+  | 'tron-transaction'
+  | 'bitcoin-psbt'
+  | 'solana-transaction'
+
+export type VaultTransactionRequest = Readonly<{
+  sessionId: string
+  chain: VaultChain
+  network: VaultNetwork
+  accountIndex: number
+  payloadKind: VaultTransactionPayloadKind
+  /** Canonical unsigned transaction or PSBT bytes, base64 encoded. */
+  unsignedPayloadBase64: string
+}>
+
 export type VaultSignedArtifact = Readonly<{
   chain: VaultChain
+  network: VaultNetwork
   address: string
+  /** Digest of the exact canonical unsigned transaction reviewed natively. */
+  transactionDigest: string
   signedTransactionBase64: string
 }>
 
 /**
  * Contract requirements:
- * - beginCreateShares() creates root + Shamir shares entirely natively and exposes
- *   only one phrase page at a time; it never returns root/share byte buffers.
- * - restoreFromShares() receives only original X-share phrases/descriptors,
- *   reconstructs and retains the root natively.
- * - deriveAddress()/sign*() never return private keys, seeds, mnemonics or
- *   derivation intermediates across the React Native bridge.
+ * - beginCreateShares() creates root + Shamir shares entirely natively.
+ * - getNextShare() exposes one phrase at a time; the mobile flow must never
+ *   persist, log, copy or upload it and must clear it after acknowledgement.
+ * - restoreFromShares() receives only original phrases/descriptors and retains
+ *   the reconstructed root natively; ordinary BIP-39 is rejected.
+ * - deriveAddress() never returns private keys, seeds, mnemonics or derivation
+ *   intermediates across the React Native bridge.
+ * - There are deliberately NO public per-chain raw sign methods. The sole
+ *   signing entry point below must enforce the payment password natively.
+ * - authorizeAndSignTransaction() must parse and canonicalize the payload
+ *   natively, compute its digest, display a native transaction review, collect
+ *   three secure password segments in native UI, concatenate in displayed
+ *   order, enforce >=8 combined characters, verify natively, and authorize
+ *   only that exact digest + chain + network + account with a short expiry.
+ * - The password and any reusable authorization token must never cross the
+ *   React Native bridge. A material transaction mutation requires a fresh
+ *   native review and password confirmation. No password reset/recovery exists.
+ * - Native signing returns only the signed transaction artifact. Broadcasting
+ *   remains a separate user-authorized network action.
+ * - Clear password and authorization state on success, failure, cancel,
+ *   timeout, app background or transaction mutation.
  * - dispose() wipes native allocations and invalidates the session.
- * - Native code must reject ordinary BIP-39 and all alternate credentials.
  */
 export interface NativeVaultKeyEngine {
   beginCreateShares(input: Readonly<{ threshold: number; totalShares: number }>): Promise<Readonly<{ sessionId: string; shareSetId: string }>>
@@ -54,14 +90,11 @@ export interface NativeVaultKeyEngine {
   finalizeCreateShares(input: Readonly<{ sessionId: string; confirmedShareIndexes: readonly number[] }>): Promise<void>
   restoreFromShares(input: readonly Readonly<{ phrase: string; descriptor: VaultPublicDescriptor }>[]): Promise<Readonly<{ sessionId: string }>>
   deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>): Promise<string>
-  signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transactionBase64: string }>): Promise<string>
-  signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transactionBase64: string }>): Promise<string>
-  signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbtBase64: string }>): Promise<string>
-  signSolanaTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
+  authorizeAndSignTransaction(input: VaultTransactionRequest): Promise<VaultSignedArtifact>
   dispose(input: Readonly<{ sessionId: string }>): Promise<void>
 }
 
-/** Stable profile IDs; exact derivation paths are versioned and must be fixed by test vectors. */
+/** Stable profile IDs; exact derivation paths must be frozen with test vectors before release. */
 export const NOVAX_VAULT_DERIVATION_PROFILES = Object.freeze({
   ethereum: Object.freeze({ curve: 'secp256k1', purpose: 44, coinType: 60, addressType: 'evm' }),
   bnb: Object.freeze({ curve: 'secp256k1', purpose: 44, coinType: 60, addressType: 'evm', independentDomain: 'novax-vault/bnb/v1' }),
