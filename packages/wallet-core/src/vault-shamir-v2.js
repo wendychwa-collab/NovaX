@@ -4,9 +4,10 @@ import { createVaultRootCommitmentV2, generateVaultRootV2, clearVaultRootV2, ver
 import { assertVaultThreshold, assertVaultRestoreShares } from './vault-universal-policy.js'
 import { encodeVaultShareV2, decodeVaultShareV2, NXMS_2_SCHEME, NXMS_2_VERSION, NXMS_2_WORDLIST_ID } from './nxms-2.js'
 
-function randomHex(bytes) {
+function randomHex(bytes, source = globalThis.crypto) {
   const value = new Uint8Array(bytes)
-  globalThis.crypto.getRandomValues(value)
+  if (!source || typeof source.getRandomValues !== 'function') throw new Error('Secure random source unavailable')
+  source.getRandomValues(value)
   return bytesToHex(value)
 }
 
@@ -35,7 +36,7 @@ export async function createVaultShamirV2({ threshold, totalShares, randomSource
   try {
     const rootCommitment = createVaultRootCommitmentV2(root)
     rawShares = await split(root, totalShares, threshold)
-    const shareSetId = randomHex(16)
+    const shareSetId = randomHex(16, randomSource)
     return Object.freeze(rawShares.map((raw, index) => {
       const encoded = encodeVaultShareV2(raw)
       const descriptor = Object.freeze({
