@@ -27,7 +27,7 @@ export function useShieldedAccount(network: NovaXChain, accountIndex = 0, onShie
   const quoteSendTransaction = useCallback(async (params: Parameters<typeof account.send>[0]) => {
     await verifyTestnetEndpoint(network)
     const quote = await account.estimateFee(params)
-    if (!quote.success || !quote.fee) throw new Error('NovaX Shield blocked transaction because a reliable fee quote is unavailable')
+    if (!quote.success || !quote.fee) throw new Error('Unable to obtain a reliable fee quote; transaction was not submitted')
     return quote
   }, [account.estimateFee, network])
 
