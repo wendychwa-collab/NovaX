@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
-import { MobileScreen, MobileNavigation } from '../../src/components/MobileScreen'
+import { MobileScreen } from '../../src/components/MobileScreen'
+import { MobileNavigation } from '../../src/components/MobileNavigation'
 import { NovaXTheme as T } from '../../src/theme/tokens'
 import { NOVAX_NETWORKS } from '../../src/config/wdk'
 import { NetworkAddress } from '../../src/components/NetworkAddress'
@@ -65,7 +66,7 @@ export default function ChainDetailScreen() {
           <Text style={s.sectionHint}>仅显示此网络</Text>
         </View>
         <View style={s.activityCard}>
-          <View style={s.activityTabs}><Text style={s.activityTabActive}>全部</Text><Text style={s.activityTab}>收款</Text><Text style={s.activityTab}>付款</Text></View>
+          <View style={s.activityHeading}><Text style={s.activityTabActive}>全部收款与付款</Text><Text style={s.activityTab}>本链记录</Text></View>
           <View style={s.emptyIcon}><Text style={s.emptyIconText}>↕</Text></View>
           <Text style={s.emptyTitle}>交易记录暂不可用</Text>
           <Text style={s.emptyText}>记录展示模块尚未接通。完成接入后，将在这里按时间显示本链收款与付款记录及交易状态；不会使用模拟数据。</Text>
@@ -113,7 +114,7 @@ const s = StyleSheet.create({
   sectionTitle: { color: T.color.text, fontSize: 17, fontWeight: '800' },
   sectionHint: { color: T.color.textMuted, fontSize: 10 },
   activityCard: { backgroundColor: T.color.surface, borderWidth: 1, borderColor: T.color.border, borderRadius: 18, padding: 16, alignItems: 'center' },
-  activityTabs: { width: '100%', flexDirection: 'row', gap: 22, borderBottomWidth: 1, borderBottomColor: T.color.border, paddingBottom: 12, marginBottom: 20 },
+  activityHeading: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: T.color.border, paddingBottom: 12, marginBottom: 20 },
   activityTabActive: { color: T.color.brandStrong, fontSize: 12, fontWeight: '800' },
   activityTab: { color: T.color.textMuted, fontSize: 12 },
   emptyIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#1b2a3a', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
