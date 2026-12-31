@@ -41,7 +41,7 @@ export const vaultNativeEngine = Object.freeze({
   async restoreFromShares(items: readonly Readonly<{ phrase: string; descriptor: VaultPublicDescriptor }>[]) {
     return nativeModule().restoreFromShares(items)
   },
-  async deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>) {
+  async deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; networkId: VaultNetworkId; accountIndex: number }>) {
     return nativeModule().deriveAddress(input)
   },
   async authorizeAndSignTransaction(input: VaultTransactionRequest): Promise<VaultSignedArtifact> {
