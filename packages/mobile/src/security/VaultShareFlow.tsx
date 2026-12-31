@@ -72,7 +72,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
     <View style={styles.overlay}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.kicker}>NOVAX VAULT · NXMS-2</Text>
-        <Text style={styles.title}>備份分片 {descriptor.shareIndex} / {descriptor.totalShares}</Text>
+        <Text style={styles.title}>備份分片 {sharePosition + 1} / {descriptor.totalShares}</Text>
         <Text style={styles.progress}>階段 {stage + 1} / 3 · 每份分片獨立處理</Text>
         {stage === 0 ? <View style={styles.panel}>
           <Text style={styles.heading}>獨立保存這一份分片</Text>
@@ -81,7 +81,7 @@ export function VaultShareFlow({ shares, onComplete, onCancel }: Props) {
         {stage === 1 ? <View style={styles.panel}>
           <Text style={styles.heading}>NovaX 專屬分片助記詞</Text>
           <Text style={styles.body}>共 {descriptor.wordCount} 個詞。預設遮罩，手動顯示後 8 秒自動遮罩。此助記詞只在本機記憶體中暫存。</Text>
-          <Text style={styles.metadata}>恢復組別：{descriptor.shareSetId}{'\\n'}恢復門檻：{descriptor.threshold}-of-{descriptor.totalShares}{'\\n'}分片編號：{descriptor.shareIndex}{'\\n'}詞表：{descriptor.wordlistId}</Text>
+          <Text style={styles.metadata}>恢復組別：{descriptor.shareSetId}{'\\n'}恢復門檻：{descriptor.threshold}-of-{descriptor.totalShares}{'\\n'}本份分片識別碼：{descriptor.shareIndex}{'\\n'}詞表：{descriptor.wordlistId}</Text>
           <Text selectable={false} style={styles.phrase}>{revealed ? current.phrase : masked}</Text>
           <Pressable style={styles.secondary} onPress={() => setRevealed(value => !value)}>
             <Text style={styles.secondaryText}>{revealed ? '立即遮罩' : '短暫顯示分片助記詞'}</Text>
