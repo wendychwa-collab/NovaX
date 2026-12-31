@@ -94,6 +94,7 @@ export function encodeWdkShareToNxms(shareHex, wordlist = NXMS_1_WORDLIST) {
     version: NXMS_VERSION,
     byteLength: payload.length,
     wordCount: words.length,
+    ...(wordlist === NXMS_1_WORDLIST ? { wordlistId: NXMS_1_WORDLIST_ID } : {}),
     words: Object.freeze(words),
     phrase: words.join(' ')
   })
@@ -103,7 +104,8 @@ export function encodeWdkShareToNxms(shareHex, wordlist = NXMS_1_WORDLIST) {
 export function decodeNxmsToWdkShare(wordsOrPhrase, metadata, wordlist = NXMS_1_WORDLIST) {
   const dictionary = assertWordlist(wordlist)
   if (!metadata || metadata.scheme !== NXMS_SCHEME || metadata.version !== NXMS_VERSION ||
-      !Number.isInteger(metadata.byteLength) || metadata.byteLength < 1) {
+      !Number.isInteger(metadata.byteLength) || metadata.byteLength < 1 ||
+      (wordlist === NXMS_1_WORDLIST && metadata.wordlistId !== NXMS_1_WORDLIST_ID)) {
     throw new Error('Valid NXMS-1 recovery metadata is required')
   }
   const words = Array.isArray(wordsOrPhrase)
