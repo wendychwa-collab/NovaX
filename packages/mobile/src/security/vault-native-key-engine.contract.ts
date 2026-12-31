@@ -54,9 +54,9 @@ export interface NativeVaultKeyEngine {
   finalizeCreateShares(input: Readonly<{ sessionId: string; confirmedShareIndexes: readonly number[] }>): Promise<void>
   restoreFromShares(input: readonly Readonly<{ phrase: string; descriptor: VaultPublicDescriptor }>[]): Promise<Readonly<{ sessionId: string }>>
   deriveAddress(input: Readonly<{ sessionId: string; chain: VaultChain; network: VaultNetwork; accountIndex: number }>): Promise<string>
-  signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
+  signEvmTransaction(input: Readonly<{ sessionId: string; chain: 'ethereum' | 'bnb'; network: VaultNetwork; accountIndex: number; transactionBase64: string }>): Promise<string>
   signTronTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
-  signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbt: Uint8Array }>): Promise<Uint8Array>
+  signBitcoinPsbt(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; psbtBase64: string }>): Promise<string>
   signSolanaTransaction(input: Readonly<{ sessionId: string; network: VaultNetwork; accountIndex: number; transaction: Uint8Array }>): Promise<Uint8Array>
   dispose(input: Readonly<{ sessionId: string }>): Promise<void>
 }
