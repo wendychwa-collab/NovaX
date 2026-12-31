@@ -12,7 +12,9 @@
     "./shared-vault-crypto": "./src/shared-vault-crypto.js",
     "./nxms-1": "./src/nxms-1.js",
     "./vault-universal-policy": "./src/vault-universal-policy.js",
-    "./vault-root-v2": "./src/vault-root-v2.js"
+    "./vault-root-v2": "./src/vault-root-v2.js",
+    "./nxms-2": "./src/nxms-2.js",
+    "./vault-shamir-v2": "./src/vault-shamir-v2.js"
   },
   "dependencies": {
     "@tetherto/wdk": "1.0.0-beta.24",
@@ -23,7 +25,8 @@
     "@tetherto/wdk-utils": "1.0.0-beta.19",
     "bip39": "3.1.0",
     "@noble/hashes": "2.2.0",
-    "@solana/kit": "8.3.0"
+    "@solana/kit": "8.3.0",
+    "shamir-secret-sharing": "0.0.4"
   },
   "scripts": {
     "test": "node --test",
