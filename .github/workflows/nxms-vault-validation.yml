@@ -24,7 +24,6 @@ jobs:
           node-version: 22
       - run: npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - run: npm ls sodium-native --all
-      - run: npm ls sodium-native --all
       - run: npm run test --workspace @novax/wallet-core
       - run: npm run typecheck --workspace @novax/wallet-core
 
