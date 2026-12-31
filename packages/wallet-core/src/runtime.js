@@ -4,10 +4,10 @@ import WalletManagerTron from '@tetherto/wdk-wallet-tron'
 import WalletManagerBtc from '@tetherto/wdk-wallet-btc'
 import WalletManagerSolana from '@tetherto/wdk-wallet-solana'
 import { mnemonicToSeedSync, validateMnemonic } from 'bip39'
-import { evaluateTransaction } from '../../novax-shield/src/index.js'
+import { executeWithShield } from '../../novax-shield/src/index.js'
 
 const CHAINS=['ethereum','bnb','tron','bitcoin','solana']
-const SIGNING_METHODS=new Set(['sendTransaction','signTransaction','transfer','approve','sendRawTransaction','signAndSendTransaction','sign'])
+const SIGNING_METHODS=new Set(['sendTransaction','signTransaction','transfer','approve','sendRawTransaction','signAndSendTransaction'])
 const BTC_TESTNET_CLIENT={type:'electrum',clientConfig:{host:'bitcoin-testnet.blockstream.info',port:50002,protocol:'tls'}}
 const SOLANA_DEVNET_GENESIS='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 const TRON_SHASTA_CHAIN_ID='0x94a9059e'
@@ -62,11 +62,12 @@ export function createShieldedAccount(account,chain,onShieldWarning){
     const value=Reflect.get(target,property,target)
     if(typeof property!=='string'||!SIGNING_METHODS.has(property)||typeof value!=='function')return typeof value==='function'?value.bind(target):value
     return async(...args)=>{
-      const intent=toIntent(chain,property,args),result=evaluateTransaction(intent)
-      if(typeof onShieldWarning==='function'){
-        try{await onShieldWarning({chain,method:property,intent,decision:result})}catch{/* Advisory Shield UI errors never block a user operation. */}
-      }
-      return Reflect.apply(value,target,args)
+      const intent=toIntent(chain,property,args)
+      return executeWithShield({
+        intent,
+        confirm:onShieldWarning,
+        execute:()=>Reflect.apply(value,target,args)
+      })
     }
   }})
 }
@@ -114,59 +115,22 @@ export async function createBip39WalletRuntime({mnemonic,bip39Passphrase='',rpc,
     async sendTokenTransfer(chain,options,index=0){return callAccount(chain,index,'transfer',options)},
     async getTransaction(chain,hash,index=0){return callAccount(chain,index,'getTransaction',hash)},
     async waitForTransaction(chain,hash,options,index=0){return callAccount(chain,index,'waitForTransaction',hash,options)},
-    async getTransfers(chain,options,index=0){return callAccount(chain,index,'getTransfers',options)},
+    async getTransfers(chain,options,index=0){return callAccount(chain,index,'getTransfers',hash,options)},
     dispose(){if(!disposed){disposed=true;wdk.dispose();seed.fill(0)}}
   })
 }
 
-
-/**
- * Re-derives the complete five-chain public wallet identity from the recovered
- * BIP-39 phrase and optional separately protected BIP-39 passphrase. Expected
- * full addresses must have been recorded independently when the backup was
- * created; never use a short key fingerprint as the recovery identity check.
- */
-export async function deriveFiveChainAddresses({
-  mnemonic,
-  bip39Passphrase = '',
-  rpc,
-  verifyNetworks = true
-}) {
-  const runtime = await createBip39WalletRuntime({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
-  try {
-    const addresses = {}
-    for (const chain of CHAINS) addresses[chain] = await runtime.getAddress(chain)
-    return Object.freeze(addresses)
-  } finally {
-    runtime.dispose()
-  }
+/** Re-derives the complete five-chain public wallet identity from the recovered ordinary BIP-39 phrase. */
+export async function deriveFiveChainAddresses({mnemonic,bip39Passphrase='',rpc,verifyNetworks=true}){
+  const runtime=await createBip39WalletRuntime({mnemonic,bip39Passphrase,rpc,verifyNetworks})
+  try{const addresses={};for(const chain of CHAINS)addresses[chain]=await runtime.getAddress(chain);return Object.freeze(addresses)}
+  finally{runtime.dispose()}
 }
-
-/**
- * Re-derives and compares all five full public addresses. Expected values
- * must come from the original wallet creation record, not from the restore.
- */
-export async function verifyRecoveredWalletAddresses({
-  mnemonic,
-  bip39Passphrase = '',
-  rpc,
-  expectedAddresses,
-  verifyNetworks = true
-}) {
-  if (!expectedAddresses || CHAINS.some(chain =>
-    typeof expectedAddresses[chain] !== 'string' || !expectedAddresses[chain].trim()
-  )) {
-    throw new Error('All five independently recorded wallet addresses are required')
-  }
-  const recovered = await deriveFiveChainAddresses({ mnemonic, bip39Passphrase, rpc, verifyNetworks })
-  for (const chain of CHAINS) {
-    if (recovered[chain] !== expectedAddresses[chain]) {
-      throw new Error('Recovered wallet identity does not match the independently recorded five-chain addresses')
-    }
-  }
+export async function verifyRecoveredWalletAddresses({mnemonic,bip39Passphrase='',rpc,expectedAddresses,verifyNetworks=true}){
+  if(!expectedAddresses||CHAINS.some(chain=>typeof expectedAddresses[chain]!=='string'||!expectedAddresses[chain].trim()))throw new Error('All five independently recorded wallet addresses are required')
+  const recovered=await deriveFiveChainAddresses({mnemonic,bip39Passphrase,rpc,verifyNetworks})
+  for(const chain of CHAINS)if(recovered[chain]!==expectedAddresses[chain])throw new Error('Recovered wallet identity does not match the independently recorded five-chain addresses')
   return recovered
 }
-
-
 /** @deprecated Ordinary BIP-39 wallet compatibility alias. Never use for Vault. */
-export const createNovaXRuntime = createBip39WalletRuntime
+export const createNovaXRuntime=createBip39WalletRuntime
