@@ -6,7 +6,7 @@ type NativeModuleShape=NativeVaultKeyEngine&Readonly<{isAvailable?:boolean}>
 function nativeModule():NativeModuleShape{
  try{
   const module=requireNativeModule<NativeModuleShape>('NovaXVaultKeyEngine')
-  if(!module||module.isAvailable!==true)throw new Error('unavailable')
+  if (!module || module.isAvailable !== true)throw new Error('unavailable')
   return module
  }catch{
   throw new Error('NovaX native Vault key engine is unavailable; Vault remains disabled')
