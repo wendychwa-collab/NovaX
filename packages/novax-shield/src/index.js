@@ -21,32 +21,55 @@ export function evaluateTransaction(intent){
  if(intent.data&&intent.decoded!==true)return block('contract_calldata_not_decoded',ShieldSeverity.CRITICAL)
  if(intent.decoded!==true)return block('transaction_not_fully_decoded',ShieldSeverity.HIGH)
  if(typeof intent.amount!=='string'||!/^[0-9]+$/.test(intent.amount)||BigInt(intent.amount)<=0n)return block('amount_format_could_not_be_verified',ShieldSeverity.HIGH)
- if(intent.operation==='approval')return warn('token_approval_has_external_spend_risk_and_requires_explicit_review',ShieldSeverity.HIGH)
+ if(intent.operation==='approval'){
+  if(!validAddress(intent.chain,intent.assetContract))return block('approval_contract_could_not_be_verified',ShieldSeverity.HIGH)
+  return warn('token_approval_requires_contract_and_spend_review',ShieldSeverity.HIGH)
+ }
  if(intent.operation==='token_transfer'){
   if(intent.chain==='bitcoin')return block('token_transfer_not_native_to_bitcoin',ShieldSeverity.HIGH)
   if(!validAddress(intent.chain,intent.assetContract))return block('token_contract_could_not_be_verified',ShieldSeverity.HIGH)
+  return warn('token_transfer_requires_contract_and_simulation_review',ShieldSeverity.MEDIUM)
  }
- return warn('standard_transfer_requires_explicit_user_confirmation',ShieldSeverity.LOW)
+ return warn('standard_transfer_requires_risk_assessment_and_explicit_confirmation',ShieldSeverity.LOW)
 }
 export class ShieldBlockedError extends Error{
- constructor(result){super(`NovaX Shield blocked transaction: ${result.reason}`);this.name='ShieldBlockedError';this.result=result}
+ constructor(reason,result){super(`NovaX Shield blocked transaction: ${reason}`);this.name='ShieldBlockedError';this.reason=reason;this.result=result}
 }
 export class ShieldConfirmationRequiredError extends Error{
  constructor(reason){super(`NovaX Shield requires explicit confirmation: ${reason}`);this.name='ShieldConfirmationRequiredError';this.reason=reason}
 }
-/**
- * A transaction executes only after a connected user-confirmation callback
- * returns literal true. Missing, declined, rejected or failed UI confirmation
- * never falls through to the underlying signer/broadcaster.
- */
-export async function executeWithShield({intent,onWarning,confirm,execute}){
+function validAssessment(assessment,intent){
+ if(!assessment||assessment.status!=='complete'||!['allow','warn','block'].includes(assessment.decision))return false
+ if(!['clear','flagged','unknown'].includes(assessment.recipientRisk))return false
+ if(!['verified','not-applicable','unknown'].includes(assessment.contractStatus))return false
+ if(!['success','not-applicable','reverted','unknown'].includes(assessment.simulationStatus))return false
+ if(assessment.networkStatus!=='verified')return false
+ if(assessment.recipientRisk!=='clear')return false
+ if(assessment.contractStatus==='unknown'||assessment.simulationStatus==='unknown'||assessment.simulationStatus==='reverted')return false
+ if(intent.operation==='token_transfer'||intent.operation==='approval'){
+  if(assessment.contractStatus!=='verified'||assessment.simulationStatus!=='success')return false
+ }else if(assessment.simulationStatus!=='success')return false
+ return true
+}
+/** Requires a real risk assessment and literal-true user confirmation before any signer/broadcaster runs. */
+export async function executeWithShield({intent,assessRisk,confirm,onWarning,execute}){
  if(typeof execute!=='function')throw new Error('A transaction execution callback is required')
- const result=evaluateTransaction(intent)
- if(result.decision===ShieldDecision.BLOCK)throw new ShieldBlockedError(result)
+ const structural=evaluateTransaction(intent)
+ if(structural.decision===ShieldDecision.BLOCK)throw new ShieldBlockedError(structural.reason,structural)
+ if(typeof assessRisk!=='function')throw new ShieldBlockedError('risk_engine_not_connected',block('risk_engine_not_connected',ShieldSeverity.CRITICAL))
+ let assessment
+ try{assessment=await assessRisk({intent,structural})}catch{throw new ShieldBlockedError('risk_assessment_failed',block('risk_assessment_failed',ShieldSeverity.CRITICAL))}
+ if(!validAssessment(assessment,intent)||assessment.decision==='block'){
+  const reason=assessment?.reason||'risk_assessment_incomplete_or_flagged'
+  throw new ShieldBlockedError(reason,block(reason,assessment?.severity||ShieldSeverity.CRITICAL))
+ }
+ const result=assessment.decision==='warn'
+  ?warn(assessment.reason||structural.reason,assessment.severity||structural.severity)
+  :warn('risk_checks_passed_user_confirmation_required',ShieldSeverity.LOW)
  const approve=confirm||onWarning
  if(typeof approve!=='function')throw new ShieldConfirmationRequiredError('confirmation_ui_not_connected')
  let accepted
- try{accepted=await approve({intent,result})}catch{throw new ShieldConfirmationRequiredError('confirmation_failed_or_cancelled')}
+ try{accepted=await approve({intent,result,assessment})}catch{throw new ShieldConfirmationRequiredError('confirmation_failed_or_cancelled')}
  if(accepted!==true)throw new ShieldConfirmationRequiredError('user_did_not_explicitly_confirm')
  return execute()
 }
