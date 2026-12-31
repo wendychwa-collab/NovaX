@@ -10,9 +10,9 @@ Status: **AUTOMATED SCREEN PASS / LINGUISTIC REVIEW PENDING / NOT PRODUCTION-APP
 - Token form: seven lowercase ASCII characters, synthetic CVCVCVC pattern.
 - Character set: `a c e f g h j k m n r t u v w x z` (17 letters; excludes visually confusable letters `b d i l o p q s y`).
 - Exact duplicate count: 0.
-- Minimum pairwise Levenshtein distance: 3 (checked across all 2,096,128 unordered pairs).
-- Minimum character substitutions: at least 3, implied by the Levenshtein threshold.
-- Each token has at least five distinct characters.
+- Minimum pairwise Levenshtein distance: 3 across all 2,096,128 unordered pairs.
+- Every token contains at least five distinct characters.
+- SHA-256 of the ordered newline-terminated list: `8e85da62a38e85585b0b5e674036709f90c7db788243686d7ed8a074c54eb954`.
 
 ## What this improves
 
@@ -20,7 +20,8 @@ The previous six-character onset/nucleus/coda construction had one-character-nei
 
 ## Limits — do not overclaim
 
-- A spelling-distance filter does not prove phonetic dissimilarity in every language or dialect.
+- The edit-distance result is a spelling-distance screen, not proof of phonetic dissimilarity.
+- Tokens can still sound alike in some languages or dialects.
 - A generated synthetic token can still resemble a name, slang term, or meaningful sound in some language.
 - No algorithm can guarantee that words have no associations for all users and cultures.
 - Native-speaker review, read-aloud testing, screen-reader testing, and human visual-confusability review remain required.
@@ -29,7 +30,8 @@ The previous six-character onset/nucleus/coda construction had one-character-nei
 ## Protocol and migration rules
 
 - The dictionary ID is versioned as `novax-nxms1-en-2048-v2`; its ordering is immutable.
-- Never silently replace or reorder a dictionary used by an existing Vault backup.
-- Existing v1 backups must continue to decode using the exact v1 dictionary. V2 is for newly created backups only after release approval.
+- Never silently replace or reorder a dictionary used to create an existing Vault backup.
+- The current NXMS default decoder now uses v2. A version-aware v1 compatibility decoder/migration path must be implemented and tested before any v1 backup is treated as recoverable on this branch. Vault remains disabled and no production Vault rollout is approved.
+- V2 must be used only for newly created backups after release approval.
 - The wordlist is an encoding vocabulary, not an entropy source. Secret entropy must come from the cryptographic random generator and the unchanged WDK Shamir implementation.
 - Do not expose a generated candidate dictionary as proof that the full Vault recovery system is production-ready.
