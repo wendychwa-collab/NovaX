@@ -61,6 +61,7 @@ export function VaultV2CreateFlow({ threshold, totalShares, authorize, onComplet
   const finish = async (confirmedShareIndexes: readonly number[]) => {
     if (status !== 'displaying' || shares.length === 0) return
     const first = shares[0]
+    if (!first) return
     try {
       await finalizeVaultMnemonicVault({
         shareSetId: first.descriptor.shareSetId,
