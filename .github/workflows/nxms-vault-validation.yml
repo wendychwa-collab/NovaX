@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: novax-vault-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+
 jobs:
   wallet-core:
     runs-on: ubuntu-latest
