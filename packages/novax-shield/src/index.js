@@ -18,9 +18,10 @@ export function evaluateTransaction(intent){
  if(typeof intent.chain!=='string'||!CHAINS.has(intent.chain))return block('unknown_chain_identity',ShieldSeverity.CRITICAL)
  if(typeof intent.operation!=='string'||!OPERATIONS.has(intent.operation))return block('unrecognized_transaction_type',ShieldSeverity.CRITICAL)
  if(!validAddress(intent.chain,intent.to))return block('recipient_format_could_not_be_verified',ShieldSeverity.HIGH)
- if(intent.data&&intent.decoded!==true)return block('contract_calldata_not_decoded',ShieldSeverity.CRITICAL)
+ if(intent.data!==undefined&&(typeof intent.data!=='string'||!/^0x(?:[0-9a-fA-F]{2})*$/.test(intent.data)))return block('contract_calldata_format_invalid',ShieldSeverity.CRITICAL)
+ if(intent.data&&intent.data!=='0x'&&intent.decoded!==true)return block('contract_calldata_not_decoded',ShieldSeverity.CRITICAL)
  if(intent.decoded!==true)return block('transaction_not_fully_decoded',ShieldSeverity.HIGH)
- if(typeof intent.amount!=='string'||!/^[0-9]+$/.test(intent.amount)||BigInt(intent.amount)<=0n)return block('amount_format_could_not_be_verified',ShieldSeverity.HIGH)
+ if(typeof intent.amount!=='string'||intent.amount.length>78||!/^[0-9]+$/.test(intent.amount)||BigInt(intent.amount)<=0n)return block('amount_format_could_not_be_verified',ShieldSeverity.HIGH)
  if(intent.operation==='approval'){
   if(!validAddress(intent.chain,intent.assetContract))return block('approval_contract_could_not_be_verified',ShieldSeverity.HIGH)
   return warn('token_approval_requires_contract_and_spend_review',ShieldSeverity.HIGH)
@@ -40,6 +41,9 @@ export class ShieldConfirmationRequiredError extends Error{
 }
 function validAssessment(assessment,intent){
  if(!assessment||assessment.status!=='complete'||!['allow','warn','block'].includes(assessment.decision))return false
+ if(assessment.severity!==undefined&&!['info','low','medium','high','critical'].includes(assessment.severity))return false
+ if(assessment.severity==='critical'||(assessment.decision==='allow'&&assessment.severity==='high'))return false
+ if(assessment.reason!==undefined&&(typeof assessment.reason!=='string'||assessment.reason.length>256))return false
  if(!['clear','flagged','unknown'].includes(assessment.recipientRisk))return false
  if(!['verified','not-applicable','unknown'].includes(assessment.contractStatus))return false
  if(!['success','not-applicable','reverted','unknown'].includes(assessment.simulationStatus))return false
