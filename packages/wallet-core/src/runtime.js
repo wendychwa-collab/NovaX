@@ -57,16 +57,15 @@ function toIntent(chain,method,args){
   if(data&&data!=='0x'&&data!=='0x0')return{chain,operation:'contract_call',to,data,decoded:false}
   return{chain,operation:chain==='bitcoin'?'bitcoin_transfer':`${chain}_transfer`,to,amount:normalizeAmount(input.value??input.amount),decoded:true}
 }
-export function createShieldedAccount(account,chain,confirmTransaction){
+export function createShieldedAccount(account,chain,onShieldWarning){
   return new Proxy(account,{get(target,property){
     const value=Reflect.get(target,property,target)
     if(typeof property!=='string'||!SIGNING_METHODS.has(property)||typeof value!=='function')return typeof value==='function'?value.bind(target):value
     return async(...args)=>{
       const intent=toIntent(chain,property,args),result=evaluateTransaction(intent)
-      if(result.decision===ShieldDecision.BLOCK)throw new ShieldConfirmationRequiredError(result.reason)
-      if(typeof confirmTransaction!=='function')throw new ShieldConfirmationRequiredError('confirmation_ui_not_connected')
-      const confirmed=await confirmTransaction({chain,method:property,intent,decision:result})
-      if(confirmed!==true)throw new ShieldConfirmationRequiredError('user_declined_or_confirmation_failed')
+      if(typeof onShieldWarning==='function'){
+        try{await onShieldWarning({chain,method:property,intent,decision:result})}catch{/* Advisory Shield UI errors never block a user operation. */}
+      }
       return Reflect.apply(value,target,args)
     }
   }})
