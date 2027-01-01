@@ -69,7 +69,6 @@ impl NxmsV2ShareFrame {
         out[36..52].copy_from_slice(&self.commitment);
         let digest = Sha256::digest(&out[..52]);
         out[52..56].copy_from_slice(&digest[..4]);
-        self.share.zeroize();
         Ok(out)
     }
 
