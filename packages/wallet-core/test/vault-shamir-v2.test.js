@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createVaultShamirV2, restoreVaultShamirV2 } from '../src/vault-shamir-v2.js'
+import { validateMnemonic } from 'bip39'
 import { NXMS_2_MAX_WORDS, NXMS_2_MIN_WORDS, encodeVaultShareV2 } from '../src/nxms-2.js'
 
 test('V2 creates 2-of-3 shares and restores from original threshold', async () => {
@@ -94,4 +95,19 @@ test('V2 rejects a Shamir x-coordinate of zero before calling combine', async ()
     () => restoreVaultShamirV2([zeroIndexPhrase, shares[1]]),
     /Phrase share index does not match/
   )
+})
+
+
+test('BIP39 and NXMS V2 phrases are mutually non-interchangeable',async()=>{
+ const standardBip39='abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+ assert.equal(validateMnemonic(standardBip39),true)
+ const shares=await createVaultShamirV2({threshold:2,totalShares:3})
+ assert.equal(validateMnemonic(shares[0].phrase),false)
+ await assert.rejects(()=>restoreVaultShamirV2([
+  {...shares[0],phrase:standardBip39},
+  shares[1]
+ ]))
+ const recovered=await restoreVaultShamirV2([shares[0],shares[1]])
+ assert.equal(recovered.length,32)
+ recovered.fill(0)
 })
