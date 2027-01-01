@@ -98,6 +98,9 @@ export async function assessShieldTransaction(input, providers) {
     return Object.freeze({
       status: 'complete',
       assessmentId: String(simulation.assessmentId ?? ''),
+      chain: input.chain,
+      networkId: input.networkId,
+      account: input.account,
       transactionDigest: digest,
       decision,
       severity,
