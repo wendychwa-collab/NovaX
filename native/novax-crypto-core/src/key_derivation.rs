@@ -120,9 +120,10 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
         let mut digest = Zeroizing::new(child_mac.finalize().into_bytes());
         let mut tweak_bytes = Zeroizing::new([0u8; 32]);
         tweak_bytes.copy_from_slice(&digest[..32]);
-        let tweak_field: FieldBytes = (*tweak_bytes).into();
-        let tweak = Option::<Scalar>::from(Scalar::from_repr(tweak_field))
-            .ok_or(DerivationError::InvalidChildKey)?;
+        let tweak = Zeroizing::new(
+            Option::<Scalar>::from(Scalar::from_repr(FieldBytes::clone_from_slice(&tweak_bytes[..])))
+                .ok_or(DerivationError::InvalidChildKey)?
+        );
         let parent = SecretKey::from_slice(key.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
         let child = parent.add_tweak(&tweak)
@@ -174,7 +175,7 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
         let mut child_mac = HmacSha512::new_from_slice(chain_code.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
         child_mac.update(data.as_ref());
-        let mut child = child_mac.finalize().into_bytes();
+        let mut child = Zeroizing::new(child_mac.finalize().into_bytes());
         key.copy_from_slice(&child[..32]);
         chain_code.copy_from_slice(&child[32..]);
         child.zeroize();
