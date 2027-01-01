@@ -150,8 +150,7 @@ fn tron_address(uncompressed: &[u8; 65]) -> Result<String, DerivationError> {
     let mut payload = [0u8; 21];
     payload[0] = 0x41;
     payload[1..].copy_from_slice(&hash[12..]);
-    bs58::encode(payload).with_check().into_string()
-        .map_err(|_| DerivationError::EncodingFailure)
+    Ok(bs58::encode(payload).with_check().into_string())
 }
 
 fn bitcoin_testnet_address(compressed: &[u8; 33]) -> Result<String, DerivationError> {
