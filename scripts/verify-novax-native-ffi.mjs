@@ -16,7 +16,7 @@ const [header, androidHeader, iosHeader, rust, kotlinBridge, jni, swiftBridge, e
   read('native/novax-crypto-core/data/nxms-v3-wordlist-candidate.txt')
 ])
 
-const dictionaryWords = dictionary.trimEnd().split('\\n')
+const dictionaryWords = dictionary.trimEnd().split(String.fromCharCode(10))
 assert.equal(dictionaryWords.length, 2048, 'NXMS V3 dictionary must contain exactly 2048 entries')
 assert.equal(new Set(dictionaryWords).size, 2048, 'NXMS V3 dictionary entries must be unique')
 assert.ok(dictionaryWords.every(word => /^[bcdfghjklmnprstvwxz][aeiou][bcdfghjklmnprstvwxz][aeiou][bcdfghjklmnprstvwxz][aeiou][bcdfghjklmnprstvwxz]$/.test(word)), 'NXMS V3 dictionary words must match the fixed seven-letter shape')
@@ -44,3 +44,4 @@ assert.match(expoSwift, /"isAvailable": false/)
 assert.doesNotMatch(expoKotlin, /copySharePhrase|restoreOriginalShares/)
 assert.doesNotMatch(expoSwift, /copySharePhrase|restoreOriginalShares/)
 process.stdout.write('NovaX Rust C ABI headers and private Android JNI/iOS Swift adapters are structurally aligned; public Expo bridge remains fail-closed.\n')
+process.stdout.write('NXMS V3 dictionary candidate SHA-256: ' + dictionaryFingerprint + String.fromCharCode(10))
