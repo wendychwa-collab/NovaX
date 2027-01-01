@@ -101,3 +101,18 @@ The NovaX three-segment credential is the user's **just-in-time confirmation fac
 - This is a signing-confirmation requirement for outbound transactions across the five chains. Read-only queries do not require it. Other protected operations must have their own explicitly defined authorization policy rather than inheriting transaction approval implicitly.
 
 This requirement is an approved product rule; it is not evidence that all five chain signing paths currently implement or pass it.
+
+
+## Credential mode clarification — only three-segment or five-segment
+
+This section is the controlling clarification for all earlier references to a fixed three-segment credential in this document.
+
+- NovaX supports **exactly two credential input modes**: three-segment mode and five-segment mode. No two-, four-, six-, eight-segment, or other variable-length mode is permitted.
+- The selected Vault security profile determines which of the two supported modes applies. The mapping between each Vault threshold/profile and the selected three- or five-segment mode must be explicit, versioned, and fixed for that Vault; do not infer additional modes from the share count. A 5-of-8 Vault uses five-segment mode. Other profiles use only the explicitly configured three- or five-segment mode.
+- This credential is required immediately before **each individual outbound payment, external authorization, or other asset-related confirmation/protected action** that can cause assets to move, be committed, approved, delegated, locked, or otherwise affected. It is not limited to conventional transfers. The operation must be shown to the user before credential entry.
+- Each successful credential entry authorizes **one action on one selected chain only** among ETH, BNB, TRON, BTC, and SOL. It does not authorize actions on all five chains at once, multiple transactions, batches, or later actions. A separate fresh confirmation is required for every action.
+- Native authorization must bind to the exact reviewed action and its chain/network, account, destination/beneficiary, asset/contract, amount/allowance/value, fee limits, nonce or chain-specific replay context, calldata/message/instruction, and operation type as applicable. Any change invalidates authorization and requires fresh review and credential entry.
+- Authorization is one-time, short-lived, non-replayable, and consumed by the native signer/authorizer. The credential itself is never the blockchain signature or private key. The native Vault signing boundary performs the actual chain-specific signature after validation.
+- Read-only queries do not require this credential. Do not silently classify an asset-affecting authorization as read-only. Protected operations must be included in the operation policy and tested on the relevant chain.
+
+This rule supersedes any earlier wording that implied NovaX supports only three segments or that the credential applies only to ordinary outbound transfers. It is a product requirement; implementation and five-chain acceptance remain pending.
