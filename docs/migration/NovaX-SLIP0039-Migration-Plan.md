@@ -116,3 +116,18 @@ The NovaX three-segment credential is the user's **just-in-time confirmation fac
 6. This rule covers outbound transactions on ETH, BNB, TRON, BTC, and SOL. Read-only queries do not require it. Other protected operations need their own explicitly specified authorization policy.
 
 This is an approved product requirement, not evidence that all five signing paths already implement or pass it.
+
+
+## Controlling credential rule — two supported modes and per-action confirmation
+
+This clarification supersedes earlier wording in this plan that described only a three-segment credential.
+
+- NovaX permits exactly **three-segment mode** or **five-segment mode**. No other segment count is supported. The Vault's explicitly configured, versioned security profile selects one of these two modes; a 5-of-8 Vault uses five-segment mode. Do not assume a universal mathematical mapping from every SLIP-0039 threshold to credential segment count.
+- The credential is mandatory immediately before every individual outbound payment, external authorization, and asset-affecting confirmation/protected action, including actions that can transfer, approve, delegate, lock, commit, or otherwise change control/value of assets.
+- Every credential confirmation authorizes one reviewed action on one selected chain only (ETH, BNB, TRON, BTC, or SOL). It never authorizes all five chains, multiple actions, a batch, or a future transaction. Require fresh entry for each action.
+- Before entry, show the complete action details. The native Rust verifier must bind a one-time, short-lived authorization to the exact action digest and security context (chain/network, account, destination/beneficiary, asset/contract, amount/value/allowance, fee limits, nonce or chain-specific replay context, calldata/message/instructions, and operation type as applicable).
+- Any post-authorization change, replay, duplicate use, expiry, account/chain switch, or context mismatch must reject signing/authorization and require the user to review and enter the credential again.
+- The credential is an authorization factor only. It is not a SLIP-0039 share or Passphrase, Master Secret, seed, private key, or blockchain signature. The native Vault signing boundary creates the actual chain-specific signature after successful validation.
+- Read-only queries are excluded. Do not treat asset-affecting approvals or other external authorizations as read-only.
+
+This is the controlling product rule. Implementation, operation coverage, and acceptance tests on all five chains are still pending.
