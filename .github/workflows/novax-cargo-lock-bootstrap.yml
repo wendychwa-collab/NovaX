@@ -4,7 +4,7 @@ on:
   push:
     branches: [feat/novax-vault-derivation-a-profile]
   pull_request:
-    branches: [main]
+    branches: [feat/nxms-1-vault-mnemonic]
 
 permissions:
   contents: write
