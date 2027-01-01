@@ -20,7 +20,7 @@ struct NovaXSwiftSmoke {
       fatalError("Rust phrase export returned an invalid size")
     }
     let firstBackup = NSMutableData()
-    sharePhrases[0].appendTo(&firstBackup)
+    sharePhrases[0].appendTo(firstBackup)
     try NovaXVaultRustBridge.acknowledgeShareBackup(session: original, coordinate: 1, phrase: sharePhrases[0])
     do {
       _ = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
