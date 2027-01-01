@@ -42,7 +42,7 @@ The exact byte string, truncation convention and constant-time comparison must b
 All shares from the same set carry the same commitment, k and n. During recovery:
 - reject any phrase with invalid checksum, x, k, n, format discriminator, or padding;
 - reject duplicate x values;
-- reject shares with differing k, n or root commitments;
+- reject shares with differing k, n or share-set commitments;
 - require at least k distinct shares;
 - reconstruct only in native memory;
 - recompute the root commitment and compare in constant time;
