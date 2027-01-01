@@ -30,6 +30,7 @@ jobs:
           cache: false
       - run: npm run test --workspace @novax/wallet-core
       - run: cargo test --locked --manifest-path native/novax-crypto-core/Cargo.toml
+      - run: node scripts/verify-novax-native-ffi.mjs
       - run: npm run typecheck --workspace @novax/wallet-core
 
   mobile-typecheck:
@@ -65,6 +66,8 @@ jobs:
       - run: npm run build:wdk --workspace @novax/mobile
       - run: npx expo prebuild --platform android --no-install
         working-directory: packages/mobile
+      - name: Build shared Rust core for Android ABIs
+        run: bash scripts/build-novax-android-rust.sh
       - name: Compile Android debug application (retry transient Maven throttling)
         working-directory: packages/mobile/android
         shell: bash
@@ -148,6 +151,7 @@ jobs:
       - run: npm run build:wdk --workspace @novax/mobile
       - run: npx expo prebuild --platform ios --no-install
         working-directory: packages/mobile
+      - run: bash scripts/build-novax-ios-rust.sh
       - run: pod install
         working-directory: packages/mobile/ios
       - name: Build iOS Simulator app
