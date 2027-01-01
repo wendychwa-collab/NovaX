@@ -45,6 +45,7 @@ export type VaultSignedArtifact=Readonly<{
  *   collects the three password segments in native UI,
  *   concatenates and validates them natively (minimum 8 chars), and signs only
  *   the reviewed digest/chain/network/account with a short-lived authorization.
+ * - Shield risk data is advisory-only and never a signing prerequisite.
  * - Passwords, roots, shares and authorization tokens never cross the bridge.
  * - Signed artifact is public transaction data; broadcasting is a separate
  *   user-authorized operation. Background/cancel/timeout clears native state.
