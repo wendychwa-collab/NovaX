@@ -6,14 +6,34 @@ import UIKit
 /// Mutable native-only phrase storage. Wiped on acknowledgement, recovery,
 /// app resign-active, and deinitialization.
 final class NovaXSecretPhrase {
-  private var storage: Data
+  // Mutable, uniquely-owned native storage avoids Data copy-on-write aliases.
+  // The only additional copy is explicitly wiped by the caller-owned source.
+  private let storage: NSMutableData
   let sessionID: UInt64
-  init(sessionID: UInt64, _ bytes: Data) { self.sessionID = sessionID; storage = bytes }
-  var count: Int { storage.count }
-  var isZeroized: Bool { storage.allSatisfy { $0 == 0 } }
-  func appendTo(_ destination: inout Data) { destination.append(storage) }
+
+  init(sessionID: UInt64, _ bytes: [UInt8]) {
+    self.sessionID = sessionID
+    let owned = NSMutableData(length: bytes.count)!
+    bytes.withUnsafeBytes { source in
+      if let base = source.baseAddress, !bytes.isEmpty {
+        owned.mutableBytes.copyMemory(from: base, byteCount: bytes.count)
+      }
+    }
+    self.storage = owned
+  }
+
+  var count: Int { storage.length }
+  var isZeroized: Bool {
+    let bytes = storage.bytes.assumingMemoryBound(to: UInt8.self)
+    return (0..<storage.length).allSatisfy { bytes[$0] == 0 }
+  }
+  func appendTo(_ destination: NSMutableData) {
+    destination.append(storage.bytes, length: storage.length)
+  }
   func wipe() {
-    if !storage.isEmpty { storage.resetBytes(in: 0..<storage.count) }
+    guard storage.length > 0 else { return }
+    storage.mutableBytes.assumingMemoryBound(to: UInt8.self)
+      .initialize(repeating: 0, count: storage.length)
   }
   deinit { wipe() }
 }
@@ -64,7 +84,7 @@ enum NovaXVaultRustBridge {
     guard status == NX_STATUS_OK, length == 327 else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
-    let secret = NovaXSecretPhrase(sessionID: session, Data(phrase))
+    let secret = NovaXSecretPhrase(sessionID: session, phrase)
     phraseBufferLock.lock()
     activePhraseBuffers.add(secret)
     phraseBufferLock.unlock()
@@ -82,17 +102,23 @@ enum NovaXVaultRustBridge {
           phrases.allSatisfy({ $0.count == 327 }) else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(NX_STATUS_INVALID_ARGUMENT.rawValue))
     }
-    var records = Data()
+    let records = NSMutableData()
     for (index, phrase) in phrases.enumerated() {
-      if index != 0 { records.append(0x0A) }
-      phrase.appendTo(&records)
+      if index != 0 {
+        var newline: UInt8 = 0x0A
+        records.append(&newline, length: 1)
+      }
+      phrase.appendTo(records)
     }
-    defer { records.resetBytes(in: 0..<records.count) }
+    defer {
+      if records.length > 0 {
+        records.mutableBytes.assumingMemoryBound(to: UInt8.self)
+          .initialize(repeating: 0, count: records.length)
+      }
+    }
     var session: UInt64 = 0
-    let status = records.withUnsafeBytes { bytes in
-      nx_vault_restore_original_nxms_v2_phrases(
-        bytes.bindMemory(to: UInt8.self).baseAddress, records.count, &session)
-    }
+    let status = nx_vault_restore_original_nxms_v2_phrases(
+      records.bytes.assumingMemoryBound(to: UInt8.self), records.length, &session)
     guard status == NX_STATUS_OK, session != 0 else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
