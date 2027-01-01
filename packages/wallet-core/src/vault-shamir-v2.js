@@ -37,7 +37,7 @@ export async function createVaultShamirV2({ threshold, totalShares }) {
     for (const raw of rawShares) {
       if (!(raw instanceof Uint8Array) || raw.length !== 33) throw new Error('Shamir implementation returned an invalid share encoding')
       const x = raw[32]
-      if (!Number.isInteger(x) || x < 1 || x > totalShares || shareIndexes.has(x)) {
+      if (!Number.isInteger(x) || x < 1 || x > 255 || shareIndexes.has(x)) {
         throw new Error('Shamir implementation returned a zero, out-of-range or duplicate share coordinate')
       }
       shareIndexes.add(x)
@@ -87,7 +87,7 @@ export async function restoreVaultShamirV2(items) {
         throw new Error('Decoded Shamir share has an invalid encoding')
       }
       const x = raw[32]
-      if (!Number.isInteger(x) || x < 1 || x > first.totalShares || x !== descriptors[i].shareIndex) {
+      if (!Number.isInteger(x) || x < 1 || x > 255 || x !== descriptors[i].shareIndex) {
         raw.fill(0)
         throw new Error('Shamir share coordinate is zero, out of range, or does not match its public descriptor')
       }
