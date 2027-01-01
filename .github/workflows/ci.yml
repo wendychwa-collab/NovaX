@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: novax-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   wallet-tests:
@@ -25,10 +25,8 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
-          # then perform a clean install from that exact lockfile.
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          # Validate the committed lockfile without rewriting it in CI.
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
           npm ls sodium-native --all
       - name: Verify exact cryptography release tarballs against lockfile SRI
         run: node scripts/verify-crypto-release-artifacts.mjs
@@ -51,10 +49,8 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
-          # then perform a clean install from that exact lockfile.
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          # Validate the committed lockfile without rewriting it in CI.
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
           npm ls sodium-native --all
       - name: Build WDK worklet bundle
         run: npm run build:wdk --workspace @novax/mobile
@@ -74,10 +70,8 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
-          # then perform a clean install from that exact lockfile.
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          # Validate the committed lockfile without rewriting it in CI.
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
           npm ls sodium-native --all
       - run: npm run build:web
 
@@ -92,9 +86,7 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
-          # then perform a clean install from that exact lockfile.
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          # Validate the committed lockfile without rewriting it in CI.
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
           npm ls sodium-native --all
       - run: npm run build:extension

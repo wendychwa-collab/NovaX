@@ -20,10 +20,19 @@ function assertDescriptor(d:VaultPublicDescriptor):void{
   !/^[a-f0-9]{32}$/.test(d.shareSetId)||!/^[a-f0-9]{64}$/.test(d.rootCommitment)||
   !Number.isSafeInteger(d.threshold)||!Number.isSafeInteger(d.totalShares)||d.threshold<2||
   d.totalShares<d.threshold||d.totalShares>255||!Number.isSafeInteger(d.shareIndex)||
-  d.shareIndex<1||d.shareIndex>d.totalShares||d.byteLength!==33||
+  d.shareIndex<1||d.shareIndex>255||d.byteLength!==33||
   !Number.isSafeInteger(d.wordCount)||d.wordCount<8||d.wordCount>30){
   throw new Error('Native Vault returned an invalid public share descriptor')
  }
+}
+function assertConfirmedShareCoordinates(totalShares:number,coordinates:readonly number[]):number[]{
+ if(!Number.isSafeInteger(totalShares)||totalShares<2||totalShares>255||
+  !Array.isArray(coordinates)||coordinates.length!==totalShares||
+  coordinates.some(x=>!Number.isSafeInteger(x)||x<1||x>255)||
+  new Set(coordinates).size!==totalShares){
+  throw new Error('Every original Vault share coordinate must be independently confirmed exactly once')
+ }
+ return [...coordinates].sort((a,b)=>a-b)
 }
 /** Native-only boundary. Secret phrases, roots, keys and authorization never cross this JS bridge. */
 export const vaultNativeEngine=Object.freeze({
@@ -42,10 +51,8 @@ export const vaultNativeEngine=Object.freeze({
  },
  async finalizeCreateShares(sessionId:string,totalShares:number,confirmedShareIndexes:readonly number[]){
   assertSessionId(sessionId)
-  if(!Number.isSafeInteger(totalShares)||totalShares<2||totalShares>255||!Array.isArray(confirmedShareIndexes)||confirmedShareIndexes.length!==totalShares||confirmedShareIndexes.some(i=>!Number.isSafeInteger(i)||i<1||i>totalShares)||new Set(confirmedShareIndexes).size!==totalShares)throw new Error('Every original Vault share must be independently confirmed exactly once')
-  const sorted=[...confirmedShareIndexes].sort((a,b)=>a-b)
-  if(sorted.some((value,index)=>value!==index+1))throw new Error('Native Vault share confirmation list must cover the complete original 1..n share set')
-  return nativeModule().finalizeCreateShares({sessionId,totalShares,confirmedShareIndexes:sorted})
+  const coordinates=assertConfirmedShareCoordinates(totalShares,confirmedShareIndexes)
+  return nativeModule().finalizeCreateShares({sessionId,totalShares,confirmedShareIndexes:coordinates})
  },
  async beginRestoreFromOriginalShares(){
   const result=await nativeModule().beginRestoreFromOriginalShares()

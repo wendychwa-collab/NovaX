@@ -15,7 +15,8 @@ export const NOVAX_VAULT_POLICY = Object.freeze({
   exportRootSecret: false,
   exportPrivateKeys: false,
   exportOrdinaryMnemonicFromVault: false,
-  addressEqualityRequiredForRecovery: false,
+  addressEqualityRequiredForRecovery: true,
+  recoveryAddressChains: Object.freeze(['ethereum', 'bnb', 'tron', 'bitcoin', 'solana']),
   requireSameVaultShareSet: true,
   requireUniqueShareIndexes: true,
   requireOriginalThreshold: true
@@ -50,6 +51,25 @@ export function assertVaultRestoreShares(shares) {
   if (indexes.some(index => !Number.isSafeInteger(index) || index < 1 || index > 255) ||
       new Set(indexes).size !== indexes.length) {
     throw new Error('Vault share indexes must be valid and unique')
+  }
+  return true
+}
+
+/** Compare public addresses after native recovery; all five chain identities are mandatory. */
+export function assertVaultRecoveryAddressesMatch(original, recovered) {
+  const chains = NOVAX_VAULT_POLICY.recoveryAddressChains
+  if (!original || !recovered || typeof original !== 'object' || typeof recovered !== 'object') {
+    throw new Error('Original and recovered five-chain Vault addresses are required')
+  }
+  for (const chain of chains) {
+    const before = original[chain]
+    const after = recovered[chain]
+    if (typeof before !== 'string' || !before.trim() || typeof after !== 'string' || !after.trim()) {
+      throw new Error(`Missing ${chain} Vault recovery address`)
+    }
+    if (before !== after) {
+      throw new Error(`Recovered ${chain} Vault address does not match the original Vault identity`)
+    }
   }
   return true
 }

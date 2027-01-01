@@ -1,1 +1,0 @@
-{"manifest_version":3,"name":"NovaX Wallet","version":"0.1.0","description":"NovaX self-custody wallet — testnet preview","action":{"default_popup":"index.html","default_title":"NovaX Wallet"},"permissions":["storage"],"background":{"service_worker":"background.js","type":"module"}}

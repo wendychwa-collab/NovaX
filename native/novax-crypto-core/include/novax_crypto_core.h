@@ -53,13 +53,15 @@ nx_status nx_vault_restore_original_nxms_v2(
   const uint8_t *share_records, size_t share_records_len,
   nx_session_id *out_session);
 
-/* Public outputs only. Private keys and roots are never returned by this ABI. */
+/* Public outputs only. Private keys and roots are never returned by this ABI.
+ * Chain identifiers are raw uint32_t values and must be validated by Rust.
+ */
 nx_status nx_derive_address(
-  nx_session_id session, nx_chain chain, uint32_t network_id,
+  nx_session_id session, uint32_t chain, uint32_t network_id,
   uint32_t account_index, uint8_t *out_address, size_t *inout_address_len);
 
 nx_status nx_sign_authorized_transaction(
-  nx_session_id session, nx_chain chain, uint32_t network_id,
+  nx_session_id session, uint32_t chain, uint32_t network_id,
   const uint8_t *unsigned_payload, size_t unsigned_payload_len,
   const uint8_t *shield_receipt, size_t shield_receipt_len,
   uint8_t *out_signed_payload, size_t *inout_signed_payload_len);

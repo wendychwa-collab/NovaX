@@ -1,1 +1,0 @@
-import {mountNovaXApp} from '@novax/wallet-ui';mountNovaXApp(document.querySelector('#app'))

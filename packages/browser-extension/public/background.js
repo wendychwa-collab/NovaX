@@ -1,1 +1,0 @@
-chrome.runtime.onInstalled.addListener(()=>{console.info('NovaX extension installed. Wallet keys remain local to the extension.')})
