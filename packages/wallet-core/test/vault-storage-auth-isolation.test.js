@@ -32,11 +32,11 @@ test('ordinary wallet authorization cannot be reused as Vault authorization', ()
   assert.throws(() => assertVaultSigningBoundaryInput({
     root: ordinaryPhrase,
     signerAdapters: {}
-  }), /rejects mnemonic strings and BIP-39 recovery input/)
+  }), /native-only; JavaScript signing is prohibited/)
   assert.throws(() => assertVaultSigningBoundaryInput({
     root: new Uint8Array(32).fill(7),
     signerAdapters: {}
-  }), /Missing dedicated Vault signer adapter or disposal method/)
+  }), /native-only; JavaScript signing is prohibited/)
 })
 
 test('Vault signing boundary requires independent root bytes and rejects secret-exporting adapters', () => {
@@ -51,7 +51,7 @@ test('Vault signing boundary requires independent root bytes and rejects secret-
   const adapters = Object.fromEntries(Object.entries(methods).map(([chain, names]) => [
     chain, Object.fromEntries(names.map(name => [name, () => undefined]))
   ]))
-  assert.equal(assertVaultSigningBoundaryInput({ root, signerAdapters: adapters }), true)
+  assert.throws(() => assertVaultSigningBoundaryInput({ root, signerAdapters: adapters }), /native-only; JavaScript signing is prohibited/)
   assert.throws(() => assertVaultSigningBoundaryInput({
     root,
     signerAdapters: { ...adapters, ethereum: { ...adapters.ethereum, privateKey: 'exportable' } }
