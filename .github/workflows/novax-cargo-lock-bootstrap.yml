@@ -3,6 +3,8 @@ name: NovaX Cargo lock bootstrap
 on:
   push:
     branches: [feat/novax-vault-derivation-a-profile]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: write
