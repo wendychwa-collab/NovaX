@@ -33,9 +33,18 @@ export async function createVaultShamirV2({ threshold, totalShares }) {
     const rootCommitment = createVaultRootCommitmentV2(root)
     rawShares = await split(root, totalShares, threshold)
     if (!Array.isArray(rawShares) || rawShares.length !== totalShares) throw new Error('Shamir implementation returned an unexpected share count')
+    const shareIndexes = new Set()
+    for (const raw of rawShares) {
+      if (!(raw instanceof Uint8Array) || raw.length !== 33) throw new Error('Shamir implementation returned an invalid share encoding')
+      const x = raw[32]
+      if (!Number.isInteger(x) || x < 1 || x > totalShares || shareIndexes.has(x)) {
+        throw new Error('Shamir implementation returned a zero, out-of-range or duplicate share coordinate')
+      }
+      shareIndexes.add(x)
+    }
+    if (shareIndexes.size !== totalShares) throw new Error('Shamir implementation returned an incomplete share coordinate set')
     const shareSetId = randomHex(16)
     return Object.freeze(rawShares.map(raw => {
-      if (!(raw instanceof Uint8Array) || raw.length !== 33) throw new Error('Shamir implementation returned an invalid share encoding')
       const encoded = encodeVaultShareV2(raw)
       const descriptor = Object.freeze({
         scheme: NXMS_2_SCHEME, version: NXMS_2_VERSION, wordlistId: NXMS_2_WORDLIST_ID,
@@ -73,9 +82,22 @@ export async function restoreVaultShamirV2(items) {
   try {
     for (let i=0;i<items.length;i++) {
       const raw=decodeVaultShareV2(items[i].phrase,descriptors[i])
-      if(raw[raw.length-1]!==descriptors[i].shareIndex){raw.fill(0);throw new Error('Phrase share index does not match its public descriptor')}
+      if (!(raw instanceof Uint8Array) || raw.length !== 33) {
+        if (raw instanceof Uint8Array) raw.fill(0)
+        throw new Error('Decoded Shamir share has an invalid encoding')
+      }
+      const x = raw[32]
+      if (!Number.isInteger(x) || x < 1 || x > first.totalShares || x !== descriptors[i].shareIndex) {
+        raw.fill(0)
+        throw new Error('Shamir share coordinate is zero, out of range, or does not match its public descriptor')
+      }
+      if (rawShares.some(existing => existing[32] === x)) {
+        raw.fill(0)
+        throw new Error('Duplicate Shamir share coordinate is forbidden')
+      }
       rawShares.push(raw)
     }
+    if (rawShares.length < first.threshold) throw new Error('Insufficient original Shamir shares')
     root=await combine(rawShares)
     if(!(root instanceof Uint8Array)||root.byteLength!==32||!verifyVaultRootCommitmentV2(root,first.rootCommitment)){
       throw new Error('Vault root integrity check failed; shares may be corrupted or mismatched')
