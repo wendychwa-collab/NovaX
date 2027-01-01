@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8')
-const [header, androidHeader, iosHeader, rust, kotlinBridge, jni, swiftBridge, expoKotlin, expoSwift] = await Promise.all([
+const [header, androidHeader, iosHeader, rust, kotlinBridge, jni, swiftBridge, expoKotlin, expoSwift, dictionary] = await Promise.all([
   read('native/novax-crypto-core/include/novax_crypto_core.h'),
   read('packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/include/novax_crypto_core.h'),
   read('packages/mobile/modules/novax-vault-key-engine/ios/novax_crypto_core.h'),
@@ -11,9 +12,15 @@ const [header, androidHeader, iosHeader, rust, kotlinBridge, jni, swiftBridge, e
   read('packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeVaultRustJni.cpp'),
   read('packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultRustBridge.swift'),
   read('packages/mobile/modules/novax-vault-key-engine/android/src/main/java/expo/modules/novaxvaultkeyengine/NovaXVaultKeyEngineModule.kt'),
-  read('packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngineModule.swift')
+  read('packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngineModule.swift'),
+  read('native/novax-crypto-core/data/nxms-v3-wordlist-candidate.txt')
 ])
 
+const dictionaryWords = dictionary.trimEnd().split('\\n')
+assert.equal(dictionaryWords.length, 2048, 'NXMS V3 dictionary must contain exactly 2048 entries')
+assert.equal(new Set(dictionaryWords).size, 2048, 'NXMS V3 dictionary entries must be unique')
+assert.ok(dictionaryWords.every(word => /^[bcdfghjklmnprstvwxz][aeiou][bcdfghjklmnprstvwxz][aeiou][bcdfghjklmnprstvwxz][aeiou][bcdfghjklmnprstvwxz]$/.test(word)), 'NXMS V3 dictionary words must match the fixed seven-letter shape')
+const dictionaryFingerprint = createHash('sha256').update(dictionary).digest('hex')
 assert.equal(androidHeader, header, 'Android JNI header differs from canonical Rust C ABI header')
 assert.equal(iosHeader, header, 'iOS Swift header differs from canonical Rust C ABI header')
 for (const symbol of [
