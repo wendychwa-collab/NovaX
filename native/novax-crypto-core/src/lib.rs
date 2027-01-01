@@ -6,8 +6,9 @@ pub mod shamir;
 
 use core::ptr;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use getrandom::fill as random_fill;
 
 use nxms_frame::{NxmsV2ShareFrame, NXMS_V2_FRAME_BYTES};
 use shamir::{create_share_set, restore_share_set, RootSecret, VaultShare};
@@ -54,21 +55,34 @@ struct VaultSession {
     // Root and share bytes are held only in this native registry.
     _root: RootSecret,
     shares: Vec<VaultShare>,
+    last_activity: Instant,
 }
 
-static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+const SESSION_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
 static SESSIONS: OnceLock<Mutex<HashMap<u64, VaultSession>>> = OnceLock::new();
 
 fn sessions() -> &'static Mutex<HashMap<u64, VaultSession>> {
     SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn purge_expired_sessions(registry: &mut HashMap<u64, VaultSession>) {
+    let now = Instant::now();
+    registry.retain(|_, session| now.duration_since(session.last_activity) < SESSION_IDLE_TTL);
+}
+
 fn insert_session(root: RootSecret, shares: Vec<VaultShare>) -> Result<u64, NxStatus> {
-    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
-    if id == 0 || id == u64::MAX { return Err(NxStatus::InternalError); }
     let mut registry = sessions().lock().map_err(|_| NxStatus::InternalError)?;
-    registry.insert(id, VaultSession { _root: root, shares });
-    Ok(id)
+    purge_expired_sessions(&mut registry);
+    for _ in 0..8 {
+        let mut random = [0u8; 8];
+        if random_fill(&mut random).is_err() { return Err(NxStatus::InternalError); }
+        let id = u64::from_ne_bytes(random);
+        if id != 0 && !registry.contains_key(&id) {
+            registry.insert(id, VaultSession { _root: root, shares, last_activity: Instant::now() });
+            return Ok(id);
+        }
+    }
+    Err(NxStatus::InternalError)
 }
 
 #[unsafe(no_mangle)]
@@ -166,7 +180,9 @@ pub extern "C" fn nx_vault_copy_share_frame(
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
-    let Some(vault) = registry.get(&session) else { return NxStatus::SessionNotFound; };
+    purge_expired_sessions(&mut registry);
+    let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
+    vault.last_activity = Instant::now();
     let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
         return NxStatus::InvalidArgument;
     };
@@ -216,7 +232,9 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
-    let Some(vault) = registry.get(&session) else { return NxStatus::SessionNotFound; };
+    purge_expired_sessions(&mut registry);
+    let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
+    vault.last_activity = Instant::now();
     let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
         return NxStatus::InvalidArgument;
     };
@@ -351,6 +369,7 @@ pub extern "C" fn nx_session_dispose(session: u64) -> NxStatus {
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
+    purge_expired_sessions(&mut registry);
     if registry.remove(&session).is_some() { NxStatus::Ok } else { NxStatus::SessionNotFound }
 }
 
