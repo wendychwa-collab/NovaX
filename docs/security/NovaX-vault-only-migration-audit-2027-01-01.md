@@ -50,3 +50,12 @@ This is an initial source-level audit, not a claim that the full repository migr
 - Do not delete generic crypto primitives until import/call-site analysis proves they are ordinary-wallet-only.
 - No new Android/iOS builds are requested by this documentation change. Preserve previously successful artifacts; rebuild only after relevant source changes and explicit build authorization under the project's build policy.
 - Vault stays unavailable and no real-asset transfers are permitted until all security and five-chain testnet acceptance gates pass.
+
+## Additional mobile source findings (same audited snapshot)
+- `packages/mobile/app/index.tsx` is still an ordinary WDK wallet home: it calls `wallet.generateMnemonic(12)`, `wallet.restoreWallet`, `wallet.unlock`, stores an ordinary phrase in React state, and exposes the create/restore/unlock controls. This is the highest-priority mobile UI/API migration target.
+- `packages/mobile/app/_layout.tsx` wraps the entire app in `WdkAppProvider`; this provider currently initializes the standard WDK wallet manager. Vault-only migration must remove the wallet-manager secret lifecycle and retain only an explicitly public-data / unsigned-transaction WDK boundary.
+- `packages/mobile/app/vault.tsx` is already a Vault status/acceptance screen and states the correct boundary, but it is currently a secondary screen alongside the ordinary wallet home.
+- `packages/mobile/src/security/vault-native-engine.ts`, `VaultV2CreateFlow.tsx`, and `VaultV2RestoreFlow.tsx` are Vault-native bridge/flow scaffolds. They pass only session IDs and public descriptors across JS; they still depend on a native module that is unavailable and must remain fail-closed.
+- `packages/mobile/src/config/wdk.ts` defines public testnet endpoints and network identity checks. This public-chain configuration can be retained after removing WDK mnemonic wallet management, subject to unsigned-transaction-only boundary review.
+
+The mobile home and root provider must be included in the removal plan; deleting only the legacy web wallet UI would leave ordinary BIP-39 wallet creation and recovery active in the primary Android/iOS product.
