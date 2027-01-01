@@ -1,0 +1,179 @@
+//! NXMS V2 fixed 56-byte / 41-word frame codec.
+//!
+//! This module only converts a fixed-size public frame to/from 11-bit wordlist
+//! indices. It does not implement Shamir, commitment hashing, dictionary lookup,
+//! entropy generation, or Vault sessions. The dictionary is supplied by the
+//! platform packaging layer and MUST be selected by an explicit version ID.
+//! No secret operation is enabled by this codec alone.
+
+pub const NXMS_V2_FRAME_BYTES: usize = 56;
+pub const NXMS_V2_WORD_BITS: usize = 11;
+pub const NXMS_V2_WORD_COUNT: usize = 41;
+pub const NXMS_V2_INDEX_LIMIT: u16 = 1 << NXMS_V2_WORD_BITS;
+pub const NXMS_V2_SHARE_BYTES: usize = 32;
+pub const NXMS_V2_COMMITMENT_BYTES: usize = 16;
+pub const NXMS_V2_HEADER_BYTES: usize = 4;
+
+/// Canonical 56-byte frame: revision, k, n, x, 32-byte share, 16-byte set commitment.
+/// There is no standalone checksum; recovery validates the commitment and every
+/// supplied share against the reconstructed polynomial before creating a session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NxmsV2ShareFrame {
+    pub revision: u8,
+    pub threshold: u8,
+    pub total_shares: u8,
+    pub coordinate: u8,
+    pub share: [u8; NXMS_V2_SHARE_BYTES],
+    pub commitment: [u8; NXMS_V2_COMMITMENT_BYTES],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameError {
+    InvalidRevision,
+    InvalidThreshold,
+    InvalidCoordinate,
+    InvalidIndex,
+    InvalidPadding,
+}
+
+impl NxmsV2ShareFrame {
+    pub fn to_bytes(self) -> Result<[u8; NXMS_V2_FRAME_BYTES], FrameError> {
+        self.validate()?;
+        let mut out = [0u8; NXMS_V2_FRAME_BYTES];
+        out[0] = self.revision;
+        out[1] = self.threshold;
+        out[2] = self.total_shares;
+        out[3] = self.coordinate;
+        out[4..36].copy_from_slice(&self.share);
+        out[36..56].copy_from_slice(&self.commitment);
+        Ok(out)
+    }
+
+    pub fn from_bytes(bytes: &[u8; NXMS_V2_FRAME_BYTES]) -> Result<Self, FrameError> {
+        let mut share = [0u8; NXMS_V2_SHARE_BYTES];
+        let mut commitment = [0u8; NXMS_V2_COMMITMENT_BYTES];
+        share.copy_from_slice(&bytes[4..36]);
+        commitment.copy_from_slice(&bytes[36..56]);
+        let frame = Self {
+            revision: bytes[0],
+            threshold: bytes[1],
+            total_shares: bytes[2],
+            coordinate: bytes[3],
+            share,
+            commitment,
+        };
+        frame.validate()?;
+        Ok(frame)
+    }
+
+    fn validate(&self) -> Result<(), FrameError> {
+        if self.revision != 2 {
+            return Err(FrameError::InvalidRevision);
+        }
+        if self.threshold < 2 || self.total_shares < self.threshold {
+            return Err(FrameError::InvalidThreshold);
+        }
+        if self.coordinate == 0 || self.coordinate > self.total_shares {
+            return Err(FrameError::InvalidCoordinate);
+        }
+        Ok(())
+    }
+}
+
+/// Pack exactly 448 frame bits into 41 big-endian 11-bit indices.
+/// The final three low-order bits are canonical zero padding.
+pub fn encode_41_words(frame: &[u8; NXMS_V2_FRAME_BYTES]) -> [u16; NXMS_V2_WORD_COUNT] {
+    let mut words = [0u16; NXMS_V2_WORD_COUNT];
+    for bit_index in 0..(NXMS_V2_FRAME_BYTES * 8) {
+        let bit = (frame[bit_index / 8] >> (7 - (bit_index % 8))) & 1;
+        let word_index = bit_index / NXMS_V2_WORD_BITS;
+        let bit_in_word = bit_index % NXMS_V2_WORD_BITS;
+        words[word_index] |= (bit as u16) << (NXMS_V2_WORD_BITS - 1 - bit_in_word);
+    }
+    words
+}
+
+/// Decode 41 big-endian 11-bit indices into exactly 56 bytes.
+/// Rejects out-of-range indices and non-zero three-bit terminal padding.
+pub fn decode_41_words(words: &[u16; NXMS_V2_WORD_COUNT]) -> Result<[u8; NXMS_V2_FRAME_BYTES], FrameError> {
+    if words.iter().any(|&word| word >= NXMS_V2_INDEX_LIMIT) {
+        return Err(FrameError::InvalidIndex);
+    }
+    if (words[NXMS_V2_WORD_COUNT - 1] & 0b111) != 0 {
+        return Err(FrameError::InvalidPadding);
+    }
+    let mut bytes = [0u8; NXMS_V2_FRAME_BYTES];
+    for bit_index in 0..(NXMS_V2_FRAME_BYTES * 8) {
+        let word_index = bit_index / NXMS_V2_WORD_BITS;
+        let bit_in_word = bit_index % NXMS_V2_WORD_BITS;
+        let bit = (words[word_index] >> (NXMS_V2_WORD_BITS - 1 - bit_in_word)) & 1;
+        bytes[bit_index / 8] |= (bit as u8) << (7 - (bit_index % 8));
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_frame() -> [u8; NXMS_V2_FRAME_BYTES] {
+        let mut frame = [0u8; NXMS_V2_FRAME_BYTES];
+        frame[0] = 2;
+        frame[1] = 2;
+        frame[2] = 3;
+        frame[3] = 1;
+        for (i, byte) in frame[4..].iter_mut().enumerate() {
+            *byte = (i as u8).wrapping_mul(37).wrapping_add(11);
+        }
+        frame
+    }
+
+    #[test]
+    fn fixed_frame_is_exactly_56_bytes_and_41_indices() {
+        let frame = sample_frame();
+        let words = encode_41_words(&frame);
+        assert_eq!(words.len(), 41);
+        assert_eq!(decode_41_words(&words).unwrap(), frame);
+        assert_eq!(words[40] & 0b111, 0);
+    }
+
+    #[test]
+    fn rejects_nonzero_terminal_padding() {
+        let mut words = encode_41_words(&sample_frame());
+        words[40] |= 1;
+        assert_eq!(decode_41_words(&words), Err(FrameError::InvalidPadding));
+    }
+
+    #[test]
+    fn rejects_indices_outside_2048_word_dictionary() {
+        let mut words = encode_41_words(&sample_frame());
+        words[7] = 2048;
+        assert_eq!(decode_41_words(&words), Err(FrameError::InvalidIndex));
+    }
+
+    #[test]
+    fn frame_header_and_share_coordinates_are_validated() {
+        let mut bytes = sample_frame();
+        assert!(NxmsV2ShareFrame::from_bytes(&bytes).is_ok());
+        bytes[0] = 1;
+        assert_eq!(NxmsV2ShareFrame::from_bytes(&bytes), Err(FrameError::InvalidRevision));
+        bytes[0] = 2;
+        bytes[3] = 0;
+        assert_eq!(NxmsV2ShareFrame::from_bytes(&bytes), Err(FrameError::InvalidCoordinate));
+    }
+
+    #[test]
+    fn frame_round_trip_preserves_share_and_commitment_bytes() {
+        let mut share = [0u8; NXMS_V2_SHARE_BYTES];
+        let mut commitment = [0u8; NXMS_V2_COMMITMENT_BYTES];
+        for i in 0..share.len() { share[i] = i as u8; }
+        for i in 0..commitment.len() { commitment[i] = (255 - i) as u8; }
+        let frame = NxmsV2ShareFrame {
+            revision: 2, threshold: 3, total_shares: 5, coordinate: 4, share, commitment,
+        };
+        let bytes = frame.to_bytes().unwrap();
+        assert_eq!(NxmsV2ShareFrame::from_bytes(&bytes).unwrap(), frame);
+        let words = encode_41_words(&bytes);
+        assert_eq!(decode_41_words(&words).unwrap(), bytes);
+    }
+}
