@@ -1,3 +1,5 @@
+> **Historical/legacy only:** This document is not the current NovaX Vault protocol. NXMS-1 is retained solely for read-only recovery compatibility. New Vault shares must use the authoritative NXMS V2 fixed 56-byte / exactly 41-word frame and rotated dictionary. Do not enable NXMS-1 issuance.
+
 # NovaX Native Vault Mnemonic Standard (NXMS-1)
 Status: implementation draft; fixed dictionary and WDK adapter committed; NOT production-approved.
 
@@ -15,7 +17,7 @@ NXMS-1 is the NovaX-only mnemonic transport encoding for opaque Tether WDK Shami
 - Phrase display defaults masked; reveal is user-triggered and transient.
 - Never display private keys, raw WDK hex, or xprv values.
 
-## NXMS-1 encoding draft
+## NXMS-1 — legacy recovery format (superseded) encoding draft
 1. Input is the complete byte-aligned WDK share payload, represented internally as hex only at the WDK adapter boundary.
 2. Append the first four bytes of SHA-256(payload) as a transcription-error checksum.
 3. Interpret the framed byte stream as consecutive 11-bit big-endian indices.
