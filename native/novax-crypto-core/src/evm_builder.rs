@@ -131,7 +131,7 @@ pub fn build_unsigned_eip1559(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evm_parser::{parse_unsigned_eip1559, EvmParseError};
+    use crate::evm_parser::parse_unsigned_eip1559;
 
     fn fixture(chain_id: u64) -> EvmUnsignedTransaction {
         EvmUnsignedTransaction {
@@ -180,6 +180,7 @@ mod tests {
     fn fixed_native_transfer_encoding_is_stable() {
         let encoded = build_unsigned_eip1559(&fixture(11155111)).unwrap();
         assert_eq!(encoded[0], 0x02);
-        assert_eq!(parse_unsigned_eip1559(&encoded, 11155111, 0).unwrap_err(), EvmParseError::UnsupportedType);
+        let parsed = parse_unsigned_eip1559(&encoded, 11155111, 0).unwrap();
+        assert_eq!(parsed.facts().amount_atomic, "1");
     }
 }
