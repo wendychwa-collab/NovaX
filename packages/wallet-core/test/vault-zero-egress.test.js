@@ -40,7 +40,7 @@ test('JavaScript Vault create and restore flows never accept or hold secret phra
  const restore=loaded.find(([name])=>name==='mobile restore flow')[1]
  const bridge=loaded.find(([name])=>name==='native bridge wrapper')[1]
  assert.match(create,/vaultNativeEngine\.getNextShare/)
- assert.match(create,/view\.completed===true/)
+ assert.match(create,/view\.completed!==true/)
  assert.doesNotMatch(create,/\.phrase|phrase\s*:|createVaultShamirV2|TextInput/)
  assert.match(restore,/beginRestoreFromOriginalShares/)
  assert.doesNotMatch(restore,/\.phrase|phrase\s*:|restoreVaultShamirV2|TextInput|Uint8Array/)
