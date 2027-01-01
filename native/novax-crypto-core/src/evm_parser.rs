@@ -1,0 +1,237 @@
+//! Strict parser for unsigned EIP-1559 transactions (Ethereum and BNB).
+//! Unsupported legacy, access-list-only, blob and signed transaction forms fail closed.
+
+use sha3::{Digest, Keccak256};
+use crate::transaction_pipeline::{ParsedTransaction, ReviewError, TransactionChain, TransactionFacts};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum EvmParseError {
+    UnsupportedType,
+    MalformedRlp,
+    NonCanonicalRlp,
+    InvalidField,
+    WrongChainId,
+    FeeCapBelowPriorityFee,
+    Overflow,
+    Review(ReviewError),
+}
+impl From<ReviewError> for EvmParseError {
+    fn from(value: ReviewError) -> Self { Self::Review(value) }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RlpValue {
+    Bytes(Vec<u8>),
+    List(Vec<RlpValue>),
+}
+
+fn read_len(data: &[u8], offset: usize, count: usize) -> Result<(usize, usize), EvmParseError> {
+    if count == 0 || count > core::mem::size_of::<usize>() || offset.checked_add(count).filter(|e| *e <= data.len()).is_none() {
+        return Err(EvmParseError::MalformedRlp);
+    }
+    if data[offset] == 0 { return Err(EvmParseError::NonCanonicalRlp); }
+    let mut len = 0usize;
+    for b in &data[offset..offset + count] {
+        len = len.checked_mul(256).and_then(|v| v.checked_add(*b as usize)).ok_or(EvmParseError::Overflow)?;
+    }
+    Ok((len, offset + count))
+}
+
+fn parse_rlp(data: &[u8], offset: usize, depth: usize) -> Result<(RlpValue, usize), EvmParseError> {
+    if depth > 8 || offset >= data.len() { return Err(EvmParseError::MalformedRlp); }
+    let prefix = data[offset];
+    if prefix <= 0x7f { return Ok((RlpValue::Bytes(vec![prefix]), offset + 1)); }
+    if prefix <= 0xb7 {
+        let len = (prefix - 0x80) as usize;
+        let start = offset + 1;
+        let end = start.checked_add(len).filter(|e| *e <= data.len()).ok_or(EvmParseError::MalformedRlp)?;
+        if len == 1 && data[start] < 0x80 { return Err(EvmParseError::NonCanonicalRlp); }
+        return Ok((RlpValue::Bytes(data[start..end].to_vec()), end));
+    }
+    if prefix <= 0xbf {
+        let count = (prefix - 0xb7) as usize;
+        let (len, start) = read_len(data, offset + 1, count)?;
+        if len < 56 { return Err(EvmParseError::NonCanonicalRlp); }
+        let end = start.checked_add(len).filter(|e| *e <= data.len()).ok_or(EvmParseError::MalformedRlp)?;
+        return Ok((RlpValue::Bytes(data[start..end].to_vec()), end));
+    }
+    let (payload_start, payload_end) = if prefix <= 0xf7 {
+        let start = offset + 1;
+        let end = start.checked_add((prefix - 0xc0) as usize).filter(|e| *e <= data.len()).ok_or(EvmParseError::MalformedRlp)?;
+        (start, end)
+    } else {
+        let count = (prefix - 0xf7) as usize;
+        let (len, start) = read_len(data, offset + 1, count)?;
+        if len < 56 { return Err(EvmParseError::NonCanonicalRlp); }
+        let end = start.checked_add(len).filter(|e| *e <= data.len()).ok_or(EvmParseError::MalformedRlp)?;
+        (start, end)
+    };
+    let mut items = Vec::new();
+    let mut cursor = payload_start;
+    while cursor < payload_end {
+        let (item, next) = parse_rlp(data, cursor, depth + 1)?;
+        if next <= cursor || next > payload_end { return Err(EvmParseError::MalformedRlp); }
+        items.push(item);
+        cursor = next;
+    }
+    if cursor != payload_end { return Err(EvmParseError::MalformedRlp); }
+    Ok((RlpValue::List(items), payload_end))
+}
+
+fn bytes(value: &RlpValue) -> Result<&[u8], EvmParseError> {
+    match value { RlpValue::Bytes(v) => Ok(v), _ => Err(EvmParseError::InvalidField) }
+}
+fn list(value: &RlpValue) -> Result<&[RlpValue], EvmParseError> {
+    match value { RlpValue::List(v) => Ok(v), _ => Err(EvmParseError::InvalidField) }
+}
+fn integer(value: &RlpValue, max_len: usize) -> Result<&[u8], EvmParseError> {
+    let v = bytes(value)?;
+    if v.len() > max_len || v.first() == Some(&0) { return Err(EvmParseError::NonCanonicalRlp); }
+    Ok(v)
+}
+fn as_u64(value: &[u8]) -> Result<u64, EvmParseError> {
+    if value.len() > 8 { return Err(EvmParseError::Overflow); }
+    Ok(value.iter().fold(0u64, |acc, b| (acc << 8) | *b as u64))
+}
+fn decimal_from_be(bytes: &[u8]) -> String {
+    let mut digits = vec![0u8];
+    for byte in bytes {
+        let mut carry = *byte as u32;
+        for digit in &mut digits {
+            let v = (*digit as u32) * 256 + carry;
+            *digit = (v % 10) as u8;
+            carry = v / 10;
+        }
+        while carry > 0 { digits.push((carry % 10) as u8); carry /= 10; }
+    }
+    digits.iter().rev().map(|d| char::from(b'0' + *d)).collect()
+}
+fn decimal_mul(a: &str, b: &str) -> Result<String, EvmParseError> {
+    if a.len() + b.len() > 158 { return Err(EvmParseError::Overflow); }
+    let aa: Vec<u32> = a.bytes().rev().map(|x| (x - b'0') as u32).collect();
+    let bb: Vec<u32> = b.bytes().rev().map(|x| (x - b'0') as u32).collect();
+    let mut out = vec![0u32; aa.len() + bb.len() + 1];
+    for (i, x) in aa.iter().enumerate() { for (j, y) in bb.iter().enumerate() { out[i+j] += x*y; } }
+    for i in 0..out.len()-1 { let carry=out[i]/10; out[i]%=10; out[i+1]+=carry; }
+    while out.len()>1 && out.last()==Some(&0) { out.pop(); }
+    Ok(out.iter().rev().map(|d| char::from(b'0' + *d as u8)).collect())
+}
+fn validate_access_list(value: &RlpValue) -> Result<(), EvmParseError> {
+    for entry in list(value)? {
+        let pair = list(entry)?;
+        if pair.len() != 2 || bytes(&pair[0])?.len() != 20 { return Err(EvmParseError::InvalidField); }
+        for key in list(&pair[1])? { if bytes(key)?.len() != 32 { return Err(EvmParseError::InvalidField); } }
+    }
+    Ok(())
+}
+fn encode_length(prefix_short: u8, prefix_long: u8, len: usize, out: &mut Vec<u8>) {
+    if len < 56 { out.push(prefix_short + len as u8); }
+    else {
+        let be = len.to_be_bytes();
+        let first = be.iter().position(|b| *b != 0).unwrap_or(be.len()-1);
+        let raw = &be[first..];
+        out.push(prefix_long + raw.len() as u8);
+        out.extend_from_slice(raw);
+    }
+}
+fn encode_rlp_bytes(value: &[u8], out: &mut Vec<u8>) {
+    if value.len()==1 && value[0]<0x80 { out.push(value[0]); }
+    else { encode_length(0x80,0xb7,value.len(),out); out.extend_from_slice(value); }
+}
+fn encode_rlp_list(items: &[&[u8]]) -> Vec<u8> {
+    let mut payload=Vec::new();
+    for item in items { encode_rlp_bytes(item,&mut payload); }
+    let mut out=Vec::new();
+    encode_length(0xc0,0xf7,payload.len(),&mut out);
+    out.extend_from_slice(&payload);
+    out
+}
+
+/// Parse a canonical unsigned type-2 EIP-1559 transaction. `expected_chain_id`
+/// is 11155111 for Sepolia or 97 for BNB testnet. Signed and unsupported
+/// transaction envelopes are rejected rather than guessed.
+pub fn parse_unsigned_eip1559(
+    payload: &[u8],
+    expected_chain_id: u64,
+    account_index: u32,
+) -> Result<ParsedTransaction, EvmParseError> {
+    if payload.first()!=Some(&0x02) { return Err(EvmParseError::UnsupportedType); }
+    if !matches!(expected_chain_id, 11155111 | 97) { return Err(EvmParseError::WrongChainId); }
+    let (root,end)=parse_rlp(&payload[1..],0,0)?;
+    if end != payload.len()-1 { return Err(EvmParseError::MalformedRlp); }
+    let fields=list(&root)?;
+    if fields.len()!=9 { return Err(EvmParseError::InvalidField); }
+    let chain=as_u64(integer(&fields[0],8)?)?;
+    if chain!=expected_chain_id { return Err(EvmParseError::WrongChainId); }
+    let nonce=integer(&fields[1],32)?;
+    let priority=integer(&fields[2],32)?;
+    let max_fee=integer(&fields[3],32)?;
+    let gas=integer(&fields[4],32)?;
+    let to=bytes(&fields[5])?;
+    if to.len()!=20 { return Err(EvmParseError::InvalidField); }
+    let value=integer(&fields[6],32)?;
+    let _data=bytes(&fields[7])?;
+    validate_access_list(&fields[8])?;
+    let priority_dec=decimal_from_be(priority);
+    let max_fee_dec=decimal_from_be(max_fee);
+    if decimal_cmp(&max_fee_dec,&priority_dec)<0 { return Err(EvmParseError::FeeCapBelowPriorityFee); }
+    let amount_atomic=decimal_from_be(value);
+    let gas_dec=decimal_from_be(gas);
+    let fee_atomic=decimal_mul(&max_fee_dec,&gas_dec)?;
+    // Re-encode the nine canonical fields to construct the exact EIP-1559
+    // signing preimage: 0x02 || RLP([chain_id, nonce, tip, fee, gas, to, value, data, access_list]).
+    let mut encoded_fields=Vec::new();
+    for field in fields { encoded_fields.push(encode_value(field)?); }
+    let encoded_payload=encode_list_encoded(&encoded_fields);
+    let mut signing_preimage=Vec::with_capacity(encoded_payload.len()+1);
+    signing_preimage.push(0x02);
+    signing_preimage.extend_from_slice(&encoded_payload);
+    let digest:[u8;32]=Keccak256::digest(&signing_preimage).into();
+    let mut replay_context=Vec::with_capacity(nonce.len()+8);
+    replay_context.extend_from_slice(&chain.to_be_bytes());
+    replay_context.extend_from_slice(nonce);
+    let chain_kind=if chain==11155111 { TransactionChain::Ethereum } else { TransactionChain::BnbSmartChain };
+    let facts=TransactionFacts {
+        chain:chain_kind, network_id:chain, account_index, protocol_digest:digest,
+        recipient:to.to_vec(), amount_atomic, fee_atomic, replay_context,
+    };
+    ParsedTransaction::from_validated_facts(facts).map_err(Into::into)
+}
+fn decimal_cmp(a:&str,b:&str)->core::cmp::Ordering {
+    a.len().cmp(&b.len()).then_with(||a.as_bytes().cmp(b.as_bytes()))
+}
+fn encode_value(value:&RlpValue)->Result<Vec<u8>,EvmParseError>{
+    match value {
+        RlpValue::Bytes(b)=>{let mut o=Vec::new();encode_rlp_bytes(b,&mut o);Ok(o)}
+        RlpValue::List(items)=>{
+            let mut payload=Vec::new();
+            for item in items { payload.extend_from_slice(&encode_value(item)?); }
+            let mut out=Vec::new();encode_length(0xc0,0xf7,payload.len(),&mut out);out.extend_from_slice(&payload);Ok(out)
+        }
+    }
+}
+fn encode_list_encoded(items:&[Vec<u8>])->Vec<u8>{
+    let payload:Vec<u8>=items.iter().flat_map(|x|x.iter().copied()).collect();
+    let mut out=Vec::new();encode_length(0xc0,0xf7,payload.len(),&mut out);out.extend_from_slice(&payload);out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn decimal_conversion_and_multiplication_cover_large_values(){
+        assert_eq!(decimal_from_be(&[0x01,0x00]),"256");
+        assert_eq!(decimal_mul("21000000000","21000").unwrap(),"441000000000000");
+        assert_eq!(decimal_mul("0","999").unwrap(),"0");
+    }
+    #[test]
+    fn rejects_wrong_network_and_non_type2_payload(){
+        assert_eq!(parse_unsigned_eip1559(&[0x01],11155111,0).unwrap_err(),EvmParseError::UnsupportedType);
+        assert_eq!(parse_unsigned_eip1559(&[0x02],1,0).unwrap_err(),EvmParseError::WrongChainId);
+    }
+    #[test]
+    fn rejects_noncanonical_rlp_integer(){
+        let encoded=[0x02,0xc9,0x89,0x00,0x80,0x80,0x80,0x94,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x80,0x80,0xc0];
+        assert!(parse_unsigned_eip1559(&encoded,11155111,0).is_err());
+    }
+}
