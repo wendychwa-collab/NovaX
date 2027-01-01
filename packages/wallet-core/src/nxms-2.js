@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js'
-import { NXMS_1_WORDLIST } from './nxms-1-wordlist.js'
+import { NXMS_2_WORDLIST } from './nxms-2-wordlist.js'
 
 export const NXMS_2_SCHEME = 'NOVAX-NXMS-2'
 export const NXMS_2_VERSION = 2
@@ -8,7 +8,7 @@ export const NXMS_2_MAX_WORDS = 30
 export const NXMS_2_WORDLIST_ID = 'novax-nxms2-en-2048-v2'
 export const NXMS_2_WORDLIST_SHA256 = '8e85da62a38e85585b0b5e674036709f90c7db788243686d7ed8a074c54eb954'
 const CHECKSUM_BYTES = 4
-const WORDS = NXMS_1_WORDLIST
+const WORDS = NXMS_2_WORDLIST
 const wordlistDigest = sha256(new TextEncoder().encode(WORDS.join('\n') + '\n'))
 const actualWordlistFingerprint = Array.from(wordlistDigest, byte => byte.toString(16).padStart(2, '0')).join('')
 wordlistDigest.fill(0)
