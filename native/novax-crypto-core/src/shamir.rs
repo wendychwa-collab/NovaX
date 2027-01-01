@@ -363,19 +363,38 @@ mod tests {
 
     #[test]
     fn every_k_subset_recovers_the_same_root_and_full_set_commitment() {
-        for (k, n) in [(2u8, 3u8), (3, 5), (5, 7)] {
-            let root = fixture_root();
-            let coefficients = fixed_coefficients(k);
-            let shares = create_share_set_with_coefficients(&root, k, n, &coefficients).unwrap();
-            let indices: Vec<usize> = (0..shares.len()).collect();
-            let mut combos = Vec::new();
-            all_combinations(&indices, k as usize, 0, &mut Vec::new(), &mut combos);
-            for combo in combos {
-                let refs: Vec<&VaultShare> = combo.iter().map(|&i| &shares[i]).collect();
-                let restored = restore_share_set(&refs).unwrap();
-                assert_eq!(restored.0, root);
+        // Exhaust every threshold and every k-subset for all small n values.
+        // This exercises the complete combinatorial recovery surface without
+        // making CI exponential at the protocol maximum n=255.
+        for n in 2u8..=8 {
+            for k in 2u8..=n {
+                let root = fixture_root();
+                let coefficients = fixed_coefficients(k);
+                let shares = create_share_set_with_coefficients(&root, k, n, &coefficients).unwrap();
+                let indices: Vec<usize> = (0..shares.len()).collect();
+                let mut combos = Vec::new();
+                all_combinations(&indices, k as usize, 0, &mut Vec::new(), &mut combos);
+                for combo in combos {
+                    let refs: Vec<&VaultShare> = combo.iter().map(|&i| &shares[i]).collect();
+                    let restored = restore_share_set(&refs).unwrap();
+                    assert_eq!(restored.0, root, "failed recovery for k={k}, n={n}, subset={combo:?}");
+                }
             }
         }
+    }
+
+    #[test]
+    fn protocol_maximum_share_count_and_threshold_are_supported() {
+        let root = fixture_root();
+        let shares = create_share_set_with_coefficients(&root, 255, 255, &fixed_coefficients(255)).unwrap();
+        let all_refs: Vec<&VaultShare> = shares.iter().collect();
+        let restored = restore_share_set(&all_refs).unwrap();
+        assert_eq!(restored.0, root);
+
+        let minimum_threshold = create_share_set_with_coefficients(&root, 2, 255, &fixed_coefficients(2)).unwrap();
+        let edge_refs = [&minimum_threshold[0], &minimum_threshold[254]];
+        let restored = restore_share_set(&edge_refs).unwrap();
+        assert_eq!(restored.0, root);
     }
 
     #[test]
