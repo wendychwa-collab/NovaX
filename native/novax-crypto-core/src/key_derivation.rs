@@ -76,14 +76,22 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
     let path: DerivationPath = path_text.parse().map_err(|_| DerivationError::InvalidChildKey)?;
     // Scheme A: the 32-byte Vault root is supplied directly as the BIP-32 seed.
     // XPrv::derive_from_path applies the standard "Bitcoin seed" master HMAC.
-    let xprv = XPrv::derive_from_path(root, &path).map_err(|_| DerivationError::InvalidChildKey)?;
-    let point = xprv.private_key().verifying_key().to_encoded_point(false);
-    let compressed = xprv.private_key().verifying_key().to_encoded_point(true);
-    let mut compressed_out = [0u8; 33];
-    let mut uncompressed_out = [0u8; 65];
-    compressed_out.copy_from_slice(compressed.as_bytes());
-    uncompressed_out.copy_from_slice(point.as_bytes());
-    Ok((compressed_out, uncompressed_out))
+    // XPrv owns the derived secp256k1 signing key. Keep it in the smallest
+    // possible scope and explicitly drop it immediately after copying only
+    // the public points. k256 SigningKey zeroizes its secret scalar on Drop.
+    let public_points = {
+        let xprv = XPrv::derive_from_path(root, &path)
+            .map_err(|_| DerivationError::InvalidChildKey)?;
+        let point = xprv.private_key().verifying_key().to_encoded_point(false);
+        let compressed = xprv.private_key().verifying_key().to_encoded_point(true);
+        let mut compressed_out = [0u8; 33];
+        let mut uncompressed_out = [0u8; 65];
+        compressed_out.copy_from_slice(compressed.as_bytes());
+        uncompressed_out.copy_from_slice(point.as_bytes());
+        drop(xprv);
+        (compressed_out, uncompressed_out)
+    };
+    Ok(public_points)
 }
 
 fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], DerivationError> {
@@ -102,21 +110,24 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
     // All children in the frozen Solana path are hardened:
     // m/44'/501'/accountIndex'/0'.
     for index in [44u32, 501u32, account, 0u32] {
-        let mut data = [0u8; 37];
+        // Zeroizing covers every exit path, including HMAC setup failures.
+        let mut data = Zeroizing::new([0u8; 37]);
         data[0] = 0;
         data[1..33].copy_from_slice(key.as_ref());
         data[33..37].copy_from_slice(&(index | HARDENED).to_be_bytes());
         let mut child_mac = HmacSha512::new_from_slice(chain_code.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
-        child_mac.update(&data);
+        child_mac.update(data.as_ref());
         let mut child = child_mac.finalize().into_bytes();
         key.copy_from_slice(&child[..32]);
         chain_code.copy_from_slice(&child[32..]);
-        data.zeroize();
         child.zeroize();
+        // The data buffer is wiped on success and automatically on every error path.
     }
     let signing = Ed25519SigningKey::from_bytes(&*key);
-    Ok(signing.verifying_key().to_bytes())
+    let public = signing.verifying_key().to_bytes();
+    drop(signing); // ed25519-dalek clears the secret key on Drop when zeroize is enabled.
+    Ok(public)
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
