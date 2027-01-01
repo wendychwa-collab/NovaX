@@ -216,7 +216,9 @@ pub fn restore_share_set(
     }
 
     let mut canonical = Vec::new();
-    canonical.try_reserve_exact(total_shares as usize).map_err(|_| ShamirError::AllocationFailure)?;
+    reserve_canonical_shares(&mut canonical, total_shares as usize, &mut root_bytes, |buffer, additional| {
+        buffer.try_reserve_exact(additional).is_ok()
+    })?;
     for x in 1..=total_shares {
         canonical.push(VaultShare {
             threshold,
@@ -240,6 +242,23 @@ pub fn restore_share_set(
         return Err(ShamirError::CommitmentMismatch);
     }
     Ok(RootSecret(root_bytes))
+}
+
+
+/// Reserve the canonical recovery-share vector without leaving a reconstructed
+/// root in memory if allocation fails. The callback makes the failure path
+/// deterministic in unit tests; production uses Vec::try_reserve_exact.
+fn reserve_canonical_shares(
+    canonical: &mut Vec<VaultShare>,
+    additional: usize,
+    root_bytes: &mut [u8; ROOT_BYTES],
+    reserve: impl FnOnce(&mut Vec<VaultShare>, usize) -> bool,
+) -> Result<(), ShamirError> {
+    if !reserve(canonical, additional) {
+        root_bytes.zeroize();
+        return Err(ShamirError::AllocationFailure);
+    }
+    Ok(())
 }
 
 fn evaluate_polynomial(constant: u8, coefficients: &[u8], x: u8) -> u8 {
@@ -358,6 +377,21 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn canonical_share_allocation_failure_wipes_reconstructed_root() {
+        let mut root_bytes = [0xA5; ROOT_BYTES];
+        let mut canonical = Vec::new();
+        let result = reserve_canonical_shares(
+            &mut canonical,
+            255,
+            &mut root_bytes,
+            |_buffer, _additional| false,
+        );
+        assert_eq!(result, Err(ShamirError::AllocationFailure));
+        assert_eq!(root_bytes, [0u8; ROOT_BYTES]);
+        assert!(canonical.is_empty());
+    }
+
     fn root_and_share_drop_are_invoked_during_panic_unwind() {
         let roots_before = ROOT_SECRET_DROP_COUNT.load(Ordering::SeqCst);
         let shares_before = VAULT_SHARE_DROP_COUNT.load(Ordering::SeqCst);
