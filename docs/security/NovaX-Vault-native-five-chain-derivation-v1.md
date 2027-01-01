@@ -1,31 +1,27 @@
 # NovaX Vault V1 native five-chain derivation profile
 
-Status: **BLOCKED / NOT IMPLEMENTED**.
+Status: **FROZEN FOR IMPLEMENTATION — SCHEME A.** The complete normative profile is [NovaX Vault Derivation Profile v1 — Scheme A](./NovaX-Vault-derivation-profile-v1-SCHEME-A-FROZEN.md).
 
-## Why this proposal is blocked
+## Frozen root-to-master mapping
 
-The former HKDF-per-chain proposal in this file conflicts with the current vault-native-key-engine contract and NovaX five-chain derivation/signing profile:
-- The TypeScript contract and signing profile intentionally give Ethereum and BNB Smart Chain the same BIP-32 account path/address.
-- The withdrawn proposal derives separate HKDF outputs for Ethereum and BNB, which would produce different keys and addresses.
-- The exact mapping from the 32-byte NXMS Vault root to BIP-32 / SLIP-0010 master input has not been frozen consistently across all normative documents.
+- The 32-byte root reconstructed from the original NXMS V2 Shamir ceremony is passed directly as the seed message to standard BIP-32 master-key generation for secp256k1 chains. Standard BIP-32 uses HMAC-SHA512 with key `Bitcoin seed`.
+- The same 32-byte root is passed directly as the seed message to standard SLIP-0010 Ed25519 master-key generation for Solana. Standard SLIP-0010 uses HMAC-SHA512 with key `ed25519 seed`.
+- No per-chain HKDF or custom pre-derivation layer is permitted in v1.
+- ETH and BNB Smart Chain share coin type 60 and therefore the same account key/address for the same Vault/account index. Chain ID remains mandatory in transaction parsing and signing.
+- TRON uses coin type 195. Bitcoin v1 is testnet-only, BIP-84 coin type 1, native SegWit v0 P2WPKH. Solana uses SLIP-0010 Ed25519 coin type 501 and Devnet test acceptance.
 
-Do not implement the former HKDF construction, and do not silently select a replacement. This is a key-derivation protocol decision that must be resolved before five-chain KAT generation or any Vault address is created.
+## Frozen paths
 
-## Current shared constraints
+| Chain | Path | v1 policy |
+|---|---|---|
+| Ethereum | `m/44'/60'/{accountIndex}'/0/0` | Sepolia acceptance |
+| BNB Smart Chain | `m/44'/60'/{accountIndex}'/0/0` | Testnet chain ID 97 |
+| TRON | `m/44'/195'/{accountIndex}'/0/0` | Shasta acceptance |
+| Bitcoin | `m/84'/1'/{accountIndex}'/0/0` | Testnet only |
+| Solana | `m/44'/501'/{accountIndex}'/0'` | Devnet acceptance |
 
-- NovaX is Vault-only. There is no ordinary BIP-39 wallet feature in this product.
-- Vault recovery is exclusively the original NXMS V2 Shamir k-of-n share set.
-- Root, shares, child private keys and payment authorization remain native-only.
-- The currently defined path identifiers are recorded in the TypeScript native key-engine contract and the five-chain derivation/signing profile; they remain profile proposals until root-to-master derivation is frozen.
-- Five-chain transaction parsing, signing and verification are not implemented. The Rust address and signing ABI functions remain closed.
+## Implementation status
 
-## Required resolution
+This is a frozen protocol decision, **not an implementation claim**. The Rust C ABI address derivation and transaction signing functions remain unimplemented; `nx_core_is_available()` remains fail-closed. No production address, signature, testnet transfer or mobile app release may be accepted until reviewed dependencies, independent KATs, negative tests, Rust implementation, Android JNI and iOS Swift FFI parity, Vault UI, authorization, Shield/WDK integration and internal security gates all pass.
 
-Before implementation, freeze one consistent specification for:
-1. Root-to-BIP-32 master seed construction for secp256k1 chains.
-2. Root-to-SLIP-0010 master seed construction for Solana.
-3. Whether ETH and BNB share identical key/address derivation (the current contract says yes).
-4. Bitcoin testnet-only path/network binding.
-5. Exact chain-specific transaction signing formats and KAT provenance.
-
-Until this is resolved, no five-chain derivation code, addresses, signatures or testnet transfers may be marked accepted.
+No ordinary BIP-39 wallet functionality is part of NovaX. Vault recovery remains exclusively the original same-ceremony NXMS V2 Shamir shares meeting the original threshold. No external cryptographic audit is required by the current product direction; internal findings and evidence remain release blockers.
