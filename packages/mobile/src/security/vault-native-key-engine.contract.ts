@@ -11,9 +11,9 @@ export type VaultNetworkId=
  |'bip122:000000000933ea01ad0ee984209779ba'
  |'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 export type VaultPublicDescriptor=Readonly<{
- scheme:'NOVAX-NXMS-2';version:2;wordlistId:'novax-nxms2-en-2048-v2'
+ scheme:'NOVAX-NXMS-2';version:2;wordlistId:string
  shareSetId:string;threshold:number;totalShares:number;shareIndex:number
- byteLength:number;wordCount:number;rootCommitment:string
+ byteLength:56;wordCount:41;rootCommitment:string
 }>
 /** Public-only acknowledgement returned after native UI has shown one share. */
 export type NativeVaultShareView=Readonly<{descriptor:VaultPublicDescriptor;completed:true}>
