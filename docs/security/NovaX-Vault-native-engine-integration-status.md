@@ -40,3 +40,42 @@ Do not change `isAvailable=false` until the native implementations, test vectors
 - Latest branch commit: `55198a517318906a000902c4cfdc27feb92a770e`. Android/iOS platform CI was queued at the time of this update; no passing result is claimed.
 
 The next implementation milestone remains native-only share ceremony and original-share restore backed by a cryptographically reviewed and pinned primitive. Do not implement a JavaScript fallback to make the screen appear functional.
+
+## 2027-01-01 focused delivery tracks
+
+The implementation work is now restricted to three end-to-end deliverables:
+
+### A. Kotlin and Swift native Shamir engine
+
+Required native implementation (still NOT implemented):
+- Generate an independent Vault root and original k-of-n Shamir share set natively.
+- Present each share in a native-only, forward-only three-stage ceremony; no phrase bytes/text may cross the JS bridge.
+- Restore only from the same original share-set descriptors and the original threshold; reject mixed sets, duplicates, tampering, insufficient shares and ordinary BIP-39 input.
+- Support cross-device recovery by entering the original share mnemonics on the destination device; no cloud, password, BIP-39 or device-key substitute.
+- Clear native secret memory and abort on background, cancellation, timeout or failed confirmation.
+
+### B. Five-chain native key fusion
+
+Required native implementation (still NOT implemented):
+- Native HKDF-SHA-512 and chain-specific derivation for Ethereum, BNB, TRON, Bitcoin and Solana.
+- Independently verify address vectors and network identity for every supported chain.
+- Sign locally in native code; only public addresses and signed transaction artifacts may leave the native boundary.
+- BNB must retain its independent derivation domain; Bitcoin must use the correct mainnet/testnet coin type and address format.
+- Do not use JavaScript crypto or expose WDK keyPair/private-key material as a fallback.
+
+### C. Shield-to-Vault signing and broadcast
+
+Required native/security implementation (still NOT implemented):
+- Pin the production Shield verification public key in both native apps and verify the receipt signature natively.
+- Bind the receipt to exact canonical unsigned payload digest, chain, network, account and short expiry; reject replay and mismatches.
+- Collect the three password segments in native UI for one reviewed transaction only; they cannot unlock or recover Vault.
+- Sign only the exact reviewed digest; broadcast only the resulting native-signed artifact after user authorization.
+
+### Incremental integration added in this commit
+
+- Added `broadcastVaultSignedArtifact()` as the single typed post-signing gateway entry point. It validates the public signed-artifact envelope and frozen test-network identity before invoking the configured chain gateway, and validates the returned transaction ID.
+- This is an integration boundary, not a live WDK adapter, KMS key, native pinned-key verifier, or production broadcast implementation.
+
+### Release gate
+
+All three tracks remain blocked for real-asset use. Do not set native `isAvailable=true` until the native implementations, cross-platform vectors, adversarial tests, Android/iOS device drills, secret-egress review and independent security audit pass. Testnet-only until then.
