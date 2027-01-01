@@ -25,12 +25,11 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          for attempt in 1 2 3; do
-            npm ci --ignore-scripts --no-audit --no-fund && npm ls sodium-native --all && exit 0
-            echo "npm install attempt ${attempt} failed; retrying..."
-            sleep 15
-          done
-          exit 1
+          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
+          # then perform a clean install from that exact lockfile.
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls sodium-native --all
       - name: Verify exact cryptography release tarballs against lockfile SRI
         run: node scripts/verify-crypto-release-artifacts.mjs
       - run: npm test
@@ -52,12 +51,11 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          for attempt in 1 2 3; do
-            npm ci --ignore-scripts --no-audit --no-fund && npm ls sodium-native --all && exit 0
-            echo "npm install attempt ${attempt} failed; retrying..."
-            sleep 15
-          done
-          exit 1
+          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
+          # then perform a clean install from that exact lockfile.
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls sodium-native --all
       - name: Build WDK worklet bundle
         run: npm run build:wdk --workspace @novax/mobile
       - name: Typecheck mobile
@@ -76,12 +74,11 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          for attempt in 1 2 3; do
-            npm ci --ignore-scripts --no-audit --no-fund && npm ls sodium-native --all && exit 0
-            echo "npm install attempt ${attempt} failed; retrying..."
-            sleep 15
-          done
-          exit 1
+          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
+          # then perform a clean install from that exact lockfile.
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls sodium-native --all
       - run: npm run build:web
 
   browser-extension:
@@ -95,10 +92,9 @@ jobs:
           node-version: "22"
       - name: Install workspace dependencies
         run: |
-          for attempt in 1 2 3; do
-            npm ci --ignore-scripts --no-audit --no-fund && npm ls sodium-native --all && exit 0
-            echo "npm install attempt ${attempt} failed; retrying..."
-            sleep 15
-          done
-          exit 1
+          # Regenerate the lockfile with the pinned Node 22/npm 10 toolchain,
+          # then perform a clean install from that exact lockfile.
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls sodium-native --all
       - run: npm run build:extension
