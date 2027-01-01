@@ -22,7 +22,7 @@ class NovaXVaultKeyEngineModule : Module() {
     Constants("isAvailable" to false)
     OnActivityEntersBackground {
       // Drop all in-memory roots and shares before the app is backgrounded.
-      NativeVaultRustBridge.lockAllSessions()
+      NovaXVaultNativeAccess.lockAllSessions()
     }
     AsyncFunction("beginCreateShares") { _: Map<String, Any?> -> unavailableMap() }
     AsyncFunction("getNextShare") { _: Map<String, Any?> -> unavailableNullableMap() }
