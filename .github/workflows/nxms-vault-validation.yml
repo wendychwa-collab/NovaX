@@ -54,8 +54,20 @@ jobs:
       - run: npm run build:wdk --workspace @novax/mobile
       - run: npx expo prebuild --platform android --no-install
         working-directory: packages/mobile
-      - run: chmod +x gradlew && ./gradlew assembleDebug
+      - name: Compile Android debug application (retry transient Maven throttling)
         working-directory: packages/mobile/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon assembleDebug; then exit 0; fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "Gradle attempt ${attempt} failed; waiting 30s before retry (dependency repositories may be throttling)."
+              sleep 30
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: novax-android-debug-apk
