@@ -66,6 +66,10 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install locked mobile workspace dependencies
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Run Shield advisory-only policy regression tests
+        run: npm test --workspace @novax/shield
+      - name: Typecheck mobile transaction and native-boundary contracts
+        run: npm run typecheck --workspace @novax/mobile
       - name: Generate the Android native project without building an app
         working-directory: packages/mobile
         run: npx expo prebuild --platform android --no-install
