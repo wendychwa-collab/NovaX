@@ -87,3 +87,17 @@ These NovaX product-security rules apply to the SLIP-0039 share/mnemonic UX with
 6. **Recovery separation:** The per-share viewing challenge is a local backup-viewing safeguard, not a substitute for SLIP-0039 threshold recovery. Actual Vault recovery still requires the standard threshold of valid SLIP-0039 shares and the NovaX empty-Passphrase profile. The three-segment credential does not replace shares for recovery.
 
 Implementation must define how the seven-day lock is anchored and persisted securely across device restart, clock rollback, reinstall, and device migration. Do not rely solely on a mutable wall clock; use a tamper-resistant time source where available and fail safely if time integrity cannot be established. Provide a reviewed recovery/support policy for device loss and clock failure without weakening the lock through a hidden bypass. These are mandatory design/acceptance requirements; the current documentation scaffold does not mean they are implemented or tested.
+
+
+## Five-chain just-in-time signing confirmation
+
+The NovaX three-segment credential is the user's **just-in-time confirmation factor at the moment an outbound transaction is authorized for signing**. This rule applies consistently to all five supported chains: Ethereum (ETH), BNB Chain (BNB), TRON (TRX/TRC-20), Bitcoin (BTC), and Solana (SOL).
+
+- After the user reviews the transaction details, require the user to enter all three credential segments as the final authorization step immediately before native signing. Do not treat an earlier login, Vault unlock, share-view challenge, or session authentication as transaction-signing approval.
+- The native Rust verifier validates the three segments and creates a one-time, short-lived authorization bound to the exact transaction digest and its full security-relevant context: chain/network, account, destination, asset or contract, amount, fee/fee limits, nonce or UTXO inputs/blockhash as applicable, calldata/message, and operation type.
+- The native signer may sign only that exact authorized transaction. Any change to transaction bytes or security-relevant fields after credential verification invalidates authorization and requires the user to review and confirm again.
+- Consume authorization once; reject replay, duplicate submission, stale approvals, chain/network switching, account switching, and post-authorization mutation. Do not cache the credential or reuse one confirmation for multiple transactions.
+- The three-segment credential is not itself a blockchain signature, private key, seed, SLIP-0039 Passphrase, or Master Secret. The native Vault signer creates the chain-specific cryptographic signature using the Vault key after the just-in-time confirmation succeeds.
+- This is a signing-confirmation requirement for outbound transactions across the five chains. Read-only queries do not require it. Other protected operations must have their own explicitly defined authorization policy rather than inheriting transaction approval implicitly.
+
+This requirement is an approved product rule; it is not evidence that all five chain signing paths currently implement or pass it.
