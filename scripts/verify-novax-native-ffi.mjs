@@ -28,9 +28,9 @@ const FROZEN_NXMS_V3_DICTIONARY_SHA256 = 'b69f8a3c24127497c42a834d5f445a31623c62
 assert.equal(dictionaryFingerprint, FROZEN_NXMS_V3_DICTIONARY_SHA256, 'NXMS V3 dictionary fingerprint changed; protocol version and review required')
 
 const parseLegacyWords = (source, label) => {
-  const match = source.match(/const WORDS = `([\\s\\S]*?)`/)
+  const match = source.match(/const WORDS = `([\s\S]*?)`/)
   assert.ok(match, label + ' wordlist declaration was not found')
-  const words = match[1].trim().split(/\\s+/)
+  const words = match[1].trim().split(/\s+/)
   assert.equal(words.length, 2048, label + ' must contain 2048 words')
   assert.equal(new Set(words).size, 2048, label + ' must be unique')
   return new Set(words)
