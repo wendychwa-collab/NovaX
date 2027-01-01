@@ -46,3 +46,16 @@ test('native Vault module bridge never returns share words to JavaScript',async(
   assert.doesNotMatch(source,/sharePhrase|mnemonic|privateKey|rootKey|seedPhrase/)
  }
 })
+
+
+test('native signing requests correlate each chain with its own payload parser',async()=>{
+ const gateway=await readFile(new URL('../../mobile/src/security/vault-public-chain-gateway.ts',import.meta.url),'utf8')
+ const request=contract.slice(contract.indexOf('export type VaultTransactionRequest='),contract.indexOf('export type VaultSignedArtifact'))
+ assert.match(request,/chain:'ethereum'\|'bnb';payloadKind:'evm-transaction'/)
+ assert.match(request,/chain:'tron';payloadKind:'tron-transaction'/)
+ assert.match(request,/chain:'bitcoin';payloadKind:'bitcoin-psbt'/)
+ assert.match(request,/chain:'solana';payloadKind:'solana-transaction'/)
+ assert.doesNotMatch(request,/chain:VaultChain;[\\s\\S]*payloadKind:VaultTransactionPayloadKind/)
+ assert.match(gateway,/chain:'ethereum'\|'bnb';payloadKind:'evm-transaction'/)
+ assert.match(gateway,/chain:'bitcoin';payloadKind:'bitcoin-psbt'/)
+})
