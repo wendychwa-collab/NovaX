@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define NOVAX_CRYPTO_CORE_ABI_VERSION 2u
+#define NOVAX_CRYPTO_CORE_ABI_VERSION 3u
 
 typedef uint64_t nx_session_id;
 
@@ -16,6 +16,8 @@ typedef enum nx_status {
   NX_STATUS_OK = 0,
   NX_STATUS_INVALID_ARGUMENT = 1,
   NX_STATUS_SESSION_NOT_FOUND = 2,
+  NX_STATUS_BUFFER_TOO_SMALL = 3,
+  NX_STATUS_INTERNAL_ERROR = 4,
   NX_STATUS_NOT_IMPLEMENTED = 127
 } nx_status;
 
@@ -41,6 +43,22 @@ nx_status nx_vault_create_shamir_v2(
 
 nx_status nx_vault_restore_original_nxms_v2(
   const uint8_t *share_records, size_t share_records_len,
+  nx_session_id *out_session);
+
+/* Native-only secret UI APIs. A phrase is exactly 41 words (327 UTF-8 bytes),
+ * separated by single spaces. Multiple restore phrases are newline-separated.
+ * Never pass phrase buffers through JavaScript/React Native.
+ */
+nx_status nx_vault_copy_share_frame(
+  nx_session_id session, uint8_t coordinate,
+  uint8_t *out_frame, size_t *inout_len);
+
+nx_status nx_vault_copy_share_phrase(
+  nx_session_id session, uint8_t coordinate,
+  uint8_t *out_phrase, size_t *inout_len);
+
+nx_status nx_vault_restore_original_nxms_v2_phrases(
+  const uint8_t *phrase_records, size_t phrase_records_len,
   nx_session_id *out_session);
 
 /* Public outputs only. Private keys and roots are never returned by this ABI.
