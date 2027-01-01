@@ -109,19 +109,15 @@ jobs:
         shell: bash
         run: |
           cd packages/mobile/ios
-          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -print -quit)
-          if [[ -z "$workspace" ]]; then
-            echo "CocoaPods workspace not found; refusing to build the bare Xcode project."
+          project=$(find . -maxdepth 1 -name '*.xcodeproj' -print -quit)
+          if [[ -z "$project" ]]; then
+            echo "Expo application Xcode project not found."
+            find . -maxdepth 2 -name '*.xcodeproj' -print
             exit 1
           fi
-          scheme=$(xcodebuild -list -json -workspace "$workspace" | python3 -c 'import json,sys; schemes=json.load(sys.stdin)["workspace"]["schemes"]; app_schemes=[s for s in schemes if not s.startswith("Pods-")]; print(next((s for s in app_schemes if s.lower() in ("novax","novaxapp","mobile")), app_schemes[0] if app_schemes else ""))')
-          if [[ -z "$scheme" ]]; then
-            echo "No application scheme found in CocoaPods workspace."
-            xcodebuild -list -workspace "$workspace"
-            exit 1
-          fi
-          echo "Building application scheme: $scheme"
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          target="NovaXWallet"
+          echo "Building application target: $target from $project"
+          xcodebuild -project "$project" -target "$target" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Install and launch app in iOS Simulator
         shell: bash
         run: |
