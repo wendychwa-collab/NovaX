@@ -13,6 +13,7 @@ use crate::nxms_frame::{
 
 #[allow(dead_code)] // Protocol descriptor is selected by the native packaging layer.
 pub const NXMS_V3_DICTIONARY_ID: &str = "novax-nxms2-en-2048-v3";
+pub const NXMS_V3_DICTIONARY_DESCRIPTOR: &str = "NXMS2/novax-nxms2-en-2048-v3";
 pub const NXMS_V3_DICTIONARY_SIZE: usize = 2048;
 pub const NXMS_V3_WORD_LENGTH: usize = 7;
 
