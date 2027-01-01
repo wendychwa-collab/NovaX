@@ -80,12 +80,10 @@ export const NOVAX_VAULT_DERIVATION_PROFILES:Readonly<Record<VaultChain,VaultDer
 /** Public-only native core request contract. All mnemonic parsing, roots, shares, child private keys,
  * signing passwords and authorization state stay inside the platform-native implementation.
  */
-export type NativeCryptoSessionDomain='wallet-bip39'|'vault-nxms-v2'
-export type NativeCryptoPublicSession=Readonly<{sessionId:string;domain:NativeCryptoSessionDomain;profileVersion:'novax-derivation-v1'}>
+export type NativeCryptoPublicSession=Readonly<{sessionId:string;domain:'vault-nxms-v2';profileVersion:'novax-derivation-v1'}>
 export type NativeCryptoCapabilities=Readonly<{isAvailable:boolean;engineVersion:string;vectorSetId:string}>
 export interface NovaXNativeCryptoCore {
  getCapabilities():Promise<NativeCryptoCapabilities>
- beginWalletBip39Session():Promise<NativeCryptoPublicSession>
  beginVaultNxmsV2Session():Promise<NativeCryptoPublicSession>
  deriveAddress(input:Readonly<{sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;accountIndex:number}>):Promise<string>
  signAuthorizedTransaction(input:VaultTransactionRequest):Promise<VaultSignedArtifact>
