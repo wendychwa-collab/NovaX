@@ -97,13 +97,35 @@ struct VaultSession {
 
 const SESSION_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
 static SESSIONS: OnceLock<Mutex<HashMap<u64, VaultSession>>> = OnceLock::new();
+// A single native reaper enforces idle expiry even when the app makes no further
+// ABI calls. Mobile lifecycle callbacks still lock immediately on backgrounding.
+static SESSION_REAPER: OnceLock<bool> = OnceLock::new();
 
 fn sessions() -> &'static Mutex<HashMap<u64, VaultSession>> {
-    SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
+    let registry = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
+    SESSION_REAPER.get_or_init(|| {
+        std::thread::Builder::new()
+            .name("novax-vault-session-reaper".to_owned())
+            .spawn(|| loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let Some(registry) = SESSIONS.get() else { continue; };
+                if let Ok(mut sessions) = registry.lock() {
+                    purge_expired_sessions_at(&mut sessions, Instant::now());
+                }
+            })
+            .is_ok()
+    });
+    registry
 }
 
 fn purge_expired_sessions(registry: &mut HashMap<u64, VaultSession>) {
-    let now = Instant::now();
+    purge_expired_sessions_at(registry, Instant::now());
+}
+
+fn purge_expired_sessions_at(
+    registry: &mut HashMap<u64, VaultSession>,
+    now: Instant,
+) {
     registry.retain(|_, session| now.duration_since(session.last_activity) < SESSION_IDLE_TTL);
 }
 
@@ -692,7 +714,7 @@ mod tests {
             let mut registry = sessions().lock().unwrap();
             let entry = registry.get_mut(&session).unwrap();
             entry.last_activity = Instant::now() - SESSION_IDLE_TTL - Duration::from_secs(1);
-            purge_expired_sessions(&mut registry);
+            purge_expired_sessions_at(&mut registry, Instant::now());
             assert!(!registry.contains_key(&session));
         }
         let mut phrase = [0u8; 327];
@@ -703,6 +725,27 @@ mod tests {
         );
         phrase.zeroize();
         assert_eq!(nx_session_dispose(session), NxStatus::SessionNotFound);
+    }
+
+    #[test]
+    fn native_session_reaper_is_started_once_for_idle_expiry_without_abi_calls() {
+        let session = {
+            let (root, shares) = create_share_set(2, 2).unwrap();
+            insert_session(root, shares).unwrap()
+        };
+        {
+            let mut registry = sessions().lock().unwrap();
+            registry.get_mut(&session).unwrap().last_activity =
+                Instant::now() - SESSION_IDLE_TTL - Duration::from_secs(1);
+        }
+        assert_eq!(SESSION_REAPER.get(), Some(&true), "native idle reaper thread must start");
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let present = sessions().lock().unwrap().contains_key(&session);
+            if !present { break; }
+            assert!(Instant::now() < deadline, "idle session was not reaped without another ABI call");
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 
     #[test]
