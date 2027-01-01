@@ -13,9 +13,6 @@ const SOLANA_DEVNET_GENESIS='EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 const TRON_SHASTA_CHAIN_ID='0x94a9059e'
 const BITCOIN_TESTNET_GENESIS='000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943'
 
-export class ShieldConfirmationRequiredError extends Error {
-  constructor(reason){super(`NovaX Shield blocked signing: ${reason}`);this.name='ShieldConfirmationRequiredError';this.reason=reason}
-}
 async function rpcCall(url,method,params=[],fetchImpl=fetch){
   const response=await fetchImpl(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})
   if(!response.ok)throw new Error(`Testnet RPC check failed: HTTP ${response.status}`)
@@ -69,7 +66,7 @@ export function createShieldedAccount(account,chain,onShieldWarning,assessShield
         intent,
         assessRisk:assessShieldRisk,
         verifyReceipt:verifyShieldReceipt,
-        confirm:onShieldWarning,
+        onWarning:onShieldWarning,
         execute:()=>Reflect.apply(value,target,args)
       })
     }
