@@ -950,3 +950,18 @@ pub fn fuzz_nxms_v2_share_records(input: &[u8]) {
     refs.extend(shares.iter());
     let _ = restore_share_set(&refs);
 }
+
+
+/// Fuzz-only 41-index decoder. Input is exactly 82 bytes of big-endian u16
+/// word indices; successful decoding is followed by fixed-frame validation.
+#[cfg(feature = "fuzzing")]
+pub fn fuzz_nxms_v2_words(input: &[u8]) {
+    if input.len() != nxms_frame::NXMS_V2_WORD_COUNT * 2 { return; }
+    let mut words = [0u16; nxms_frame::NXMS_V2_WORD_COUNT];
+    for (index, chunk) in input.chunks_exact(2).enumerate() {
+        words[index] = u16::from_be_bytes([chunk[0], chunk[1]]);
+    }
+    if let Ok(frame) = nxms_frame::decode_41_words(&words) {
+        let _ = NxmsV2ShareFrame::from_bytes(&frame);
+    }
+}
