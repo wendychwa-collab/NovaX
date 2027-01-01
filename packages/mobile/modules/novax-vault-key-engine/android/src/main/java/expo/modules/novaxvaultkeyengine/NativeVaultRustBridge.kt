@@ -8,6 +8,7 @@ package expo.modules.novaxvaultkeyengine
  * module remains fail-closed until all cross-platform release gates pass.
  */
 internal object NativeVaultRustBridge {
+  const val DICTIONARY_DESCRIPTOR = "NXMS2/novax-nxms2-en-2048-v3"
   init {
     System.loadLibrary("novax_vault_jni")
   }
