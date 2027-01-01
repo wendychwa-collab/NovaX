@@ -325,6 +325,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.4",
  "hmac",
+ "k256",
  "ripemd",
  "sha2",
  "sha3",
