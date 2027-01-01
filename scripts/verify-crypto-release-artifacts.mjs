@@ -25,7 +25,7 @@ let failed = false
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
   if (result.status !== 0) throw new Error(result.stderr || result.stdout || \`\${command} exited \${result.status}\`)
-  return result.stdout.trim()
+  return result.stdout
 }
 
 try {
