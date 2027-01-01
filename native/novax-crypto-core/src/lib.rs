@@ -59,6 +59,9 @@ pub extern "C" fn nx_vault_create_shamir_v2(
     _total_shares: u8,
     _out_session: *mut u64,
 ) -> NxStatus {
+    if _threshold < 2 || _total_shares < _threshold || _out_session.is_null() {
+        return NxStatus::InvalidArgument;
+    }
     NxStatus::NotImplemented
 }
 
@@ -68,6 +71,9 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
     _share_records_len: usize,
     _out_session: *mut u64,
 ) -> NxStatus {
+    if _share_records.is_null() || _share_records_len == 0 || _out_session.is_null() {
+        return NxStatus::InvalidArgument;
+    }
     NxStatus::NotImplemented
 }
 
@@ -80,7 +86,8 @@ pub extern "C" fn nx_derive_address(
     _out_address: *mut u8,
     _inout_address_len: *mut usize,
 ) -> NxStatus {
-    if NxChain::try_from(chain).is_err() {
+    if NxChain::try_from(chain).is_err() || _session == 0 || _network_id == 0 ||
+        _out_address.is_null() || _inout_address_len.is_null() {
         return NxStatus::InvalidArgument;
     }
     NxStatus::NotImplemented
@@ -98,7 +105,10 @@ pub extern "C" fn nx_sign_authorized_transaction(
     _out_signed_payload: *mut u8,
     _inout_signed_payload_len: *mut usize,
 ) -> NxStatus {
-    if NxChain::try_from(chain).is_err() {
+    if NxChain::try_from(chain).is_err() || _session == 0 || _network_id == 0 ||
+        _unsigned_payload.is_null() || _unsigned_payload_len == 0 ||
+        _shield_receipt.is_null() || _shield_receipt_len == 0 ||
+        _out_signed_payload.is_null() || _inout_signed_payload_len.is_null() {
         return NxStatus::InvalidArgument;
     }
     NxStatus::NotImplemented
@@ -106,6 +116,7 @@ pub extern "C" fn nx_sign_authorized_transaction(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_session_dispose(_session: u64) -> NxStatus {
+    if _session == 0 { return NxStatus::InvalidArgument; }
     NxStatus::NotImplemented
 }
 
@@ -132,11 +143,29 @@ mod tests {
     }
 
     #[test]
-    fn all_secret_and_signing_operations_fail_closed_until_implemented() {
-        assert_eq!(nx_vault_create_shamir_v2(2, 3, core::ptr::null_mut()), NxStatus::NotImplemented);
-        assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::null(), 0, core::ptr::null_mut()), NxStatus::NotImplemented);
-        assert_eq!(nx_derive_address(1, 1, 1, 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::NotImplemented);
-        assert_eq!(nx_sign_authorized_transaction(1, 1, 1, core::ptr::null(), 0, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::NotImplemented);
-        assert_eq!(nx_session_dispose(0), NxStatus::NotImplemented);
+    fn abi_rejects_invalid_vault_thresholds_and_null_outputs() {
+        assert_eq!(nx_vault_create_shamir_v2(1, 3, core::ptr::NonNull::<u64>::dangling().as_ptr()), NxStatus::InvalidArgument);
+        assert_eq!(nx_vault_create_shamir_v2(3, 2, core::ptr::NonNull::<u64>::dangling().as_ptr()), NxStatus::InvalidArgument);
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, core::ptr::null_mut()), NxStatus::InvalidArgument);
+    }
+
+    #[test]
+    fn abi_rejects_empty_restore_payloads_and_zero_sessions() {
+        assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::null(), 0, core::ptr::NonNull::<u64>::dangling().as_ptr()), NxStatus::InvalidArgument);
+        assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::NonNull::<u8>::dangling().as_ptr(), 1, core::ptr::null_mut()), NxStatus::InvalidArgument);
+        assert_eq!(nx_session_dispose(0), NxStatus::InvalidArgument);
+    }
+
+    #[test]
+    fn valid_shaped_secret_and_signing_operations_still_fail_closed_until_implemented() {
+        let input = core::ptr::NonNull::<u8>::dangling().as_ptr();
+        let output = core::ptr::NonNull::<u8>::dangling().as_ptr();
+        let session = core::ptr::NonNull::<u64>::dangling().as_ptr();
+        let length = core::ptr::NonNull::<usize>::dangling().as_ptr();
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, session), NxStatus::NotImplemented);
+        assert_eq!(nx_vault_restore_original_nxms_v2(input, 1, session), NxStatus::NotImplemented);
+        assert_eq!(nx_derive_address(1, 1, 1, 0, output, length), NxStatus::NotImplemented);
+        assert_eq!(nx_sign_authorized_transaction(1, 1, 1, input, 1, input, 1, output, length), NxStatus::NotImplemented);
+        assert_eq!(nx_session_dispose(1), NxStatus::NotImplemented);
     }
 }
