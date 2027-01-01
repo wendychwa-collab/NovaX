@@ -62,8 +62,11 @@ Never copy code whose license or provenance cannot be verified. Do not copy WDK 
 
 ## Current verified baseline and blockers
 
-- Rust EVM parser currently supports only unsigned EIP-1559 plain native-asset transfer on Ethereum Sepolia and BNB testnet. Contract calldata and non-empty access lists are deliberately rejected.
-- `nx_sign_authorized_transaction()` remains NotImplemented; no production five-chain signer or independent verifier is accepted.
+- NovaX-owned EVM builder constructs unsigned EIP-1559 type-2 payloads for Sepolia (11155111) and BNB testnet (97).
+- The native EVM parser decodes native transfers and selected ERC-20/BEP-20 transfer, approve and transferFrom effects; non-empty access lists remain rejected.
+- Decoded review effects are bound into the transaction review digest.
+- An internal k256 EVM signer/independent verifier module has been added but the latest Android CI fails on two warnings-as-errors in `evm_signer.rs`; it is not compiled/accepted yet.
+- `nx_sign_authorized_transaction()` remains NotImplemented; the EVM signer is not connected to the one-time authorization pipeline.
 - TRON, Bitcoin and Solana complete native transaction parsers/signers are not yet implemented.
 - Current package-lock mismatch for Bitcoin beta.17 versus common beta.28 is a confirmed dependency graph fact, not yet a demonstrated runtime failure.
 - Existing WDK git submodule is pinned to commit `d173d89020f8c0a46e096f79c89fd7487a9ce816`; wallet modules are separately versioned npm packages and must be reviewed separately.
@@ -71,9 +74,6 @@ Never copy code whose license or provenance cannot be verified. Do not copy WDK 
 
 ## Required evidence for every extracted module
 
-1. Upstream source URL, exact commit/package version and file paths.
-2. SPDX license and transitive dependency/license review.
-3. Diff/provenance record and local ownership boundary.
-4. Deterministic vectors and positive/negative tests.
-5. Native/mobile build and runtime evidence.
-6. Independent verification and testnet evidence before production enablement.
+Use `docs/integration/NOVAX-MODULE-EXTRACTION-RECORD-TEMPLATE.md` and complete all seven required records plus the three hard acceptance gates. In particular, every port must include identical fixed inputs and compared outputs from the original implementation and NovaX Rust implementation; compilation is not vector parity.
+
+No module may be labelled extraction-complete without provenance, port-complete without fixed vector comparison, or accepted without CI, Android/iOS compilation where applicable, and security evidence.

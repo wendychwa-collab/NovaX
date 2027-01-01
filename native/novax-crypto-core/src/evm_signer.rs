@@ -4,7 +4,6 @@
 
 use k256::ecdsa::{RecoveryId, Signature, SigningKey, VerifyingKey};
 use k256::ecdsa::signature::hazmat::{PrehashSigner, PrehashVerifier};
-use k256::elliptic_curve::sec1::ToEncodedPoint;
 use zeroize::Zeroize;
 
 use crate::key_derivation::{derive_evm_child_secret, DerivationChain, DerivationError};
@@ -75,7 +74,8 @@ pub(crate) fn sign_evm_digest(
         }
         let y_parity = y_parity.ok_or(EvmSignError::RecoveryFailed)?;
         let mut compact = [0u8; 64];
-        compact.copy_from_slice(signature.to_bytes().as_slice());
+        let signature_bytes = signature.to_bytes();
+        compact.copy_from_slice(&signature_bytes);
         Ok(EvmSignature { compact, y_parity, public_key })
     })
 }

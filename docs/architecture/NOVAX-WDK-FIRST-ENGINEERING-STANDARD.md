@@ -6,16 +6,16 @@
 
 ## 1. Mandatory default
 
-Before writing new code, inspect the official Tether Wallet Development Kit (WDK) source packages and determine whether the required capability already exists. Prefer, in order, as appropriate:
+Before writing new code, inspect the official Tether Wallet Development Kit (WDK) source packages and map the capability at source level. The long-term default is to extract, decompose, selectively adapt or rewrite license-compatible protocol logic into NovaX-owned Rust modules. WDK is the primary upstream reference, not the permanent runtime wallet framework.
 
-1. Directly depend on and configure the official WDK package.
-2. Extend or adapt its public interfaces.
-3. Copy and maintain a clearly attributed, license-compliant source subset.
-4. Extract a smaller module from WDK and integrate it behind a NovaX adapter.
-5. Fuse WDK components with NovaX native components.
-6. Write new code only for verified gaps, incompatible interfaces, or NovaX-specific security/business logic.
+Disposition order:
+1. Inspect and map the exact WDK source implementation, dependencies, license and tests.
+2. Extract the smallest coherent protocol/codec/builder/serializer/fee/public-data module and adapt it behind a NovaX-owned Rust interface.
+3. Rewrite the required behavior in Rust when the upstream language, dependency graph, architecture or security boundary makes direct extraction unsuitable; retain fixed upstream-vs-NovaX vectors.
+4. Use a narrow, pinned WDK runtime dependency behind a NovaX adapter only when a written technical/security/maintenance decision proves it is safer than extraction or rewrite. It must not own Vault lifecycle or signing.
+5. Reject adoption when provenance, license, security, maintenance or product requirements cannot be satisfied.
 
-Do not reimplement an existing WDK capability merely because a new implementation seems easier. Record why a reuse option was rejected.
+Do not reimplement blindly, but do not retain a runtime dependency merely because upstream code exists. Every adopt/modify/rewrite/reject decision must be recorded with evidence.
 
 ## 2. Required WDK-first audit
 
@@ -59,7 +59,7 @@ WDK must not receive or persist Vault Root, Shamir shares, recovery phrases, pay
 ## 5. Five-chain integration requirements
 
 For each chain, prove the complete path:
-1. WDK builds or obtains an unsigned transaction.
+1. NovaX-owned Rust protocol modules build or obtain the unsigned transaction; a narrow upstream adapter may provide public chain data or broadcast where justified.
 2. NovaX independently parses and validates the exact transaction effects.
 3. Asset identity is verified by chain, network and contract/Mint/address, not symbol or logo.
 4. Amounts, decimals, recipient, change, fees/resources, nonce/sequence, chain ID and all relevant instructions are reviewed.
@@ -131,13 +131,24 @@ For each selected WDK module:
 ## 11. NovaX kernel ownership and source governance
 
 - The target architecture is a NovaX-owned kernel with independently versioned modules for the five chain adapters, transaction parsing/review, fee/resource estimation, serialization, broadcast integration and shared interfaces.
-- WDK is the preferred upstream source and reference implementation; it is not automatically the permanent runtime authority for NovaX wallet lifecycle or signing.
+- WDK is the primary upstream source and reference implementation for source-level decomposition; it is not automatically the permanent runtime authority for transaction execution, wallet lifecycle or signing.
 - Keep a source-provenance register for every copied, forked, stripped or adapted file: upstream repository, exact commit/release, original path, local path, modifications, license and required notices.
 - Preserve all applicable copyright, license and attribution notices. Never copy code whose license is incompatible with NovaX distribution; choose a clean-room reimplementation or another compatible source when necessary.
 - Do not copy cryptographic code blindly. Review its assumptions, algorithms, constant-time properties, memory handling, error paths, platform behavior and audit/version correspondence before adoption.
 - Avoid uncontrolled forks and duplicated implementations. Prefer small, documented modules with clear update procedures and pinned dependencies.
 - The NovaX kernel must be buildable and testable independently of WDK's application-level wallet orchestration. Where a WDK package remains the safest or most maintainable choice, it may remain a pinned dependency behind a NovaX adapter; source extraction is a preferred evaluation, not a reason to discard a secure, license-compliant dependency without evidence.
 - This decomposition principle applies to all NovaX modules and interfaces, not only the five chain engines. NovaX-specific NXMS V2, Shamir, Vault lifecycle, authorization, security policy, Shield and fee business logic remain NovaX-owned implementations.
+
+## 13. Mandatory module record and three acceptance gates
+
+Every extracted, modified, rewritten, adapted or rejected module must have a separate record containing all seven fields in `docs/integration/NOVAX-MODULE-EXTRACTION-RECORD-TEMPLATE.md`. These records are mandatory engineering artifacts.
+
+The following status rules are hard gates:
+1. Without a complete upstream source record, a module must not be marked **extraction complete**.
+2. Without fixed test-vector comparison between the original implementation and NovaX Rust implementation, a module must not be marked **port complete**. Rust compilation alone is insufficient.
+3. Without CI, Android/iOS cross-platform compilation evidence where applicable, and security-test evidence, a module must not be marked **accepted**.
+
+A project-level green CI run cannot substitute for missing module-level provenance, vector comparisons or platform/security evidence. Report each module's state separately: inspected, decision recorded, extracted/reimplemented, vector-matched, CI-passed, cross-platform-compiled, security-tested, testnet-verified, accepted.
 
 ## 12. Required decision record for each WDK-derived module
 
