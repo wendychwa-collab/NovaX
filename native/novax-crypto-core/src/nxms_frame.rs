@@ -20,7 +20,7 @@ pub const NXMS_V2_HEADER_BYTES: usize = 4;
 
 /// Canonical 56-byte frame: 4-byte header, 32-byte share, 16-byte set commitment,
 /// and a 4-byte SHA-256 frame checksum over the first 52 bytes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Eq, PartialEq)]
 pub struct NxmsV2ShareFrame {
     pub revision: u8,
     pub threshold: u8,
@@ -40,12 +40,26 @@ pub enum FrameError {
     InvalidPadding,
 }
 
+impl core::fmt::Debug for NxmsV2ShareFrame {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.debug_struct("NxmsV2ShareFrame")
+            .field("revision", &self.revision)
+            .field("threshold", &self.threshold)
+            .field("total_shares", &self.total_shares)
+            .field("coordinate", &self.coordinate)
+            .field("share", &"<redacted>")
+            .field("commitment", &self.commitment)
+            .finish()
+    }
+}
+
+impl Drop for NxmsV2ShareFrame {
+    fn drop(&mut self) { self.share.zeroize(); }
+}
+
 impl NxmsV2ShareFrame {
-    pub fn to_bytes(mut self) -> Result<[u8; NXMS_V2_FRAME_BYTES], FrameError> {
-        if let Err(error) = self.validate() {
-            self.share.zeroize();
-            return Err(error);
-        }
+    pub fn to_bytes(&self) -> Result<[u8; NXMS_V2_FRAME_BYTES], FrameError> {
+        self.validate()?;
         let mut out = [0u8; NXMS_V2_FRAME_BYTES];
         out[0] = self.revision;
         out[1] = self.threshold;
@@ -73,15 +87,9 @@ impl NxmsV2ShareFrame {
             commitment,
         };
         share.zeroize();
-        if let Err(error) = frame.validate() {
-            let mut frame = frame;
-            frame.share.zeroize();
-            return Err(error);
-        }
+        frame.validate()?;
         let digest = Sha256::digest(&bytes[..52]);
         if !bool::from(digest[..4].ct_eq(&bytes[52..56])) {
-            let mut frame = frame;
-            frame.share.zeroize();
             return Err(FrameError::InvalidChecksum);
         }
         Ok(frame)
