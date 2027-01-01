@@ -79,3 +79,26 @@ test('all five chains receive advisory-only structural decisions',()=>{
  ]
  for(const intent of intents){const result=evaluateTransaction(intent);assert.equal(result.decision,ShieldDecision.WARN);assert.equal(result.blocking,false)}
 })
+
+test('a stalled risk service times out to a warning and cannot hold up execution',async()=>{
+ let sent=0
+ const result=await executeWithShield({
+  intent:valid,
+  assessRisk:()=>new Promise(()=>{}),
+  execute:async({result})=>{sent++;return result}
+ })
+ assert.equal(sent,1)
+ assert.equal(result.blocking,false)
+ assert.equal(result.reason,'risk_assessment_timed_out')
+})
+test('a stalled warning UI cannot delay execution',async()=>{
+ let sent=0
+ await executeWithShield({
+  intent:valid,
+  assessRisk:async()=>clearAssessment,
+  verifyReceipt:async()=>true,
+  onWarning:()=>new Promise(()=>{}),
+  execute:async()=>{sent++;return 'sent'}
+ })
+ assert.equal(sent,1)
+})
