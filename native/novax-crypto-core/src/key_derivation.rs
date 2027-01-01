@@ -126,8 +126,10 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
         );
         let parent = SecretKey::from_slice(key.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
-        let child = parent.add_tweak(&tweak)
-            .map_err(|_| DerivationError::InvalidChildKey)?;
+        let parent_scalar = parent.to_nonzero_scalar();
+        let child_scalar = Zeroizing::new(*parent_scalar + *tweak);
+        let child = Option::<SecretKey>::from(SecretKey::from_scalar(*child_scalar))
+            .ok_or(DerivationError::InvalidChildKey)?;
         let child_bytes = Zeroizing::new(child.to_bytes());
         key.copy_from_slice(child_bytes.as_ref());
         chain_code.copy_from_slice(&digest[32..]);
