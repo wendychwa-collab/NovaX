@@ -17,6 +17,22 @@ public final class NovaXJniSmoke {
       throw new AssertionError("Solana Devnet derivation failed");
     if (bridge.deriveAddress(original, 1, 2, 0) != null)
       throw new AssertionError("Wrong network selector was accepted");
+    byte[] evmTx = new byte[] {
+      0x02, (byte)0xea, (byte)0x83, (byte)0xaa, 0x36, (byte)0xa7, (byte)0x80,
+      (byte)0x84, 0x3b, (byte)0x9a, (byte)0xca, 0x00,
+      (byte)0x84, 0x77, 0x35, (byte)0x94, 0x00, (byte)0x82, 0x52, 0x08, (byte)0x94,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      0x01, (byte)0x80, (byte)0xc0
+    };
+    byte[] review = bridge.reviewEvmTransaction(original, 1, 11155111L, 0, evmTx);
+    if (review == null || review.length < 300)
+      throw new AssertionError("Rust EVM transaction review ABI failed");
+    if (bridge.reviewEvmTransaction(original, 2, 11155111L, 0, evmTx) != null)
+      throw new AssertionError("Wrong EVM network was accepted");
+
     byte[] first = bridge.copySharePhrase(original, 1);
     byte[] second = bridge.copySharePhrase(original, 2);
     if (first == null || second == null || first.length != 327 || second.length != 327)
