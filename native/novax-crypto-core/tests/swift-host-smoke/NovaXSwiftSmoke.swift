@@ -8,6 +8,28 @@ struct NovaXSwiftSmoke {
     let tron = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 3, networkId: 3, accountIndex: 0)
     let bitcoin = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 4, networkId: 4, accountIndex: 0)
     let solana = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 5, networkId: 5, accountIndex: 0)
+    // Same unsigned EIP-1559 native-transfer fixture used by the Android JNI smoke.
+    var evmPayload: [UInt8] = [
+      0x02, 0xea, 0x83, 0xaa, 0x36, 0xa7, 0x80,
+      0x84, 0x3b, 0x9a, 0xca, 0x00,
+      0x84, 0x77, 0x35, 0x94, 0x00, 0x82, 0x52, 0x08, 0x94
+    ]
+    evmPayload.append(contentsOf: Array(repeating: 0x11, count: 20))
+    evmPayload.append(contentsOf: [0x01, 0x80, 0xc0])
+    let evmReview = try NovaXVaultRustBridge.reviewEvmTransaction(
+      session: original, chain: 1, networkId: 11_155_111,
+      accountIndex: 0, payload: Data(evmPayload))
+    guard evmReview.count == MemoryLayout<nx_transaction_review>.size else {
+      fatalError("Swift FFI EVM review ABI returned an invalid record size")
+    }
+    do {
+      _ = try NovaXVaultRustBridge.reviewEvmTransaction(
+        session: original, chain: 2, networkId: 11_155_111,
+        accountIndex: 0, payload: Data(evmPayload))
+      fatalError("Swift FFI accepted an Ethereum payload under BNB chain selector")
+    } catch let error as NSError {
+      guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
+    }
     guard eth == bnb, eth.count == 42, tron.hasPrefix("T"),
           bitcoin.hasPrefix("tb1q"), solana.count >= 32, solana.count <= 44 else {
       fatalError("Scheme A five-chain address derivation mismatch")
