@@ -9,6 +9,12 @@ import { NetworkAddress } from '../../src/components/NetworkAddress'
 import { NetworkBalance } from '../../src/components/NetworkBalance'
 
 type ActionMode = 'receive' | 'send'
+const USDT_MAINNET: Record<string, { standard: string; address: string } | null> = {
+ ethereum: { standard: 'ERC-20 · Ethereum Mainnet', address: '0xdAC17F958D2ee523a2206206994597C13D831ec7' },
+ tron: { standard: 'TRC-20 · TRON Mainnet', address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' },
+ solana: { standard: 'SPL · Solana Mainnet', address: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' },
+ bnb: null, bitcoin: null
+}
 
 export default function ChainDetailScreen() {
   const { network: networkId } = useLocalSearchParams<{ network: string }>()
@@ -35,6 +41,22 @@ export default function ChainDetailScreen() {
           <Text style={s.chainId}>网络识别 · Chain ID {String(network.chainId)}</Text>
         </View>
 
+        <View style={s.sectionHeader}>
+          <Text style={s.sectionTitle}>本链币种与 Token</Text>
+          <Text style={s.sectionHint}>按链独立核验</Text>
+        </View>
+        <Pressable style={s.tokenCard} onPress={() => router.push({ pathname: '/asset/[network]/[token]', params: { network: network.id, token: 'native' } })}>
+          <View style={s.tokenMeta}><Text style={s.tokenName}>原生资产 · {({ethereum:'ETH',bnb:'tBNB',tron:'TRX',bitcoin:'tBTC',solana:'SOL'} as Record<string,string>)[network.id]}</Text><Text style={s.tokenSub}>原生币无智能合约地址</Text></View>
+          <Text style={s.tokenArrow}>›</Text>
+        </Pressable>
+        {USDT_MAINNET[network.id] ? (
+          <Pressable style={s.tokenCard} onPress={() => router.push({ pathname: '/asset/[network]/[token]', params: { network: network.id, token: 'usdt' } })}>
+            <View style={s.tokenMeta}><Text style={s.tokenName}>Tether USD₮ · USDT</Text><Text style={s.tokenSub}>{USDT_MAINNET[network.id]!.standard} · 官方主网合约</Text><Text selectable style={s.contractAddress}>{USDT_MAINNET[network.id]!.address}</Text><Text style={s.mainnetWarning}>仅为官方主网登记地址；当前测试网不可用于收发。</Text></View>
+            <Text style={s.tokenArrow}>›</Text>
+          </Pressable>
+        ) : (
+          <View style={s.tokenCard}><View style={s.tokenMeta}><Text style={s.tokenName}>USDT · 暂无官方原生部署登记</Text><Text style={s.tokenSub}>不显示未经发行方核实的第三方包装代币地址。</Text></View></View>
+        )}
         <View style={s.actionRow}>
           <Pressable accessibilityRole="button" accessibilityState={{ selected: mode === 'receive' }} style={[s.actionButton, mode === 'receive' && s.actionSelected]} onPress={() => setMode('receive')}>
             <Text style={s.actionIcon}>↓</Text><Text style={s.actionTitle}>收款</Text><Text style={s.actionSub}>接收资产</Text>
