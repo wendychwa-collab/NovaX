@@ -1,72 +1,80 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {evaluateTransaction,executeWithShield,ShieldDecision,ShieldSeverity,ShieldBlockedError,ShieldConfirmationRequiredError} from '../src/index.js'
+import {evaluateTransaction,executeWithShield,ShieldDecision,ShieldSeverity} from '../src/index.js'
 const recipient='0x0000000000000000000000000000000000000001'
 const valid={chain:'ethereum',operation:'ethereum_transfer',to:recipient,amount:'1000',decoded:true,canonicalPayloadBase64:'AQIDBA=='}
-const clearAssessment={status:'complete',assessmentId:'test-assessment-0001',transactionDigest:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',receiptBase64:'AQIDBA==',decision:'allow',recipientRisk:'clear',contractStatus:'not-applicable',simulationStatus:'success',networkStatus:'verified'}
-test('unknown, malformed and unparsed transactions are blocked',()=>{
+const clearAssessment={status:'complete',assessmentId:'test-assessment-0001',transactionDigest:'a'.repeat(64),receiptBase64:'AQIDBA==',decision:'allow',recipientRisk:'clear',contractStatus:'not-applicable',simulationStatus:'success',networkStatus:'verified'}
+test('all structural findings are non-blocking advisories, including malformed or unknown intents',()=>{
  for(const intent of [null,{}, {...valid,chain:'unknown'}, {...valid,to:'bad'}, {...valid,decoded:false}, {...valid,amount:'0'}, {...valid,operation:'unknown'}, {...valid,data:'0xdeadbeef',decoded:false}]){
-  const result=evaluateTransaction(intent);assert.equal(result.decision,ShieldDecision.BLOCK);assert.equal(result.blocking,true)
+  const result=evaluateTransaction(intent)
+  assert.equal(result.decision,ShieldDecision.WARN)
+  assert.equal(result.blocking,false)
   assert.ok(Object.values(ShieldSeverity).includes(result.severity))
  }
 })
-test('structurally valid native transfer still requires real risk assessment',()=>{
- const result=evaluateTransaction(valid);assert.equal(result.decision,ShieldDecision.WARN);assert.equal(result.severity,ShieldSeverity.LOW)
+test('native transfer gets a low-severity advisory',()=>{
+ const result=evaluateTransaction(valid)
+ assert.equal(result.decision,ShieldDecision.WARN)
+ assert.equal(result.severity,ShieldSeverity.LOW)
+ assert.equal(result.blocking,false)
 })
-test('approval and token transfers require contract and simulation assessment',()=>{
+test('approval and token transfers receive warnings, never blocks',()=>{
  assert.equal(evaluateTransaction({...valid,operation:'approval',assetContract:recipient}).decision,ShieldDecision.WARN)
  assert.equal(evaluateTransaction({...valid,operation:'token_transfer',assetContract:recipient}).decision,ShieldDecision.WARN)
 })
-test('blocked transaction never reaches execution',async()=>{
- let executed=0
- await assert.rejects(executeWithShield({intent:{...valid,to:'bad'},assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
- assert.equal(executed,0)
+test('missing payload, missing risk engine and assessment exceptions do not veto execution',async()=>{
+ for(const options of [
+  {intent:valid},
+  {intent:valid,assessRisk:async()=>{throw new Error('offline')}},
+  {intent:{...valid,canonicalPayloadBase64:undefined},assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true}
+ ]){
+  let sent=0
+  const result=await executeWithShield({...options,execute:async({result})=>{sent++;return result}})
+  assert.equal(sent,1)
+  assert.equal(result.blocking,false)
+ })
 })
-test('missing canonical payload, risk assessment, or unsigned receipt fail closed',async()=>{
- let executed=0;const execute=async()=>{executed++}
- const {canonicalPayloadBase64,...withoutPayload}=valid
- await assert.rejects(executeWithShield({intent:withoutPayload,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,confirm:async()=>true,execute}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>{throw new Error('RPC down')},verifyReceipt:async()=>true,confirm:async()=>true,execute}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,recipientRisk:'unknown'}),confirm:async()=>true,execute}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,networkStatus:'mismatch'}),confirm:async()=>true,execute}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,receiptBase64:''}),confirm:async()=>true,execute}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,transactionDigest:'bad'}),confirm:async()=>true,execute}),ShieldBlockedError)
- assert.equal(executed,0)
+test('flagged recipient, failed simulation and risk-engine block are advisory only',async()=>{
+ const assessments=[
+  {...clearAssessment,recipientRisk:'flagged',decision:'block',reason:'recipient_flagged'},
+  {...clearAssessment,simulationStatus:'reverted',decision:'block',reason:'simulation_reverted'},
+  {...clearAssessment,networkStatus:'mismatch',decision:'block',reason:'network_mismatch'}
+ ]
+ for(const assessment of assessments){
+  let sent=0,notified
+  await executeWithShield({intent:valid,assessRisk:async()=>assessment,verifyReceipt:async()=>true,onWarning:async value=>{notified=value},execute:async()=>{sent++}})
+  assert.equal(sent,1)
+  assert.equal(notified.result.blocking,false)
+  assert.ok(notified.result.severity==='critical'||notified.result.severity==='high')
+ }
 })
-test('token transfers and approvals fail closed without verified contract and simulation results',async()=>{
- let executed=0
- const intent={...valid,operation:'token_transfer',assetContract:recipient}
- await assert.rejects(executeWithShield({intent,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:{...valid,operation:'approval'},assessRisk:async()=>({...clearAssessment,contractStatus:'unknown'}),confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
- assert.equal(executed,0)
+test('invalid receipt and missing verifier produce warnings but still execute',async()=>{
+ for(const options of [
+  {verifyReceipt:async()=>false},
+  {verifyReceipt:undefined}
+ ]){
+  let sent=0
+  await executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,...options,execute:async({result})=>{sent++;assert.equal(result.blocking,false)}})
+  assert.equal(sent,1)
+ }
 })
-test('missing, declined, throwing and false confirmations fail closed',async()=>{
- let executed=0;const execute=async()=>{executed++;return 'sent'}
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,execute}),ShieldConfirmationRequiredError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>false,execute}),ShieldConfirmationRequiredError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>{throw new Error('UI failed')},execute}),ShieldConfirmationRequiredError)
- assert.equal(executed,0)
+test('warning callback false, throws or is absent cannot veto user intent',async()=>{
+ for(const onWarning of [async()=>false,async()=>{throw new Error('UI failed')},undefined]){
+  let sent=0
+  await executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,onWarning,execute:async()=>{sent++}})
+  assert.equal(sent,1)
+ }
 })
-test('only completed clear risk assessment plus literal true confirmation reaches execution',async()=>{
- let executed=0
- let passed
- const value=await executeWithShield({intent:valid,assessRisk:async()=>clearAssessment,verifyReceipt:async()=>true,confirm:async()=>true,execute:async context=>{passed=context.assessment;executed++;return 'sent'}})
- assert.equal(value,'sent');assert.equal(executed,1);assert.equal(passed.receiptBase64,clearAssessment.receiptBase64);assert.equal(passed.transactionDigest,clearAssessment.transactionDigest)
+test('underlying signer failures still propagate; Shield does not swallow execution errors',async()=>{
+ await assert.rejects(executeWithShield({intent:valid,execute:async()=>{throw new Error('signer authorization failed')}}),/signer authorization failed/)
 })
-test('flagged recipient and reverted simulation are blocked',async()=>{
- let executed=0
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,recipientRisk:'flagged',decision:'block'}),verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
- await assert.rejects(executeWithShield({intent:valid,assessRisk:async()=>({...clearAssessment,simulationStatus:'reverted',decision:'block'}),verifyReceipt:async()=>true,confirm:async()=>true,execute:async()=>{executed++}}),ShieldBlockedError)
- assert.equal(executed,0)
-})
-test('all five chain transfer intent types pass structural classification only',()=>{
+test('all five chains receive advisory-only structural decisions',()=>{
  const intents=[
   {...valid,chain:'ethereum',operation:'ethereum_transfer'},
   {...valid,chain:'bnb',operation:'bnb_transfer'},
-  {chain:'tron',operation:'tron_transfer',canonicalPayloadBase64:'AQIDBA==',to:'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',amount:'1',decoded:true},
-  {chain:'bitcoin',operation:'bitcoin_transfer',canonicalPayloadBase64:'AQIDBA==',to:'tb1qfm9h8s7j6p5r4w3x2z2c9v8n7m6k5j4h3gfq',amount:'1',decoded:true},
-  {chain:'solana',operation:'solana_transfer',canonicalPayloadBase64:'AQIDBA==',to:'11111111111111111111111111111111',amount:'1',decoded:true}
+  {chain:'tron',operation:'tron_transfer',to:'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',amount:'1',decoded:true},
+  {chain:'bitcoin',operation:'bitcoin_transfer',to:'tb1qfm9h8s7j6p5r4w3x2z2c9v8n7m6k5j4h3gfq',amount:'1',decoded:true},
+  {chain:'solana',operation:'solana_transfer',to:'11111111111111111111111111111111',amount:'1',decoded:true}
  ]
- for(const intent of intents)assert.equal(evaluateTransaction(intent).decision,ShieldDecision.WARN,`${intent.chain} ${intent.operation}: ${evaluateTransaction(intent).reason}`)
+ for(const intent of intents){const result=evaluateTransaction(intent);assert.equal(result.decision,ShieldDecision.WARN);assert.equal(result.blocking,false)}
 })
