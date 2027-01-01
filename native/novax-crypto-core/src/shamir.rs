@@ -43,15 +43,6 @@ impl RootSecret {
         operation(&self.0)
     }
 
-    fn generate() -> Result<Self, ShamirError> {
-        let mut bytes = [0u8; ROOT_BYTES];
-        if random_fill(&mut bytes).is_err() {
-            bytes.zeroize();
-            return Err(ShamirError::RandomnessFailure);
-        }
-        Ok(Self(bytes))
-    }
-
     fn generate_with_rng(fill: &mut impl FnMut(&mut [u8]) -> Result<(), ()>) -> Result<Self, ShamirError> {
         let mut bytes = [0u8; ROOT_BYTES];
         if fill(&mut bytes).is_err() {
@@ -173,7 +164,7 @@ fn create_share_set_with_coefficients(
         });
         value.zeroize();
     }
-    let commitment = compute_full_share_set_commitment(root, threshold, total_shares, &shares);
+    let commitment = compute_full_share_set_commitment(root, threshold, total_shares, &shares)?;
     for share in &mut shares {
         share.commitment.copy_from_slice(&commitment);
     }
@@ -235,7 +226,10 @@ pub fn restore_share_set(
             commitment: [0u8; COMMITMENT_BYTES],
         });
     }
-    let computed = compute_full_share_set_commitment(&root_bytes, threshold, total_shares, &canonical);
+    let computed = match compute_full_share_set_commitment(&root_bytes, threshold, total_shares, &canonical) {
+        Ok(value) => value,
+        Err(error) => { root_bytes.zeroize(); return Err(error); }
+    };
     for share in &mut canonical {
         share.commitment.copy_from_slice(&computed);
     }
@@ -280,10 +274,10 @@ fn compute_full_share_set_commitment(
     threshold: u8,
     total_shares: u8,
     shares: &[VaultShare],
-) -> [u8; COMMITMENT_BYTES] {
-    let mut preimage = Vec::with_capacity(
-        DOMAIN.len() + 1 + 1 + 1 + 2 + ROOT_BYTES + (total_shares as usize * 33)
-    );
+) -> Result<[u8; COMMITMENT_BYTES], ShamirError> {
+    let capacity = DOMAIN.len() + 1 + 1 + 1 + 2 + ROOT_BYTES + (total_shares as usize * 33);
+    let mut preimage = Vec::new();
+    preimage.try_reserve_exact(capacity).map_err(|_| ShamirError::AllocationFailure)?;
     preimage.extend_from_slice(DOMAIN);
     preimage.push(2);
     preimage.push(threshold);
@@ -300,7 +294,7 @@ fn compute_full_share_set_commitment(
     let mut commitment = [0u8; COMMITMENT_BYTES];
     commitment.copy_from_slice(&digest[..COMMITMENT_BYTES]);
     preimage.zeroize();
-    commitment
+    Ok(commitment)
 }
 
 // Table-free GF(256) multiplication modulo x^8+x^4+x^3+x+1 (0x11b).
