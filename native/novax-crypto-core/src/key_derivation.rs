@@ -120,16 +120,19 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
         let mut digest = Zeroizing::new(child_mac.finalize().into_bytes());
         let mut tweak_bytes = Zeroizing::new([0u8; 32]);
         tweak_bytes.copy_from_slice(&digest[..32]);
+        let mut tweak_field = Zeroizing::new(FieldBytes::default());
+        tweak_field.copy_from_slice(tweak_bytes.as_ref());
         let tweak = Zeroizing::new(
-            Option::<Scalar>::from(Scalar::from_repr(FieldBytes::clone_from_slice(&tweak_bytes[..])))
+            Option::<Scalar>::from(Scalar::from_repr(*tweak_field))
                 .ok_or(DerivationError::InvalidChildKey)?
         );
         let parent = SecretKey::from_slice(key.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
         let parent_scalar = Zeroizing::new(*parent.to_nonzero_scalar());
         let child_scalar = Zeroizing::new(*parent_scalar + *tweak);
-        let child = Option::<SecretKey>::from(SecretKey::from_scalar(*child_scalar))
-            .ok_or(DerivationError::InvalidChildKey)?;
+        let child_bytes = Zeroizing::new(child_scalar.to_repr());
+        let child = SecretKey::from_bytes(&child_bytes)
+            .map_err(|_| DerivationError::InvalidChildKey)?;
         let child_bytes = Zeroizing::new(child.to_bytes());
         key.copy_from_slice(child_bytes.as_ref());
         chain_code.copy_from_slice(&digest[32..]);
