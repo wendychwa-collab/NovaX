@@ -69,6 +69,8 @@ enum NovaXVaultRustBridge {
     _ = lifecycleObserver
   }
   static func createShares(threshold: UInt8, totalShares: UInt8) throws -> UInt64 {
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     installLifecycleObserver()
     var session: UInt64 = 0
     let status = nx_vault_create_shamir_v2(threshold, totalShares, &session)
@@ -79,6 +81,9 @@ enum NovaXVaultRustBridge {
   }
 
   static func copySharePhrase(session: UInt64, coordinate: UInt8) throws -> NovaXSecretPhrase {
+    // Serialize the Rust export with lifecycle locking before the phrase enters Swift memory.
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     var phrase = [UInt8](repeating: 0, count: 327)
     defer { phrase.withUnsafeMutableBytes { $0.baseAddress?.update(repeating: 0, count: $0.count) } }
     var length = phrase.count
@@ -89,13 +94,13 @@ enum NovaXVaultRustBridge {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
     let secret = NovaXSecretPhrase(sessionID: session, phrase)
-    phraseBufferLock.lock()
     activePhraseBuffers.add(secret)
-    phraseBufferLock.unlock()
     return secret
   }
 
   static func restoreOriginalShares(_ phrases: inout [NovaXSecretPhrase], descriptor: String) throws -> UInt64 {
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     installLifecycleObserver()
     defer {
       for index in phrases.indices {
@@ -138,6 +143,8 @@ enum NovaXVaultRustBridge {
   }
 
   static func deriveAddress(session: UInt64, chain: UInt32, networkId: UInt32, accountIndex: UInt32) throws -> String {
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     var address = [UInt8](repeating: 0, count: 128)
     var length = address.count
     let status = address.withUnsafeMutableBufferPointer { buffer in
@@ -158,6 +165,8 @@ enum NovaXVaultRustBridge {
     session: UInt64, chain: UInt32, networkId: UInt64,
     accountIndex: UInt32, payload: Data
   ) throws -> Data {
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     guard !payload.isEmpty, payload.count <= 131072 else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(NX_STATUS_INVALID_ARGUMENT.rawValue))
     }
@@ -174,6 +183,8 @@ enum NovaXVaultRustBridge {
   }
 
   static func dispose(session: UInt64) throws {
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     wipePhraseBuffers(session: session)
     let status = nx_session_dispose(session)
     guard status == NX_STATUS_OK else {
@@ -182,6 +193,8 @@ enum NovaXVaultRustBridge {
   }
 
   static func acknowledgeShareBackup(session: UInt64, coordinate: UInt8, phrase: NovaXSecretPhrase) throws {
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     let status = nx_vault_acknowledge_share_backup(session, coordinate)
     guard status == NX_STATUS_OK else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
@@ -192,25 +205,28 @@ enum NovaXVaultRustBridge {
   /// Call synchronously from the native app lifecycle when entering background.
   /// The Rust registry drops all roots and shares; next unlock requires original shares.
   static func lockAllSessions() throws {
+    // Hold the same lock across phrase wiping and Rust session locking so a
+    // concurrent phrase export/session creation cannot slip between the two.
     phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     for phrase in activePhraseBuffers.allObjects { phrase.wipe() }
     activePhraseBuffers.removeAllObjects()
-    phraseBufferLock.unlock()
     let status = nx_sessions_lock_all()
     guard status == NX_STATUS_OK else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
   }
 
+  /// Caller must hold phraseBufferLock while modifying the registry or Rust session.
   private static func wipePhraseBuffers(session: UInt64) {
-    phraseBufferLock.lock()
     for phrase in activePhraseBuffers.allObjects where phrase.sessionID == session {
       phrase.wipe()
     }
-    phraseBufferLock.unlock()
   }
 
   static func lock(session: UInt64) throws {
+    phraseBufferLock.lock()
+    defer { phraseBufferLock.unlock() }
     wipePhraseBuffers(session: session)
     let status = nx_session_lock(session)
     guard status == NX_STATUS_OK else {
