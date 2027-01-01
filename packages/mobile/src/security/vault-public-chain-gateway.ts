@@ -106,3 +106,19 @@ export const NOVAX_VAULT_WDK_PUBLIC_DATA_ONLY=Object.freeze({
  allowed:Object.freeze(['public-address','public-balance-query','fee-estimate-request','unsigned-transaction-public-fields','user-authorized-signed-transaction-artifact']),
  forbidden:Object.freeze(['vault-root','share-mnemonic','share-bytes','seed','private-key','derivation-intermediate','transaction-password','signing-authorization-token','raw-private-key-signer','seed-based-signer'])
 })
+
+/**
+ * Single post-signing broadcast entry point. The gateway must be backed by the
+ * selected chain's WDK adapter; it receives only the native-signed public
+ * artifact. No unsigned payload or Vault secret is accepted here.
+ */
+export async function broadcastVaultSignedArtifact(
+ gateway:VaultPublicChainGateway,
+ artifact:VaultSignedArtifact
+):Promise<Readonly<{chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;transactionId:string}>>{
+ if(!gateway||typeof gateway.broadcastSignedTransaction!=='function')throw new Error('NovaX Vault: public-chain broadcast adapter is unavailable')
+ assertVaultSignedArtifactForBroadcast(artifact)
+ const result=await gateway.broadcastSignedTransaction(artifact)
+ if(!result||typeof result.transactionId!=='string'||result.transactionId.trim().length===0||result.transactionId.length>256)throw new Error('NovaX Vault: broadcast adapter returned an invalid transaction identifier')
+ return Object.freeze({chain:artifact.chain,network:artifact.network,networkId:artifact.networkId,transactionId:result.transactionId})
+}
