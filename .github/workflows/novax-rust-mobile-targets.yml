@@ -42,6 +42,26 @@ jobs:
           test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
       - name: Build Rust core for Android arm64 and x86_64
         run: bash scripts/build-novax-android-rust.sh
+      - name: Build host Rust C ABI for JNI runtime smoke test
+        run: cargo build --release --locked --manifest-path native/novax-crypto-core/Cargo.toml
+      - name: Run JNI adapter against the real Rust C ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}"
+          g++ -shared -fPIC -std=c++17 \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            -Ipackages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/include \
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeVaultRustJni.cpp \
+            -Lnative/novax-crypto-core/target/release -lnovax_crypto_core \
+            -Wl,-rpath,"$PWD/native/novax-crypto-core/target/release" \
+            -o /tmp/libnovax_vault_jni.so
+          mkdir -p /tmp/novax-jni-smoke
+          javac -d /tmp/novax-jni-smoke \
+            native/novax-crypto-core/tests/jni-host-smoke/NativeVaultRustBridge.java \
+            native/novax-crypto-core/tests/jni-host-smoke/NovaXJniSmoke.java
+          java -Djava.library.path=/tmp -cp /tmp/novax-jni-smoke \
+            expo.modules.novaxvaultkeyengine.NovaXJniSmoke
       - name: Compile Android JNI adapter against the Rust shared library
         run: |
           set -euo pipefail
@@ -78,6 +98,19 @@ jobs:
           cache: false
       - name: Build Rust core for iOS device and Simulator
         run: bash scripts/build-novax-ios-rust.sh
+      - name: Build host Rust C ABI for Swift runtime smoke test
+        run: cargo build --release --locked --manifest-path native/novax-crypto-core/Cargo.toml
+      - name: Run Swift adapter against the real Rust C ABI
+        run: |
+          set -euo pipefail
+          swiftc \
+            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultRustBridge.swift \
+            native/novax-crypto-core/tests/swift-host-smoke/NovaXSwiftSmoke.swift \
+            -L native/novax-crypto-core/target/release -lnovax_crypto_core \
+            -Xlinker -rpath -Xlinker "$PWD/native/novax-crypto-core/target/release" \
+            -o /tmp/novax-swift-ffi-smoke
+          /tmp/novax-swift-ffi-smoke
       - name: Typecheck Swift FFI adapter against canonical C header
         run: |
           swiftc -typecheck \
