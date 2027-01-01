@@ -26,7 +26,7 @@ Expected values must be independently generated or taken from normative publishe
 
 | Suite | Coverage | Expected-value provenance |
 |---|---|---|
-| NXMS frame | 56-byte frame, 41 indices, padding, checksum, parser rejection | Protocol reference implementation, independent review |
+| NXMS frame | 56-byte frame, 41 indices, padding, checksum, parser rejection | Protocol reference implementation, internal review |
 | Shamir | split/reconstruct for supported k/n; all k-subsets; extra-share consistency | Independent implementation plus published scheme references |
 | Full set commitment | exact byte preimage, SHA-256, 128-bit truncation, same-root distinct ceremonies | Independent second implementation |
 | Mixed-set attacks | mix shares from different ceremonies with same root/k/n; mismatch commitment and polynomial | Adversarial independent generator |
@@ -62,4 +62,4 @@ Each runner emits vector ID, pass/fail, implementation version, target triple an
 
 ## Release gate
 
-A vector suite is accepted only when expected outputs have independent provenance and all three platforms match byte-for-byte. HKDF-only success is not a five-chain wallet acceptance result. Vault remains unavailable for real secret operations until all required suites and security reviews pass.
+A vector suite is accepted only when expected outputs have independent provenance and all three platforms match byte-for-byte. HKDF-only success is not a five-chain wallet acceptance result. Vault remains unavailable for real secret operations until all required suites and documented internal security reviews pass.
