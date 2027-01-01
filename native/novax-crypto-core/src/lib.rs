@@ -233,7 +233,6 @@ pub extern "C" fn nx_vault_copy_share_frame(
     let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
     vault.last_activity = Instant::now();
     if vault.backup_confirmed.contains(&coordinate) { return NxStatus::InvalidArgument; }
-    if vault.backup_confirmed.contains(&coordinate) { return NxStatus::InvalidArgument; }
     let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
         return NxStatus::InvalidArgument;
     };
@@ -287,6 +286,7 @@ pub extern "C" fn nx_vault_copy_share_phrase(
     purge_expired_sessions(&mut registry);
     let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
     vault.last_activity = Instant::now();
+    if vault.backup_confirmed.contains(&coordinate) { return NxStatus::InvalidArgument; }
     let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
         return NxStatus::InvalidArgument;
     };
