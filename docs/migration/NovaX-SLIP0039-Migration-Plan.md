@@ -1,60 +1,33 @@
-# NovaX Full SLIP-0039 Migration Plan
 
-Status: **approved direction; implementation and security acceptance pending**.
+## Critical Master Secret protection and native-only decryption
 
-## Decision
+The Master Secret is the highest-sensitivity root secret in NovaX Vault. It is **never displayed to the user** and must never be available through show/reveal, copy, export, download, debug, accessibility, notification, analytics, crash-report, or diagnostic paths. There must be no product/API operation that returns raw Master Secret bytes.
 
-NovaX Vault is to transition from the custom NXMS V2 share/mnemonic format to the unmodified normative SLIP-0039 format. NovaX will own and harden the native Rust integration. This is not a proposal to invent an SLIP-0039-inspired variant: standard mnemonic encoding, wordlist, metadata, checksum, sharing, encryption, and recovery semantics must remain interoperable with conforming SLIP-0039 implementations.
+Replace any conceptual "enter Passphrase and return Master Secret" flow with an atomic native operation:
 
-For a 256-bit secret, use the standard SLIP-0039 mnemonic representation (33 words per share). Do not preserve the old 41-word NXMS V2 format by modifying the standard.
+1. Capture the SLIP-0039 Passphrase through a protected native input route. Keep it out of JavaScript/WebView, WDK, telemetry, logs, analytics, crash reporting, and network calls. Minimize copies made by platform text-input APIs and clear the input and temporary buffers immediately after use.
+2. Reconstruct the Encrypted Master Secret (EMS) from the required SLIP-0039 shares inside the native Rust module.
+3. Decrypt EMS inside Rust into a dedicated non-exportable secret type. Never return it as a Vec<u8>, string, JSON value, serializable object, Kotlin/Swift byte array, or FFI return payload.
+4. In the same native call/session boundary, validate the configured secret profile and feed the Master Secret directly into the native Vault root/chain-derivation initializer. Do not insert UI, JS, WDK, RPC, storage, file, or network boundaries between decryption and derivation.
+5. Return only a non-secret status and an opaque, scoped Vault-session handle. Public-address retrieval and authorized signing are subsequent native operations against that handle. Neither Master Secret nor child private keys may be returned to the app layer.
+6. Wipe owned secret buffers on success, wrong Passphrase, malformed shares, allocation failure, cancellation, timeout, session close, and applicable panic/unwind paths. Invalidate the session on close, timeout, or failed security state.
 
-## Phase 1 — isolate and implement the standard module
+### Required implementation controls
 
-- Implement under `native/novax-slip39/`.
-- Pin and document the normative specification revision, official wordlist provenance, licensing, source provenance, and test-vector version.
-- Build a native Rust implementation; do not make a third-party JavaScript or Python implementation part of the production secret path.
-- Initially expose ordinary single-group T-of-N recovery. Keep standard multi-group data model and conformance support in the core where required by SLIP-0039, but defer the enterprise Vault Group product workflow.
-- Preserve exact standard behavior for passphrase handling. The default empty passphrase may be used where product policy requires no additional recovery factor; never silently repurpose NovaX's three-segment credential as the SLIP-0039 passphrase.
+- Master Secret wrapper must zeroize on drop and must not implement Debug, Display, Clone, Copy, Serialize, or generic raw-byte export. Keep raw accessors private and narrowly scoped.
+- No get_master_secret, export_master_secret, show_master_secret, copy_master_secret, or equivalent endpoint, UI action, bridge method, or debug command.
+- FFI/API surface is operation-oriented and opaque-handle based. Allowed non-secret outputs include success/failure, public addresses, transaction review data, and final transaction signatures. Root secrets and child private keys are never returned.
+- Do not persist decrypted Master Secret or derived private keys. Persist only encrypted backup material and the minimum non-secret metadata required for recovery and operation.
+- Keep SLIP-0039 Passphrase, NovaX three-segment transaction credential, and blockchain signing keys as three distinct concepts. Never reuse or concatenate them.
+- Ensure error messages are coarse and non-secret. Secret-bearing types must not be printable or serializable, and no secret material may enter logs, analytics, telemetry, crash reports, or RPC requests.
 
-## Phase 2 — conformance and security
+### Required security tests and realistic platform assumptions
 
-- Official vectors: mnemonic generation, parsing, checksum, identifier, iteration exponent, group/member thresholds, share index, encryption/decryption, and recovery.
-- Negative vectors: malformed words, checksum errors, invalid metadata, mixed identifiers, mixed sets, insufficient thresholds, wrong passphrases, and invalid group/member combinations.
-- Independent implementation cross-check and byte-for-byte KATs.
-- Property tests and fuzz targets for all parsers and recovery boundaries.
-- Review entropy, random number generation, side channels, allocation failures, panic paths, secret copies, zeroization, and FFI behavior.
-- Verify licenses, dependency versions, package integrity, and provenance.
+- Static/API audit confirms no Master Secret display/export/getter path exists.
+- Unit tests prove secret wrappers cannot be cloned/formatted/serialized and that owned buffers are zeroized on normal and injected error paths.
+- JNI and Swift FFI tests verify that no Master Secret or private-key bytes cross the bridge in either direction except the narrowly required Passphrase input; native responses contain only opaque handles/status or permitted public outputs.
+- Instrumented tests cover wrong Passphrase, malformed/mixed shares, allocation failure, cancellation, app backgrounding, timeout, session close, panic/unwind behavior, and repeated recovery attempts.
+- Inspect platform input buffers, native allocator copies, app snapshots, OS backups, crash dumps, and process termination behavior. Evaluate OS memory locking/protection where available, while documenting that mobile OSes and compromised/rooted devices prevent an absolute guarantee that every memory copy can be erased.
+- Treat zeroization and memory locking as layered risk reduction, not a claim of mathematically perfect erasure. No production acceptance until independent review and platform evidence pass.
 
-## Phase 3 — NovaX Vault integration
-
-- Connect recovered SLIP-0039 master secret to the existing NovaX-native root/derivation boundary only after the secret-length and derivation profile is explicitly specified and tested.
-- Preserve native-only handling of secrets. No secrets through JS, WDK, RPC, analytics, logs, or crash reports.
-- Keep the three-segment credential verifier and transaction authorization independent from recovery and from SLIP-0039 passphrase input.
-- Verify the same five-chain addresses before and after controlled migration/recovery: ETH, BNB, TRON, BTC, SOL.
-- Validate cross-device recovery on Android and iOS through native interfaces.
-
-## Phase 4 — legacy preservation and controlled migration
-
-- Preserve all NXMS V2 source, wordlist, fixtures, tests, and existing share/recovery knowledge. Do not delete, overwrite, convert in place, or silently reinterpret any V2 share.
-- Mark V2 creation/import/recovery unavailable in the new product path only after the SLIP-0039 path is fully integrated and a separately reviewed migration/rollback plan exists.
-- Existing V2 shares remain V2 shares. They can only be used by the preserved V2 recovery implementation. A migration must first recover the original V2 secret, then create and verify a new SLIP-0039 backup, compare five-chain addresses, and obtain explicit user confirmation before any retirement of the old backup.
-- Never claim V2-to-SLIP conversion without the original threshold shares and a verified recovery.
-
-## Deferred work
-
-- Enterprise Vault Group user experience, administrator/guardian workflows, and policy management are deferred. The core must not invent a proprietary second sharing layer.
-- Composite coordinate encoding (two-word, three-word, four-word units) is a separate research track. It must not change the standard mnemonic or reduce its interoperability.
-
-## Release gates
-
-No production signing, real-asset transfer, Vault activation, or new Android/iOS installation packages until standard conformance, independent security review, native FFI, zero-leak, cross-device recovery, and five-chain address continuity gates pass. Existing mobile packages are not reusable acceptance artifacts.
-
-## Mandatory NovaX three-segment credential authorization
-
-- NovaX's three-segment credential is a mandatory native authorization factor for every outbound Vault payment/transfer and every protected operation that requires user authorization. It is not optional for these actions and is not replaced by possession of SLIP-0039 shares or by a SLIP-0039 passphrase.
-- The three segments are verified only by the NovaX native Rust credential verifier. Plaintext credential material must never enter JavaScript, WDK, RPC, analytics, logs, or crash reporting.
-- Successful credential verification is an authorization prerequisite, not a cryptographic transaction signature and not a private key. The actual blockchain signature must still be produced by the Vault's native signer using the Vault key after authorization succeeds.
-- Bind the authorization to the exact reviewed operation: chain/network and chain ID, account, destination, asset/contract, amount/value, fee limits, nonce or equivalent replay context, calldata/message, and operation type as applicable. Any mutation after authorization must invalidate authorization and prevent signing.
-- Use one-time, short-lived, operation-bound authorization state; reject replay, stale authorization, partial credentials, wrong ordering, malformed input, and failed verification. Define rate limiting and secure failure handling without creating a recovery bypass.
-- Do not concatenate the three segments and pass them directly as an SLIP-0039 passphrase, signing key, seed, or private key. Any future cryptographic KDF use requires a separate threat model, entropy analysis, domain separation, versioning, and explicit security review.
-- This requirement applies to external payments and other protected authorizations. Read-only operations that do not authorize a protected action need not prompt for the credential.
+These are requirements for future implementation and acceptance. They do not imply that the current scaffold already implements the secure flow or that any test has passed.
