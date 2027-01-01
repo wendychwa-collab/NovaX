@@ -67,3 +67,12 @@ Decision: **candidate only; not approved as the Vault key engine or as proof of 
 - WDK signer APIs can accept seed/mnemonic/private-key material. The Vault boundary must therefore never pass NXMS phrases, Vault roots, share bytes or derived private keys into WDK constructors or signer APIs. WDK is limited to public chain data, fee/unsigned-transaction construction and broadcasting an already authorized signed artifact.
 
 Decision: **WDK remains the public-chain gateway only; no Vault secret custody or signing via WDK**.
+
+
+## Additional 2026 Trail of Bits finding relevant to the exact Shamir package
+
+Trail of Bits' November 12, 2026 Aave Family Accounts assessment (TOB-AAVEFAM-7, Low) identifies a separate integration hazard in the same `shamir-secret-sharing@0.0.4` package: its `combine` routine checks that x-coordinates are unique but does not reject x-coordinate zero. A malicious supplied share with x=0 can make interpolation return that share's y-value as the reconstructed secret. Trail of Bits records the consuming application's fix as rejecting zero x-coordinates in the wrapper immediately before combine; the fix review marked the finding resolved.
+
+This is an assessment of Aave's integration, not an audit report against the npm package or NovaX. It is nevertheless directly applicable to NovaX's call boundary. NovaX's NXMS V2 decoder binds the phrase's final share-index byte to a validated public descriptor with index in 1..n before calling combine. A new regression test now deliberately encodes a phrase with x=0 and confirms the wrapper rejects it before reconstruction. The native Kotlin and Swift implementations must repeat this validation internally immediately before interpolation; they must not trust the JS descriptor or bridge.
+
+Source: Trail of Bits, *Aave Family Accounts — Security Assessment and Fix Review*, November 12, 2026, finding TOB-AAVEFAM-7, pp. 34–36 and fix review p. 77. This does not change the overall decision: npm 0.0.4 remains test/reference-only and is not approved as the native production Vault engine.
