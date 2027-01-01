@@ -128,6 +128,35 @@ Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_deriveAddress(
   return result;
 }
 
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_reviewEvmTransaction(
+    JNIEnv* env, jobject, jlong session, jint chain, jlong networkId,
+    jint accountIndex, jbyteArray payload) {
+  if (session == 0 || (chain != NX_CHAIN_ETHEREUM && chain != NX_CHAIN_BNB_SMART_CHAIN) ||
+      networkId <= 0 || accountIndex < 0 || payload == nullptr) return nullptr;
+  const jsize length = env->GetArrayLength(payload);
+  if (length <= 0 || length > 131072) return nullptr;
+  WipeJBytes bytes(static_cast<size_t>(length));
+  env->GetByteArrayRegion(payload, 0, length, bytes.value.data());
+  if (env->ExceptionCheck()) return nullptr;
+  nx_transaction_review review{};
+  const auto status = nx_review_evm_eip1559(
+      static_cast<nx_session_id>(session), static_cast<uint32_t>(chain),
+      static_cast<uint64_t>(networkId), static_cast<uint32_t>(accountIndex),
+      reinterpret_cast<const uint8_t*>(bytes.value.data()), bytes.value.size(), &review);
+  if (status != NX_STATUS_OK) {
+    secure_wipe(&review, sizeof(review));
+    return nullptr;
+  }
+  jbyteArray result = env->NewByteArray(static_cast<jsize>(sizeof(review)));
+  if (result != nullptr) {
+    env->SetByteArrayRegion(result, 0, static_cast<jsize>(sizeof(review)),
+                            reinterpret_cast<const jbyte*>(&review));
+  }
+  secure_wipe(&review, sizeof(review));
+  return result;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_disposeSession(
     JNIEnv*, jobject, jlong session) {
