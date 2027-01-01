@@ -54,6 +54,8 @@ large-n representative subset properties.
 The dedicated cargo-fuzz package contains:
 - `nxms_frame`: fixed-size frame parsing, header/coordinate/threshold,
   checksum and arbitrary byte mutations.
+- `nxms_words`: all 41 big-endian 11-bit word indices, out-of-range values,
+  terminal padding and decoded-frame validation.
 - `nxms_share_records`: concatenated frame parsing, duplicate coordinates,
   mixed commitments, inconsistent extra shares, threshold and recovery logic.
 
@@ -66,6 +68,7 @@ Run:
 ```sh
 cd native/novax-crypto-core/fuzz
 cargo fuzz run nxms_frame -- -max_len=56
+cargo fuzz run nxms_words -- -max_len=82
 cargo fuzz run nxms_share_records -- -max_len=14280
 ```
 
