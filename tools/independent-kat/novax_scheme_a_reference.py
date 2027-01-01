@@ -128,5 +128,14 @@ def derive():
                "solana":"m/44'/501'/0'/0'"},
       "addresses":{"ethereum_sepolia":eth,"bnb_testnet":eth,"tron_shasta":tron,
                    "bitcoin_testnet":btc,"solana_devnet":sol}}
+EXPECTED = {
+    "ethereum_sepolia": "0x919538116b4F25f1CE01429fd9Ed7964556bf565",
+    "bnb_testnet": "0x919538116b4F25f1CE01429fd9Ed7964556bf565",
+    "tron_shasta": "TWDz8ZY4KGNzqp8sskaZUKKNkymW3TfU53",
+    "bitcoin_testnet": "tb1q05fktjrqrr5ze7ntzukj0g0wrj5he0xmdk7a5j",
+    "solana_devnet": "CuzTwnSW4kZrTz6hGmLgfdmNDwq18nJpmJvAgDizacU1",
+}
 if __name__=="__main__":
-    print(json.dumps(derive(),indent=2,sort_keys=True))
+    result=derive()
+    assert result["addresses"] == EXPECTED, "independent Scheme-A KAT mismatch"
+    print(json.dumps(result,indent=2,sort_keys=True))
