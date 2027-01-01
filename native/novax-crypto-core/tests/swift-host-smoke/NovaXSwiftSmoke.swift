@@ -3,6 +3,15 @@ import Foundation
 struct NovaXSwiftSmoke {
   static func main() throws {
     let original = try NovaXVaultRustBridge.createShares(threshold: 2, totalShares: 3)
+    let eth = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 1, networkId: 1, accountIndex: 0)
+    let bnb = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 2, networkId: 2, accountIndex: 0)
+    let tron = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 3, networkId: 3, accountIndex: 0)
+    let bitcoin = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 4, networkId: 4, accountIndex: 0)
+    let solana = try NovaXVaultRustBridge.deriveAddress(session: original, chain: 5, networkId: 5, accountIndex: 0)
+    guard eth == bnb, eth.count == 42, tron.hasPrefix("T"),
+          bitcoin.hasPrefix("tb1q"), solana.count >= 32, solana.count <= 44 else {
+      fatalError("Scheme A five-chain address derivation mismatch")
+    }
     let first = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
     let second = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 2)
     guard first.count == 327, second.count == 327 else {
