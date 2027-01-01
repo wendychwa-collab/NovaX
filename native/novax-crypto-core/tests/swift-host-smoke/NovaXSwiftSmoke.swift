@@ -31,11 +31,20 @@ struct NovaXSwiftSmoke {
     var firstBackupBytes = Array(UnsafeBufferPointer(start: firstBackup.bytes.assumingMemoryBound(to: UInt8.self), count: firstBackup.length))
     var recoveryFirstPhrase = NovaXSecretPhrase(sessionID: original, firstBackupBytes)
     firstBackupBytes.withUnsafeMutableBufferPointer {
-      $0.initialize(repeating: 0)
+      $0.baseAddress?.update(repeating: 0, count: $0.count)
     }
     var recoveryPhrases = [recoveryFirstPhrase, sharePhrases[1]]
-    firstBackup.mutableBytes.assumingMemoryBound(to: UInt8.self).initialize(repeating: 0, count: firstBackup.length)
+    firstBackup.mutableBytes.assumingMemoryBound(to: UInt8.self).update(repeating: 0, count: firstBackup.length)
+    guard (0..<firstBackup.length).allSatisfy({ firstBackup.bytes.assumingMemoryBound(to: UInt8.self)[$0] == 0 }) else {
+      fatalError("Temporary backup NSMutableData was not zeroized")
+    }
+    var restoreRecordsWereZeroized = false
+    NovaXVaultRustBridge.restoreRecordsZeroizationProbe = { restoreRecordsWereZeroized = $0 }
     let restored = try NovaXVaultRustBridge.restoreOriginalShares(&recoveryPhrases)
+    NovaXVaultRustBridge.restoreRecordsZeroizationProbe = nil
+    guard restoreRecordsWereZeroized else {
+      fatalError("Restore records NSMutableData was not zeroized")
+    }
     let recoveredAddresses = [
       try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 1, networkId: 1, accountIndex: 0),
       try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 2, networkId: 2, accountIndex: 0),
