@@ -1,9 +1,10 @@
 import {executeWithShield,type ShieldIntent,type ShieldResult,type ShieldRiskAssessment} from '@novax/shield'
 import {vaultNativeEngine} from './vault-native-engine'
+import type {VaultTransactionRequest} from './vault-native-key-engine.contract'
 import {assertVaultSignedArtifactForBroadcast,assertVaultWdkPublicBuildRequest,type VaultPublicChainGateway,type VaultUnsignedTransactionBuildRequest,type VaultUnsignedTransaction} from './vault-public-chain-gateway'
 type RiskAssessor=(context:{intent:ShieldIntent;structural:ShieldResult})=>Promise<ShieldRiskAssessment>|ShieldRiskAssessment
 type ReceiptVerifier=(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
-type Confirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
+type Confirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment|null})=>Promise<boolean>|boolean
 type TransactionParser=(unsigned:VaultUnsignedTransaction)=>Promise<Omit<ShieldIntent,'canonicalPayloadBase64'>>|Omit<ShieldIntent,'canonicalPayloadBase64'>
 
 /**
@@ -42,7 +43,13 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
    // Shield remains advisory-only. The native Vault signer independently requires
    // a cryptographically verifiable one-transaction receipt before authorizing a signature.
    if(!assessment)throw new Error('Vault native signer requires a signed one-transaction Shield attestation; risk assessment is unavailable')
-   const artifact=await vaultNativeEngine.authorizeAndSignTransaction({
+   const chainPayloadMatches = (unsigned.chain==='ethereum'||unsigned.chain==='bnb')
+    ? unsigned.payloadKind==='evm-transaction'
+    : unsigned.chain==='tron' ? unsigned.payloadKind==='tron-transaction'
+    : unsigned.chain==='bitcoin' ? unsigned.payloadKind==='bitcoin-psbt'
+    : unsigned.payloadKind==='solana-transaction'
+   if(!chainPayloadMatches)throw new Error('Vault WDK returned a payload kind that does not match its chain')
+   const signingRequest={
     sessionId:input.sessionId,
     chain:unsigned.chain,
     network:unsigned.network,
@@ -52,7 +59,8 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
     unsignedPayloadBase64:unsigned.unsignedPayloadBase64,
     shieldReceiptBase64:assessment.receiptBase64,
     shieldTransactionDigest:assessment.transactionDigest
-   })
+   } as VaultTransactionRequest
+   const artifact=await vaultNativeEngine.authorizeAndSignTransaction(signingRequest)
    assertVaultSignedArtifactForBroadcast(artifact)
    if(artifact.transactionDigest.toLowerCase()!==assessment.transactionDigest.toLowerCase())throw new Error('Vault native signature digest does not match the Shield-reviewed transaction')
    const sent=await input.gateway.broadcastSignedTransaction(artifact)
