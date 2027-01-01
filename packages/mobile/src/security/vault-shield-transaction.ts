@@ -21,7 +21,7 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
  sessionId:string
  accountIndex:number
  buildInput:VaultUnsignedTransactionBuildRequest
- parseTransaction:TransactionParser
+ parseTransaction?:TransactionParser
  assessRisk?:RiskAssessor
  verifyReceipt?:ReceiptVerifier
  confirm?:Confirmation
@@ -31,13 +31,25 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
  const unsigned=await input.gateway.buildUnsignedTransaction(input.buildInput)
  if(unsigned.chain!==input.buildInput.chain||unsigned.network!==input.buildInput.network||unsigned.networkId!==input.buildInput.networkId)throw new Error('NovaX transaction build returned a different chain or network')
  if(typeof unsigned.unsignedPayloadBase64!=='string'||unsigned.unsignedPayloadBase64.length<4)throw new Error('NovaX transaction builder returned no canonical unsigned payload')
- const parsed=await input.parseTransaction(unsigned)
- if(!parsed||parsed.chain!==unsigned.chain)throw new Error('Shield parser chain does not match the unsigned transaction')
- const intent:ShieldIntent={...parsed,canonicalPayloadBase64:unsigned.unsignedPayloadBase64}
+ let intent:ShieldIntent
+ let parserSucceeded=false
+ try{
+  const parsed=input.parseTransaction?await input.parseTransaction(unsigned):null
+  if(parsed&&parsed.chain===unsigned.chain){
+   intent={...parsed,canonicalPayloadBase64:unsigned.unsignedPayloadBase64}
+   parserSucceeded=true
+  }else{
+   intent={chain:unsigned.chain,operation:'unparsed'}
+  }
+ }catch{
+  // A Shield-only parser failure is a warning, not a transfer veto. The
+  // native signer must independently parse and validate the exact payload.
+  intent={chain:unsigned.chain,operation:'unparsed'}
+ }
  return executeWithShield({
   intent,
-  assessRisk:input.assessRisk,
-  verifyReceipt:input.verifyReceipt,
+  assessRisk:parserSucceeded?input.assessRisk:undefined,
+  verifyReceipt:parserSucceeded?input.verifyReceipt:undefined,
   confirm:input.confirm,
   execute:async()=>{
    // Shield is advisory-only. Missing, delayed, unverified or high-risk
