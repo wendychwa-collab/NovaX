@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -65,14 +65,12 @@ test('canonical dictionary ID is required for default-dictionary recovery', () =
   )
 })
 
-test('published CSV preserves every frozen dictionary index exactly', () => {
-  const csv = readFileSync(new URL('../../../docs/security/NXMS-1-wordlist.csv', import.meta.url), 'utf8')
-  const rows = csv.trimEnd().split('\n')
-  assert.equal(rows[0], 'index,word')
-  assert.equal(rows.length, 2049)
-  for (let index = 0; index < NXMS_1_WORDLIST.length; index += 1) {
-    assert.equal(rows[index + 1], index + ',' + NXMS_1_WORDLIST[index])
-  }
+test('redundant public CSV dictionary export is absent; legacy decoder keeps its frozen embedded mapping', () => {
+  assert.equal(existsSync(new URL('../../../docs/security/NXMS-1-wordlist.csv', import.meta.url)), false)
+  assert.equal(NXMS_1_WORDLIST.length, 2048)
+  assert.equal(new Set(NXMS_1_WORDLIST).size, 2048)
+  assert.equal(NXMS_1_WORDLIST[0], 'tuvufuh')
+  assert.equal(NXMS_1_WORDLIST[2047], 'gumekeh')
 })
 
 test('NXMS-1 disclosed legacy dictionary cannot issue new shares by default', () => {
