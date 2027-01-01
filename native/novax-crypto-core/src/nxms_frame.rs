@@ -177,6 +177,13 @@ mod tests {
     }
 
     #[test]
+    fn rejects_mutated_frame_checksum() {
+        let mut bytes = sample_frame();
+        bytes[52] ^= 1;
+        assert_eq!(NxmsV2ShareFrame::from_bytes(&bytes), Err(FrameError::InvalidChecksum));
+    }
+
+    #[test]
     fn frame_round_trip_preserves_share_and_commitment_bytes() {
         let mut share = [0u8; NXMS_V2_SHARE_BYTES];
         let mut commitment = [0u8; NXMS_V2_COMMITMENT_BYTES];
