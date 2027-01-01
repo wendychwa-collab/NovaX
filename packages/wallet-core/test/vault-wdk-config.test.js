@@ -10,7 +10,7 @@ test('WDK worklet bundles only NovaX five-chain modules', async () => {
     assert.match(config, new RegExp('^\\s*' + chain + ':', 'm'), chain)
   }
   assert.doesNotMatch(config, /spark|ton|aptos/i)
-  assert.equal((config.match(/package: '@tetherto\\/wdk-wallet-/g) || []).length, 5)
+  assert.equal([...config.matchAll(/package:\s*['"]@tetherto\/wdk-wallet-/g)].length, 5)
 })
 
 test('mobile package does not install unused WDK wallet inventory or non-product Spark modules', async () => {
