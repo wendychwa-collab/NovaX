@@ -37,8 +37,8 @@ test('Vault recovery accepts only original same-set shares at the original thres
 
 test('Vault runtime is isolated from BIP-39 and remains disabled', async () => {
   const source = await readFile(new URL('../src/vault-runtime.js', import.meta.url), 'utf8')
-  assert.doesNotMatch(source, /from\\s+['"]bip39['"]/)
-  assert.doesNotMatch(source, /from\\s+['"]\.\\/runtime\\.js['"]/)
+  assert.doesNotMatch(source, /from\s+['"]bip39['"]/)
+  assert.doesNotMatch(source, /from\s+['"]\.\/runtime\.js['"]/)
   assert.equal(NOVAX_VAULT_SIGNING_RELEASE_ENABLED, false)
   await assert.rejects(createVaultSigningRuntime(), /release-disabled/)
 })
