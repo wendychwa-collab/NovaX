@@ -7,5 +7,6 @@ public final class NativeVaultRustBridge {
   public native byte[] copySharePhrase(long session, int coordinate);
   public native long restoreOriginalShares(byte[][] phrases);
   public native String deriveAddress(long session, int chain, int networkId, int accountIndex);
-  public native byte[] reviewEvmTransaction(long session, int chain, long networkId, int accountIndex, byte[] payload);\n  public native boolean disposeSession(long session);
+  public native byte[] reviewEvmTransaction(long session, int chain, long networkId, int accountIndex, byte[] payload);
+  public native boolean disposeSession(long session);
 }
