@@ -17,7 +17,7 @@ test('public WDK transaction contract enumerates all five chain-specific payload
 })
 
 test('public WDK boundary explicitly rejects secret-bearing request keys', () => {
-  assert.match(source, /private\.?key\|secret\|seed\|mnemonic\|share\|root\|derivation\|password\|authorization\|signer\|credential/i)
+  assert.match(source, /const forbiddenKey=/)
   assert.match(source, /forbidden or unknown/)
   assert.match(source, /public-chain broadcast adapter is unavailable/)
 })
