@@ -29,15 +29,6 @@ jobs:
           toolchain: stable
           cache: false
       - run: npm run test --workspace @novax/wallet-core
-      - name: Temporary Rust lock bootstrap for internal validation
-        run: cargo generate-lockfile --manifest-path native/novax-crypto-core/Cargo.toml
-      - name: Upload resolved Rust lock for review and commit
-        uses: actions/upload-artifact@v4
-        with:
-          name: novax-vault-validation-cargo-lock
-          path: native/novax-crypto-core/Cargo.lock
-          if-no-files-found: error
-          retention-days: 7
       - run: cargo test --locked --manifest-path native/novax-crypto-core/Cargo.toml
       - run: npm run typecheck --workspace @novax/wallet-core
 
