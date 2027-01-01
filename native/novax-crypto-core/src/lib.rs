@@ -17,6 +17,20 @@ use nxms_frame::{NxmsV2ShareFrame, NXMS_V2_FRAME_BYTES};
 use shamir::{create_share_set, restore_share_set, RootSecret, VaultShare};
 use zeroize::Zeroize;
 
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct NxTransactionReview {
+    pub chain: u32,
+    pub network_id: u64,
+    pub account_index: u32,
+    pub protocol_digest: [u8; 32],
+    pub review_digest: [u8; 32],
+    pub sender_address: [u8; 64],
+    pub recipient: [u8; 20],
+    pub amount_atomic: [u8; 80],
+    pub fee_atomic: [u8; 80],
+}
+
 pub const ABI_VERSION: u32 = 3;
 
 #[repr(i32)]
@@ -402,6 +416,77 @@ pub extern "C" fn nx_derive_address(
         ptr::copy_nonoverlapping(address.as_ptr(), out_address, required);
         inout_address_len.write(required);
     }
+    NxStatus::Ok
+}
+
+/// Parses an unsigned EIP-1559 transaction and returns immutable native-review facts.
+/// `network_id` is the protocol chain ID (Sepolia=11155111, BNB testnet=97),
+/// not the compact address-derivation network selector. No signing occurs here.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_review_evm_eip1559(
+    session: u64,
+    chain: u32,
+    network_id: u64,
+    account_index: u32,
+    payload: *const u8,
+    payload_len: usize,
+    out_review: *mut NxTransactionReview,
+) -> NxStatus {
+    if session == 0 || payload.is_null() || payload_len == 0 || payload_len > 131_072 || out_review.is_null() {
+        return NxStatus::InvalidArgument;
+    }
+    let chain_kind = match NxChain::try_from(chain) {
+        Ok(NxChain::Ethereum) if network_id == 11_155_111 => NxChain::Ethereum,
+        Ok(NxChain::BnbSmartChain) if network_id == 97 => NxChain::BnbSmartChain,
+        _ => return NxStatus::InvalidArgument,
+    };
+    // SAFETY: caller provides a readable payload buffer for payload_len bytes.
+    let payload_bytes = unsafe { core::slice::from_raw_parts(payload, payload_len) };
+    let parsed = match evm_parser::parse_unsigned_eip1559(payload_bytes, network_id, account_index) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InvalidArgument,
+    };
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    purge_expired_sessions(&mut registry);
+    let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
+    vault.last_activity = Instant::now();
+    let derivation_network = match chain_kind {
+        NxChain::Ethereum => key_derivation::DerivationNetwork::EthereumSepolia,
+        NxChain::BnbSmartChain => key_derivation::DerivationNetwork::BnbTestnet,
+        _ => return NxStatus::InvalidArgument,
+    };
+    let derivation_chain = if chain_kind == NxChain::Ethereum {
+        key_derivation::DerivationChain::Ethereum
+    } else {
+        key_derivation::DerivationChain::BnbSmartChain
+    };
+    let sender = match vault._root.with_bytes(|root| {
+        key_derivation::derive_public_address(root, derivation_chain, derivation_network, account_index)
+    }) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InvalidArgument,
+    };
+    let facts = parsed.facts();
+    let amount = facts.amount_atomic.as_bytes();
+    let fee = facts.fee_atomic.as_bytes();
+    if sender.len() >= 64 || amount.len() >= 80 || fee.len() >= 80 || facts.recipient.len() != 20 {
+        return NxStatus::InternalError;
+    }
+    let mut review = NxTransactionReview::default();
+    review.chain = chain;
+    review.network_id = network_id;
+    review.account_index = account_index;
+    review.protocol_digest = facts.protocol_digest;
+    review.review_digest = *parsed.review_digest();
+    review.sender_address[..sender.len()].copy_from_slice(sender.as_bytes());
+    review.recipient.copy_from_slice(&facts.recipient);
+    review.amount_atomic[..amount.len()].copy_from_slice(amount);
+    review.fee_atomic[..fee.len()].copy_from_slice(fee);
+    // SAFETY: caller provides a writable pointer to one NxTransactionReview.
+    unsafe { out_review.write(review); }
     NxStatus::Ok
 }
 
