@@ -36,7 +36,7 @@ test('ordinary wallet authorization cannot be reused as Vault authorization', ()
   assert.throws(() => assertVaultSigningBoundaryInput({
     root: new Uint8Array(32).fill(7),
     signerAdapters: {}
-  }), /Dedicated local Vault signer adapters are required/)
+  }), /Missing dedicated Vault signer adapter or disposal method/)
 })
 
 test('Vault signing boundary requires independent root bytes and rejects secret-exporting adapters', () => {
