@@ -1,19 +1,32 @@
+# Vault security hardening validation revision: private Rust modules, zeroizing derivation and independent fixed-root KAT.
 name: NovaX Rust mobile native targets
 
 on:
   pull_request:
     branches: [main, feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile, feat/novax-vault-lifecycle-native]
   push:
-    branches: [feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile, feat/novax-vault-lifecycle-native]
+    branches: [feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile, feat/novax-vault-lifecycle-native, fix/vault-secret-boundary-kat]
 
 permissions:
   contents: read
 
 concurrency:
   group: novax-rust-mobile-targets-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  independent-five-chain-kat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install independent Ed25519 reference backend
+        run: python -m pip install --disable-pip-version-check cryptography==44.0.2
+      - name: Recompute fixed-root five-chain addresses independently
+        run: python tools/independent-kat/novax_scheme_a_reference.py
+
   android-rust:
     runs-on: ubuntu-latest
     steps:
@@ -42,6 +55,27 @@ jobs:
           test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
       - name: Build Rust core for Android arm64 and x86_64
         run: bash scripts/build-novax-android-rust.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked mobile workspace dependencies
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Run Shield advisory-only policy regression tests
+        run: npm test --workspace @novax/shield
+      - name: Typecheck mobile transaction and native-boundary contracts
+        run: npm run typecheck --workspace @novax/mobile
+      - name: Generate the Android native project without building an app
+        working-directory: packages/mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Compile the real Expo Kotlin module
+        working-directory: packages/mobile/android
+        run: ./gradlew :novax-vault-key-engine:compileDebugKotlin --no-daemon
       - name: Run Vault protocol, Shamir, lifecycle and derivation tests
         run: cargo test --locked --manifest-path native/novax-crypto-core/Cargo.toml
       - name: Build host Rust C ABI for JNI runtime smoke test
@@ -108,7 +142,7 @@ jobs:
       - name: Run Swift adapter against the real Rust C ABI
         run: |
           set -euo pipefail
-          swiftc \
+          swiftc -D NOVAX_TESTING \
             -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
             packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultRustBridge.swift \
             native/novax-crypto-core/tests/swift-host-smoke/NovaXSwiftSmoke.swift \

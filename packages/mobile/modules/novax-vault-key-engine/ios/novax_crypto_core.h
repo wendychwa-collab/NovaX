@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define NOVAX_CRYPTO_CORE_ABI_VERSION 3u
+#define NOVAX_CRYPTO_CORE_ABI_VERSION 5u
 
 typedef uint64_t nx_session_id;
 
@@ -65,6 +65,7 @@ nx_status nx_vault_copy_share_phrase(
   uint8_t *out_phrase, size_t *inout_len);
 
 nx_status nx_vault_restore_original_nxms_v2_phrases(
+  const uint8_t *dictionary_descriptor, size_t dictionary_descriptor_len,
   const uint8_t *phrase_records, size_t phrase_records_len,
   nx_session_id *out_session);
 
@@ -98,7 +99,6 @@ nx_status nx_derive_address(
 nx_status nx_sign_authorized_transaction(
   nx_session_id session, uint32_t chain, uint32_t network_id,
   const uint8_t *unsigned_payload, size_t unsigned_payload_len,
-  const uint8_t *shield_receipt, size_t shield_receipt_len,
   uint8_t *out_signed_payload, size_t *inout_signed_payload_len);
 
 nx_status nx_session_dispose(nx_session_id session);

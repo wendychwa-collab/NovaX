@@ -60,6 +60,7 @@ pub struct TransactionFacts {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ParsedTransaction {
     facts: TransactionFacts,
+    review_effects: Vec<String>,
     review_digest: [u8; 32],
 }
 
@@ -67,12 +68,25 @@ impl ParsedTransaction {
     /// Called only by a successful protocol-specific parser after strict
     /// canonical decoding and network/account/field validation.
     pub(crate) fn from_validated_facts(facts: TransactionFacts) -> Result<Self, ReviewError> {
+        Self::from_validated_facts_with_effects(facts, Vec::new())
+    }
+
+    /// Add fully decoded, user-visible effects to the immutable review digest.
+    /// Callers must provide canonical ASCII records produced by a strict parser.
+    pub(crate) fn from_validated_facts_with_effects(
+        facts: TransactionFacts,
+        review_effects: Vec<String>,
+    ) -> Result<Self, ReviewError> {
         validate_facts(&facts)?;
-        let review_digest = canonical_review_digest(&facts);
-        Ok(Self { facts, review_digest })
+        if review_effects.len() > 32 || review_effects.iter().any(|e| e.is_empty() || e.len() > 2048 || !e.is_ascii()) {
+            return Err(ReviewError::InvalidRecipient);
+        }
+        let review_digest = canonical_review_digest_with_effects(&facts, &review_effects);
+        Ok(Self { facts, review_effects, review_digest })
     }
 
     pub fn facts(&self) -> &TransactionFacts { &self.facts }
+    pub fn review_effects(&self) -> &[String] { &self.review_effects }
     pub fn review_digest(&self) -> &[u8; 32] { &self.review_digest }
 
     /// Recompute after parsing again immediately before authorization consumption.
@@ -105,7 +119,7 @@ fn hash_field(hasher: &mut Sha256, value: &[u8]) {
     hasher.update(value);
 }
 
-fn canonical_review_digest(f: &TransactionFacts) -> [u8; 32] {
+fn canonical_review_digest_with_effects(f: &TransactionFacts, effects: &[String]) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(REVIEW_DOMAIN);
     h.update((f.chain as u32).to_be_bytes());
@@ -116,6 +130,8 @@ fn canonical_review_digest(f: &TransactionFacts) -> [u8; 32] {
     hash_field(&mut h, f.amount_atomic.as_bytes());
     hash_field(&mut h, f.fee_atomic.as_bytes());
     hash_field(&mut h, &f.replay_context);
+    h.update((effects.len() as u32).to_be_bytes());
+    for effect in effects { hash_field(&mut h, effect.as_bytes()); }
     h.finalize().into()
 }
 
@@ -144,6 +160,11 @@ impl ShieldAdvisory {
 pub struct NativeCredentialProof {
     _verified_at: Instant,
 }
+
+#[cfg(test)]
+impl NativeCredentialProof {
+    pub(crate) fn for_test() -> Self { Self { _verified_at: Instant::now() } }
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuthorizationBinding {
     pub session_id: u64,
@@ -152,6 +173,13 @@ pub struct AuthorizationBinding {
     pub account_index: u32,
     pub review_digest: [u8; 32],
     pub nonce: [u8; 32],
+}
+
+impl Drop for AuthorizationBinding {
+    fn drop(&mut self) {
+        self.nonce.zeroize();
+        self.review_digest.zeroize();
+    }
 }
 
 pub struct OneTimeAuthorization {
@@ -252,10 +280,32 @@ mod tests {
     #[test]
     fn canonical_digest_binds_every_review_field() {
         let original = parsed();
-        let mut changed = original.facts().clone();
-        changed.fee_atomic = "21000000001".into();
-        let changed = ParsedTransaction::from_validated_facts(changed).unwrap();
-        assert!(!original.matches_reparsed(&changed));
+        let mut variants = Vec::new();
+        let mut f = original.facts().clone(); f.chain = TransactionChain::BnbSmartChain; variants.push(f);
+        let mut f = original.facts().clone(); f.network_id = 97; variants.push(f);
+        let mut f = original.facts().clone(); f.account_index = 1; variants.push(f);
+        let mut f = original.facts().clone(); f.protocol_digest[0] ^= 1; variants.push(f);
+        let mut f = original.facts().clone(); f.recipient[0] ^= 1; variants.push(f);
+        let mut f = original.facts().clone(); f.amount_atomic = "1000000000000001".into(); variants.push(f);
+        let mut f = original.facts().clone(); f.fee_atomic = "21000000001".into(); variants.push(f);
+        let mut f = original.facts().clone(); f.replay_context.push(4); variants.push(f);
+        for facts in variants {
+            let changed = ParsedTransaction::from_validated_facts(facts).unwrap();
+            assert!(!original.matches_reparsed(&changed));
+        }
+    }
+
+    #[test]
+    fn decoded_effects_are_bound_into_review_digest() {
+        let facts = parsed().facts().clone();
+        let transfer = ParsedTransaction::from_validated_facts_with_effects(
+            facts.clone(), vec!["ERC20_TRANSFER|token|recipient|5".into()]
+        ).unwrap();
+        let changed = ParsedTransaction::from_validated_facts_with_effects(
+            facts, vec!["ERC20_APPROVE|token|spender|max|unlimited".into()]
+        ).unwrap();
+        assert_ne!(transfer.review_digest(), changed.review_digest());
+        assert_eq!(transfer.review_effects(), &["ERC20_TRANSFER|token|recipient|5"]);
     }
 
     #[test]
@@ -286,6 +336,25 @@ mod tests {
         let binding = auth.consume(9, &tx).unwrap();
         assert_eq!(binding.chain, TransactionChain::Ethereum);
         assert_eq!(auth.consume(9, &tx), Err(ReviewError::AlreadyConsumed));
+    }
+
+    #[test]
+    fn authorization_expires_and_cannot_be_reused_after_expiry_or_invalidation() {
+        let tx = parsed();
+        let mut expired = OneTimeAuthorization::issue(
+            9, &tx, NativeCredentialProof { _verified_at: Instant::now() },
+            Duration::from_secs(1)
+        ).unwrap();
+        expired.expires_at = Instant::now() - Duration::from_millis(1);
+        assert_eq!(expired.consume(9, &tx), Err(ReviewError::Expired));
+        assert_eq!(expired.consume(9, &tx), Err(ReviewError::AlreadyConsumed));
+
+        let mut invalidated = OneTimeAuthorization::issue(
+            9, &tx, NativeCredentialProof { _verified_at: Instant::now() },
+            Duration::from_secs(30)
+        ).unwrap();
+        invalidated.invalidate();
+        assert_eq!(invalidated.consume(9, &tx), Err(ReviewError::AlreadyConsumed));
     }
 
     #[test]

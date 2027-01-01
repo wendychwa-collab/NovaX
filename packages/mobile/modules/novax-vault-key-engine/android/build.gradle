@@ -38,6 +38,16 @@ def novaxRepoRoot = rootProject.projectDir.toPath().resolve('../../..').normaliz
 tasks.register('buildNovaXRustCore', Exec) {
   workingDir novaxRepoRoot
   commandLine 'bash', 'scripts/build-novax-android-rust.sh'
+  outputs.files(
+    file('src/main/jniLibs/arm64-v8a/libnovax_crypto_core.so'),
+    file('src/main/jniLibs/x86_64/libnovax_crypto_core.so')
+  )
+  // The CI workflow may have produced these exact libraries immediately
+  // before compiling Kotlin; do not rebuild them a second time.
+  outputs.upToDateWhen {
+    file('src/main/jniLibs/arm64-v8a/libnovax_crypto_core.so').isFile() &&
+    file('src/main/jniLibs/x86_64/libnovax_crypto_core.so').isFile()
+  }
 }
 tasks.named('preBuild').configure {
   dependsOn tasks.named('buildNovaXRustCore')

@@ -70,11 +70,10 @@ export const vaultNativeEngine=Object.freeze({
   assertSessionId(input.sessionId)
   if(!Number.isSafeInteger(input.accountIndex)||input.accountIndex<0||input.accountIndex>2147483647)throw new Error('Invalid Vault account index')
   if(typeof input.unsignedPayloadBase64!=='string'||input.unsignedPayloadBase64.length<4||input.unsignedPayloadBase64.length>2_000_000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input.unsignedPayloadBase64))throw new Error('Invalid unsigned transaction payload encoding')
-  if(typeof input.shieldReceiptBase64!=='string'||input.shieldReceiptBase64.length<4||input.shieldReceiptBase64.length>65536||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(input.shieldReceiptBase64)||!/^[a-f0-9]{64}$/i.test(input.shieldTransactionDigest))throw new Error('A signed one-transaction Shield receipt and canonical transaction digest are required')
   assertVaultPayloadNetwork(input)
   const artifact=await nativeModule().authorizeAndSignTransaction(input)
   if(artifact.chain!==input.chain||artifact.network!==input.network||artifact.networkId!==input.networkId||
-   typeof artifact.address!=='string'||!artifact.address.trim()||!/^[a-f0-9]{64}$/i.test(artifact.transactionDigest)||! /^[a-f0-9]{64}$/i.test(artifact.shieldReceiptHash)||artifact.transactionDigest.toLowerCase()!==input.shieldTransactionDigest.toLowerCase()||
+   typeof artifact.address!=='string'||!artifact.address.trim()||!/^[a-f0-9]{64}$/i.test(artifact.transactionDigest)||
    typeof artifact.signedTransactionBase64!=='string'||artifact.signedTransactionBase64.length<4||
    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(artifact.signedTransactionBase64)){
    throw new Error('NovaX Vault: native signed artifact does not match the reviewed chain/network request')

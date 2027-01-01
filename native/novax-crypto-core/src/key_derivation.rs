@@ -5,7 +5,7 @@
 //! independent KATs, transaction signing, native authorization and platform
 //! parity gates are complete.
 
-use bip32::{DerivationPath, XPrv};
+use bip32::secp256k1::{elliptic_curve::{ff::PrimeField, sec1::ToEncodedPoint}, FieldBytes, Scalar, SecretKey};
 use bech32::{ToBase32, Variant};
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
 use hmac::{Hmac, Mac};
@@ -69,21 +69,111 @@ fn check_network(chain: DerivationChain, network: DerivationNetwork) -> Result<(
     if valid { Ok(()) } else { Err(DerivationError::WrongNetwork) }
 }
 
+fn derive_secp_secret(root: &[u8; 32], chain: DerivationChain, account: u32)
+    -> Result<Zeroizing<[u8; 32]>, DerivationError>
+{
+    let path_text = secp_path(chain, account)?;
+    // Parse the fixed BIP-44 path into child indices without retaining an
+    // ExtendedPrivateKey object whose chain-code field is not wipeable.
+    let mut indices = Vec::with_capacity(5);
+    for component in path_text.split('/').skip(1) {
+        let hardened = component.ends_with('\'');
+        let number = component.trim_end_matches('\'')
+            .parse::<u32>().map_err(|_| DerivationError::InvalidChildKey)?;
+        if number >= HARDENED { return Err(DerivationError::InvalidAccountIndex); }
+        indices.push(if hardened { number | HARDENED } else { number });
+    }
+    if indices.len() != 5 { return Err(DerivationError::InvalidChildKey); }
+
+    // Scheme A: VaultRoot is used directly as the BIP-32 seed. Every secret
+    // byte buffer (master output, private scalar, chain code, child data and
+    // HMAC output) is held in Zeroizing storage. k256 SecretKey also wipes
+    // its scalar on Drop. This avoids bip32::XPrv's non-zeroizing chain-code
+    // metadata and its internal HMAC scratch buffers.
+    let mut master_mac = HmacSha512::new_from_slice(b"Bitcoin seed")
+        .map_err(|_| DerivationError::InvalidRoot)?;
+    master_mac.update(root);
+    let mut master = Zeroizing::new(master_mac.finalize().into_bytes());
+    let mut key = Zeroizing::new([0u8; 32]);
+    let mut chain_code = Zeroizing::new([0u8; 32]);
+    key.copy_from_slice(&master[..32]);
+    chain_code.copy_from_slice(&master[32..]);
+    master.zeroize();
+
+    for index in indices {
+        let mut data = Zeroizing::new([0u8; 37]);
+        if index & HARDENED != 0 {
+            data[0] = 0;
+            data[1..33].copy_from_slice(key.as_ref());
+        } else {
+            let parent = SecretKey::from_slice(key.as_ref())
+                .map_err(|_| DerivationError::InvalidChildKey)?;
+            let public = parent.public_key().to_encoded_point(true);
+            data[..33].copy_from_slice(public.as_bytes());
+            drop(parent);
+        }
+        data[33..37].copy_from_slice(&index.to_be_bytes());
+
+        let mut child_mac = HmacSha512::new_from_slice(chain_code.as_ref())
+            .map_err(|_| DerivationError::InvalidChildKey)?;
+        child_mac.update(data.as_ref());
+        let mut digest = Zeroizing::new(child_mac.finalize().into_bytes());
+        let mut tweak_bytes = Zeroizing::new([0u8; 32]);
+        tweak_bytes.copy_from_slice(&digest[..32]);
+        let mut tweak_field = Zeroizing::new(FieldBytes::default());
+        tweak_field.copy_from_slice(tweak_bytes.as_ref());
+        let tweak = Zeroizing::new(
+            Option::<Scalar>::from(Scalar::from_repr(*tweak_field))
+                .ok_or(DerivationError::InvalidChildKey)?
+        );
+        let parent = SecretKey::from_slice(key.as_ref())
+            .map_err(|_| DerivationError::InvalidChildKey)?;
+        let parent_scalar = Zeroizing::new(*parent.to_nonzero_scalar());
+        let child_scalar = Zeroizing::new(*parent_scalar + *tweak);
+        let child_bytes = Zeroizing::new(child_scalar.to_repr());
+        let child = SecretKey::from_bytes(&child_bytes)
+            .map_err(|_| DerivationError::InvalidChildKey)?;
+        let child_bytes = Zeroizing::new(child.to_bytes());
+        key.copy_from_slice(child_bytes.as_ref());
+        chain_code.copy_from_slice(&digest[32..]);
+        digest.zeroize();
+        tweak_bytes.zeroize();
+        data.zeroize();
+        drop(parent);
+        drop(child);
+    }
+
+    let final_key = SecretKey::from_slice(key.as_ref())
+        .map_err(|_| DerivationError::InvalidChildKey)?;
+    drop(final_key);
+    Ok(Zeroizing::new(*key))
+}
+
 fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
     -> Result<([u8; 33], [u8; 65]), DerivationError>
 {
-    let path_text = secp_path(chain, account)?;
-    let path: DerivationPath = path_text.parse().map_err(|_| DerivationError::InvalidChildKey)?;
-    // Scheme A: the 32-byte Vault root is supplied directly as the BIP-32 seed.
-    // XPrv::derive_from_path applies the standard "Bitcoin seed" master HMAC.
-    let xprv = XPrv::derive_from_path(root, &path).map_err(|_| DerivationError::InvalidChildKey)?;
-    let point = xprv.private_key().verifying_key().to_encoded_point(false);
-    let compressed = xprv.private_key().verifying_key().to_encoded_point(true);
+    let secret = derive_secp_secret(root, chain, account)?;
+    let key = SecretKey::from_slice(secret.as_ref())
+        .map_err(|_| DerivationError::InvalidChildKey)?;
+    let public = key.public_key();
+    let compressed = public.to_encoded_point(true);
+    let uncompressed = public.to_encoded_point(false);
     let mut compressed_out = [0u8; 33];
     let mut uncompressed_out = [0u8; 65];
     compressed_out.copy_from_slice(compressed.as_bytes());
-    uncompressed_out.copy_from_slice(point.as_bytes());
+    uncompressed_out.copy_from_slice(uncompressed.as_bytes());
     Ok((compressed_out, uncompressed_out))
+}
+
+/// Derive an EVM child key inside the Rust Vault boundary. The returned
+/// Zeroizing buffer is crate-private and must never cross FFI/JS/WDK.
+pub(crate) fn derive_evm_child_secret(
+    root: &[u8; 32], chain: DerivationChain, account: u32,
+) -> Result<Zeroizing<[u8; 32]>, DerivationError> {
+    if !matches!(chain, DerivationChain::Ethereum | DerivationChain::BnbSmartChain) {
+        return Err(DerivationError::InvalidChildKey);
+    }
+    derive_secp_secret(root, chain, account)
 }
 
 fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], DerivationError> {
@@ -92,7 +182,7 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
     let mut mac = HmacSha512::new_from_slice(b"ed25519 seed")
         .map_err(|_| DerivationError::InvalidRoot)?;
     mac.update(root);
-    let mut master = mac.finalize().into_bytes();
+    let mut master = Zeroizing::new(mac.finalize().into_bytes());
     let mut key = Zeroizing::new([0u8; 32]);
     let mut chain_code = Zeroizing::new([0u8; 32]);
     key.copy_from_slice(&master[..32]);
@@ -102,21 +192,24 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
     // All children in the frozen Solana path are hardened:
     // m/44'/501'/accountIndex'/0'.
     for index in [44u32, 501u32, account, 0u32] {
-        let mut data = [0u8; 37];
+        // Zeroizing covers every exit path, including HMAC setup failures.
+        let mut data = Zeroizing::new([0u8; 37]);
         data[0] = 0;
         data[1..33].copy_from_slice(key.as_ref());
         data[33..37].copy_from_slice(&(index | HARDENED).to_be_bytes());
         let mut child_mac = HmacSha512::new_from_slice(chain_code.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
-        child_mac.update(&data);
-        let mut child = child_mac.finalize().into_bytes();
+        child_mac.update(data.as_ref());
+        let mut child = Zeroizing::new(child_mac.finalize().into_bytes());
         key.copy_from_slice(&child[..32]);
         chain_code.copy_from_slice(&child[32..]);
-        data.zeroize();
         child.zeroize();
+        // The data buffer is wiped on success and automatically on every error path.
     }
     let signing = Ed25519SigningKey::from_bytes(&*key);
-    Ok(signing.verifying_key().to_bytes())
+    let public = signing.verifying_key().to_bytes();
+    drop(signing); // ed25519-dalek clears the secret key on Drop when zeroize is enabled.
+    Ok(public)
 }
 
 fn hex_lower(bytes: &[u8]) -> String {

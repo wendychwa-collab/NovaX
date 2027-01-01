@@ -32,6 +32,7 @@ pub enum ShamirError {
     InconsistentShare,
     CommitmentMismatch,
     RandomnessFailure,
+    AllocationFailure,
 }
 
 pub struct RootSecret([u8; ROOT_BYTES]);
@@ -42,9 +43,9 @@ impl RootSecret {
         operation(&self.0)
     }
 
-    fn generate() -> Result<Self, ShamirError> {
+    fn generate_with_rng(fill: &mut impl FnMut(&mut [u8]) -> Result<(), ()>) -> Result<Self, ShamirError> {
         let mut bytes = [0u8; ROOT_BYTES];
-        if random_fill(&mut bytes).is_err() {
+        if fill(&mut bytes).is_err() {
             bytes.zeroize();
             return Err(ShamirError::RandomnessFailure);
         }
@@ -102,11 +103,23 @@ pub fn create_share_set(
     threshold: u8,
     total_shares: u8,
 ) -> Result<(RootSecret, Vec<VaultShare>), ShamirError> {
+    create_share_set_with_rng(threshold, total_shares, &mut |buffer| {
+        random_fill(buffer).map_err(|_| ())
+    })
+}
+
+fn create_share_set_with_rng(
+    threshold: u8,
+    total_shares: u8,
+    fill: &mut impl FnMut(&mut [u8]) -> Result<(), ()>,
+) -> Result<(RootSecret, Vec<VaultShare>), ShamirError> {
     validate_threshold(threshold, total_shares)?;
-    let root = RootSecret::generate()?;
+    let root = RootSecret::generate_with_rng(fill)?;
     let coefficient_len = ROOT_BYTES * (threshold as usize - 1);
-    let mut coefficients = vec![0u8; coefficient_len];
-    if random_fill(&mut coefficients).is_err() {
+    let mut coefficients = Vec::new();
+    coefficients.try_reserve_exact(coefficient_len).map_err(|_| ShamirError::AllocationFailure)?;
+    coefficients.resize(coefficient_len, 0u8);
+    if fill(&mut coefficients).is_err() {
         coefficients.zeroize();
         return Err(ShamirError::RandomnessFailure);
     }
@@ -133,7 +146,8 @@ fn create_share_set_with_coefficients(
     if coefficients.len() != expected {
         return Err(ShamirError::InvalidShareSet);
     }
-    let mut shares = Vec::with_capacity(total_shares as usize);
+    let mut shares = Vec::new();
+    shares.try_reserve_exact(total_shares as usize).map_err(|_| ShamirError::AllocationFailure)?;
     for x in 1..=total_shares {
         let mut value = [0u8; SHARE_BYTES];
         for byte_index in 0..ROOT_BYTES {
@@ -150,7 +164,7 @@ fn create_share_set_with_coefficients(
         });
         value.zeroize();
     }
-    let commitment = compute_full_share_set_commitment(root, threshold, total_shares, &shares);
+    let commitment = compute_full_share_set_commitment(root, threshold, total_shares, &shares)?;
     for share in &mut shares {
         share.commitment.copy_from_slice(&commitment);
     }
@@ -201,7 +215,8 @@ pub fn restore_share_set(
         }
     }
 
-    let mut canonical = Vec::with_capacity(total_shares as usize);
+    let mut canonical = Vec::new();
+    canonical.try_reserve_exact(total_shares as usize).map_err(|_| ShamirError::AllocationFailure)?;
     for x in 1..=total_shares {
         canonical.push(VaultShare {
             threshold,
@@ -211,7 +226,10 @@ pub fn restore_share_set(
             commitment: [0u8; COMMITMENT_BYTES],
         });
     }
-    let computed = compute_full_share_set_commitment(&root_bytes, threshold, total_shares, &canonical);
+    let computed = match compute_full_share_set_commitment(&root_bytes, threshold, total_shares, &canonical) {
+        Ok(value) => value,
+        Err(error) => { root_bytes.zeroize(); return Err(error); }
+    };
     for share in &mut canonical {
         share.commitment.copy_from_slice(&computed);
     }
@@ -256,10 +274,10 @@ fn compute_full_share_set_commitment(
     threshold: u8,
     total_shares: u8,
     shares: &[VaultShare],
-) -> [u8; COMMITMENT_BYTES] {
-    let mut preimage = Vec::with_capacity(
-        DOMAIN.len() + 1 + 1 + 1 + 2 + ROOT_BYTES + (total_shares as usize * 33)
-    );
+) -> Result<[u8; COMMITMENT_BYTES], ShamirError> {
+    let capacity = DOMAIN.len() + 1 + 1 + 1 + 2 + ROOT_BYTES + (total_shares as usize * 33);
+    let mut preimage = Vec::new();
+    preimage.try_reserve_exact(capacity).map_err(|_| ShamirError::AllocationFailure)?;
     preimage.extend_from_slice(DOMAIN);
     preimage.push(2);
     preimage.push(threshold);
@@ -276,7 +294,7 @@ fn compute_full_share_set_commitment(
     let mut commitment = [0u8; COMMITMENT_BYTES];
     commitment.copy_from_slice(&digest[..COMMITMENT_BYTES]);
     preimage.zeroize();
-    commitment
+    Ok(commitment)
 }
 
 // Table-free GF(256) multiplication modulo x^8+x^4+x^3+x+1 (0x11b).
@@ -363,19 +381,38 @@ mod tests {
 
     #[test]
     fn every_k_subset_recovers_the_same_root_and_full_set_commitment() {
-        for (k, n) in [(2u8, 3u8), (3, 5), (5, 7)] {
-            let root = fixture_root();
-            let coefficients = fixed_coefficients(k);
-            let shares = create_share_set_with_coefficients(&root, k, n, &coefficients).unwrap();
-            let indices: Vec<usize> = (0..shares.len()).collect();
-            let mut combos = Vec::new();
-            all_combinations(&indices, k as usize, 0, &mut Vec::new(), &mut combos);
-            for combo in combos {
-                let refs: Vec<&VaultShare> = combo.iter().map(|&i| &shares[i]).collect();
-                let restored = restore_share_set(&refs).unwrap();
-                assert_eq!(restored.0, root);
+        // Exhaust every threshold and every k-subset for all small n values.
+        // This exercises the complete combinatorial recovery surface without
+        // making CI exponential at the protocol maximum n=255.
+        for n in 2u8..=8 {
+            for k in 2u8..=n {
+                let root = fixture_root();
+                let coefficients = fixed_coefficients(k);
+                let shares = create_share_set_with_coefficients(&root, k, n, &coefficients).unwrap();
+                let indices: Vec<usize> = (0..shares.len()).collect();
+                let mut combos = Vec::new();
+                all_combinations(&indices, k as usize, 0, &mut Vec::new(), &mut combos);
+                for combo in combos {
+                    let refs: Vec<&VaultShare> = combo.iter().map(|&i| &shares[i]).collect();
+                    let restored = restore_share_set(&refs).unwrap();
+                    assert_eq!(restored.0, root, "failed recovery for k={k}, n={n}, subset={combo:?}");
+                }
             }
         }
+    }
+
+    #[test]
+    fn protocol_maximum_share_count_and_threshold_are_supported() {
+        let root = fixture_root();
+        let shares = create_share_set_with_coefficients(&root, 255, 255, &fixed_coefficients(255)).unwrap();
+        let all_refs: Vec<&VaultShare> = shares.iter().collect();
+        let restored = restore_share_set(&all_refs).unwrap();
+        assert_eq!(restored.0, root);
+
+        let minimum_threshold = create_share_set_with_coefficients(&root, 2, 255, &fixed_coefficients(2)).unwrap();
+        let edge_refs = [&minimum_threshold[0], &minimum_threshold[254]];
+        let restored = restore_share_set(&edge_refs).unwrap();
+        assert_eq!(restored.0, root);
     }
 
     #[test]
@@ -410,6 +447,18 @@ mod tests {
         let root = fixture_root();
         let shares = create_share_set_with_coefficients(&root, 2, 3, &fixed_coefficients(2)).unwrap();
         assert!(matches!(restore_share_set(&[&shares[0]]), Err(ShamirError::InsufficientShares)));
+    }
+
+    #[test]
+    fn injected_randomness_failure_wipes_root_and_coefficients() {
+        let mut calls = 0usize;
+        let result = create_share_set_with_rng(2, 3, &mut |buffer| {
+            calls += 1;
+            if calls == 1 { buffer.fill(0xA5); Ok(()) }
+            else { buffer.fill(0x5A); Err(()) }
+        });
+        assert!(matches!(result, Err(ShamirError::RandomnessFailure)));
+        assert_eq!(calls, 2);
     }
 
     #[test]

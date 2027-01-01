@@ -21,8 +21,6 @@ export type VaultTransactionPayloadKind='evm-transaction'|'tron-transaction'|'bi
 type VaultTransactionRequestBase=Readonly<{
  sessionId:string;network:VaultNetwork;networkId:VaultNetworkId
  accountIndex:number;unsignedPayloadBase64:string
- /** Signed, one-transaction Shield attestation; native code verifies its signature and exact canonical digest. */
- shieldReceiptBase64:string;shieldTransactionDigest:string
 }>
 export type VaultTransactionRequest=
  |(VaultTransactionRequestBase&Readonly<{chain:'ethereum'|'bnb';payloadKind:'evm-transaction'}>)
@@ -31,7 +29,7 @@ export type VaultTransactionRequest=
  |(VaultTransactionRequestBase&Readonly<{chain:'solana';payloadKind:'solana-transaction'}>)
 export type VaultSignedArtifact=Readonly<{
  chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;address:string
- transactionDigest:string;shieldReceiptHash:string;signedTransactionBase64:string
+ transactionDigest:string;shieldReceiptHash?:string;signedTransactionBase64:string
 }>
 /**
  * Native API rules:
@@ -43,11 +41,11 @@ export type VaultSignedArtifact=Readonly<{
  *   share phrases + descriptors natively. It returns only a session identifier.
  * - restoreFromShares is deliberately absent: JS must never submit share words.
  * - deriveAddress returns only a public address.
- * - authorizeAndSignTransaction verifies the signed Shield receipt against the
- *   canonical payload digest natively, parses/reviews the exact payload, and
+ * - authorizeAndSignTransaction parses/reviews the exact payload and
  *   collects the three password segments in native UI,
  *   concatenates and validates them natively (minimum 8 chars), and signs only
  *   the reviewed digest/chain/network/account with a short-lived authorization.
+ * - Shield risk data is advisory-only and never a signing prerequisite.
  * - Passwords, roots, shares and authorization tokens never cross the bridge.
  * - Signed artifact is public transaction data; broadcasting is a separate
  *   user-authorized operation. Background/cancel/timeout clears native state.

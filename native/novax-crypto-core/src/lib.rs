@@ -1,11 +1,22 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
-pub mod nxms_frame;
-pub mod nxms_dictionary;
-pub mod shamir;
-pub mod key_derivation;
-pub mod transaction_pipeline;
-pub mod evm_parser;
+mod nxms_frame;
+mod nxms_dictionary;
+mod shamir;
+mod key_derivation;
+// This private pipeline is intentionally staged and not exposed through the C ABI yet.
+// Keep its implementation private while native authorization wiring is incomplete.
+#[allow(dead_code)]
+mod transaction_pipeline;
+mod evm_parser;
+#[allow(dead_code)]
+mod evm_signer;
+#[allow(dead_code)]
+mod evm_builder;
+#[allow(dead_code)]
+mod evm_abi;
+#[allow(dead_code)]
+mod evm_signed_envelope;
 
 use core::ptr;
 use std::collections::{HashMap, HashSet};
@@ -47,7 +58,7 @@ impl Default for NxTransactionReview {
     }
 }
 
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 5;
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -94,13 +105,35 @@ struct VaultSession {
 
 const SESSION_IDLE_TTL: Duration = Duration::from_secs(15 * 60);
 static SESSIONS: OnceLock<Mutex<HashMap<u64, VaultSession>>> = OnceLock::new();
+// A single native reaper enforces idle expiry even when the app makes no further
+// ABI calls. Mobile lifecycle callbacks still lock immediately on backgrounding.
+static SESSION_REAPER: OnceLock<bool> = OnceLock::new();
 
 fn sessions() -> &'static Mutex<HashMap<u64, VaultSession>> {
-    SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
+    let registry = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
+    SESSION_REAPER.get_or_init(|| {
+        std::thread::Builder::new()
+            .name("novax-vault-session-reaper".to_owned())
+            .spawn(|| loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let Some(registry) = SESSIONS.get() else { continue; };
+                if let Ok(mut sessions) = registry.lock() {
+                    purge_expired_sessions_at(&mut sessions, Instant::now());
+                }
+            })
+            .is_ok()
+    });
+    registry
 }
 
 fn purge_expired_sessions(registry: &mut HashMap<u64, VaultSession>) {
-    let now = Instant::now();
+    purge_expired_sessions_at(registry, Instant::now());
+}
+
+fn purge_expired_sessions_at(
+    registry: &mut HashMap<u64, VaultSession>,
+    now: Instant,
+) {
     registry.retain(|_, session| now.duration_since(session.last_activity) < SESSION_IDLE_TTL);
 }
 
@@ -120,12 +153,22 @@ fn insert_session_with_backup_state(
     shares: Vec<VaultShare>,
     backup_confirmed: HashSet<u8>,
 ) -> Result<u64, NxStatus> {
-    let mut registry = sessions().lock().map_err(|_| NxStatus::InternalError)?;
+    let registry_mutex = sessions();
+    // Do not create a Vault session unless the real idle-expiry worker started.
+    // API-boundary lazy cleanup remains defense in depth, not the primary lock.
+    if SESSION_REAPER.get() != Some(&true) {
+        return Err(NxStatus::InternalError);
+    }
+    let mut registry = registry_mutex.lock().map_err(|_| NxStatus::InternalError)?;
     purge_expired_sessions(&mut registry);
     for _ in 0..8 {
         let mut random = [0u8; 8];
-        if random_fill(&mut random).is_err() { return Err(NxStatus::InternalError); }
+        if random_fill(&mut random).is_err() {
+            random.zeroize();
+            return Err(NxStatus::InternalError);
+        }
         let id = u64::from_ne_bytes(random);
+        random.zeroize();
         if id != 0 && !registry.contains_key(&id) {
             registry.insert(id, VaultSession { _root: root, shares, backup_confirmed, last_activity: Instant::now() });
             return Ok(id);
@@ -180,7 +223,10 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
     }
     // SAFETY: caller must provide a readable buffer of share_records_len bytes per the C ABI contract.
     let bytes = unsafe { core::slice::from_raw_parts(share_records, share_records_len) };
-    let mut shares = Vec::with_capacity(bytes.len() / NXMS_V2_FRAME_BYTES);
+    let mut shares = Vec::new();
+    if shares.try_reserve_exact(bytes.len() / NXMS_V2_FRAME_BYTES).is_err() {
+        return NxStatus::InternalError;
+    }
     for chunk in bytes.chunks_exact(NXMS_V2_FRAME_BYTES) {
         let frame_bytes: &[u8; NXMS_V2_FRAME_BYTES] = match chunk.try_into() {
             Ok(value) => value,
@@ -192,7 +238,11 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
         };
         shares.push(VaultShare::from_frame(&frame));
     }
-    let refs: Vec<&VaultShare> = shares.iter().collect();
+    let mut refs: Vec<&VaultShare> = Vec::new();
+    if refs.try_reserve_exact(shares.len()).is_err() {
+        return NxStatus::InternalError;
+    }
+    refs.extend(shares.iter());
     let root = match restore_share_set(&refs) {
         Ok(value) => value,
         Err(_) => return NxStatus::InvalidArgument,
@@ -302,7 +352,7 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
-    let words = match nxms_dictionary::encode_phrase(&bytes) {
+    let mut words = match nxms_dictionary::encode_phrase(&bytes) {
         Ok(value) => value,
         Err(_) => { bytes.zeroize(); return NxStatus::InternalError; },
     };
@@ -318,6 +368,9 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         phrase[offset..offset + bytes.len()].copy_from_slice(bytes);
         offset += bytes.len();
     }
+    // Clear the temporary dictionary-reference sequence: its pointer pattern
+    // encodes the share even though the dictionary strings themselves are public.
+    words.fill("");
     if offset != REQUIRED { phrase.zeroize(); return NxStatus::InternalError; }
     // SAFETY: caller provides a writable buffer of at least REQUIRED bytes.
     unsafe {
@@ -351,14 +404,23 @@ pub extern "C" fn nx_vault_acknowledge_share_backup(session: u64, coordinate: u8
 /// words inside a phrase are separated by single spaces. Input is not retained.
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
+    dictionary_descriptor: *const u8,
+    dictionary_descriptor_len: usize,
     phrase_records: *const u8,
     phrase_records_len: usize,
     out_session: *mut u64,
 ) -> NxStatus {
-    if phrase_records.is_null() || out_session.is_null() || phrase_records_len == 0 ||
+    let expected_descriptor = nxms_dictionary::NXMS_V3_DICTIONARY_DESCRIPTOR.as_bytes();
+    if dictionary_descriptor.is_null() || dictionary_descriptor_len != expected_descriptor.len() ||
+        phrase_records.is_null() || out_session.is_null() || phrase_records_len == 0 ||
         phrase_records_len > 255 * (41 * 8) {
         return NxStatus::InvalidArgument;
     }
+    // The 41-word phrase is not self-describing. Require the exact, explicitly
+    // selected descriptor; never guess or silently decode with the current list.
+    // SAFETY: caller provides a readable descriptor buffer of the supplied length.
+    let descriptor = unsafe { core::slice::from_raw_parts(dictionary_descriptor, dictionary_descriptor_len) };
+    if descriptor != expected_descriptor { return NxStatus::InvalidArgument; }
     // SAFETY: caller provides a readable buffer of phrase_records_len bytes.
     let input = unsafe { core::slice::from_raw_parts(phrase_records, phrase_records_len) };
     let text = match core::str::from_utf8(input) {
@@ -550,17 +612,16 @@ pub extern "C" fn nx_sign_authorized_transaction(
     _network_id: u32,
     _unsigned_payload: *const u8,
     _unsigned_payload_len: usize,
-    _shield_receipt: *const u8,
-    _shield_receipt_len: usize,
     _out_signed_payload: *mut u8,
     _inout_signed_payload_len: *mut usize,
 ) -> NxStatus {
     if NxChain::try_from(chain).is_err() || _session == 0 || _network_id == 0 ||
         _unsigned_payload.is_null() || _unsigned_payload_len == 0 ||
-        _shield_receipt.is_null() || _shield_receipt_len == 0 ||
         _out_signed_payload.is_null() || _inout_signed_payload_len.is_null() {
         return NxStatus::InvalidArgument;
     }
+    // Signing remains disabled until native transaction parsing and one-time
+    // authorization are integrated. Shield data is not a signer prerequisite.
     NxStatus::NotImplemented
 }
 
@@ -606,7 +667,7 @@ mod tests {
 
     #[test]
     fn abi_version_is_stable_and_complete_runtime_remains_fail_closed() {
-        assert_eq!(nx_core_abi_version(), 3);
+        assert_eq!(nx_core_abi_version(), 5);
         assert_eq!(nx_core_is_available(), 0);
     }
 
@@ -649,7 +710,10 @@ mod tests {
         }
         let joined = phrases.join("\n");
         let mut restored = 0u64;
-        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(joined.as_ptr(), joined.len(), &mut restored), NxStatus::Ok);
+        let descriptor = b"NXMS2/novax-nxms2-en-2048-v3";
+        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(core::ptr::null(), 0, joined.as_ptr(), joined.len(), &mut restored), NxStatus::InvalidArgument);
+        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(b"NXMS2/novax-nxms2-en-2048-v4".as_ptr(), b"NXMS2/novax-nxms2-en-2048-v4".len(), joined.as_ptr(), joined.len(), &mut restored), NxStatus::InvalidArgument);
+        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(descriptor.as_ptr(), descriptor.len(), joined.as_ptr(), joined.len(), &mut restored), NxStatus::Ok);
         assert_ne!(restored, 0);
         let mut reexport = [0u8; 327];
         let mut reexport_len = reexport.len();
@@ -689,7 +753,7 @@ mod tests {
             let mut registry = sessions().lock().unwrap();
             let entry = registry.get_mut(&session).unwrap();
             entry.last_activity = Instant::now() - SESSION_IDLE_TTL - Duration::from_secs(1);
-            purge_expired_sessions(&mut registry);
+            purge_expired_sessions_at(&mut registry, Instant::now());
             assert!(!registry.contains_key(&session));
         }
         let mut phrase = [0u8; 327];
@@ -700,6 +764,27 @@ mod tests {
         );
         phrase.zeroize();
         assert_eq!(nx_session_dispose(session), NxStatus::SessionNotFound);
+    }
+
+    #[test]
+    fn native_session_reaper_is_started_once_for_idle_expiry_without_abi_calls() {
+        let session = {
+            let (root, shares) = create_share_set(2, 2).unwrap();
+            insert_session(root, shares).unwrap()
+        };
+        {
+            let mut registry = sessions().lock().unwrap();
+            registry.get_mut(&session).unwrap().last_activity =
+                Instant::now() - SESSION_IDLE_TTL - Duration::from_secs(1);
+        }
+        assert_eq!(SESSION_REAPER.get(), Some(&true), "native idle reaper thread must start");
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let present = sessions().lock().unwrap().contains_key(&session);
+            if !present { break; }
+            assert!(Instant::now() < deadline, "idle session was not reaped without another ABI call");
+            thread::sleep(Duration::from_millis(50));
+        }
     }
 
     #[test]
@@ -747,7 +832,7 @@ mod tests {
         let tampered = words.join(" ");
         let mut restored = 0xfeed_u64;
         assert_eq!(
-            nx_vault_restore_original_nxms_v2_phrases(tampered.as_ptr(), tampered.len(), &mut restored),
+            nx_vault_restore_original_nxms_v2_phrases(b"NXMS2/novax-nxms2-en-2048-v3".as_ptr(), b"NXMS2/novax-nxms2-en-2048-v3".len(), tampered.as_ptr(), tampered.len(), &mut restored),
             NxStatus::InvalidArgument
         );
         assert_eq!(restored, 0xfeed_u64);
@@ -804,7 +889,7 @@ mod tests {
         for chain in [0, 6, u32::MAX] {
             assert_eq!(NxChain::try_from(chain), Err(NxStatus::InvalidArgument));
             assert_eq!(nx_derive_address(1, chain, 1, 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
-            assert_eq!(nx_sign_authorized_transaction(1, chain, 1, core::ptr::null(), 0, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
+            assert_eq!(nx_sign_authorized_transaction(1, chain, 1, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
         }
 
         // Exercise the implemented address ABI with valid caller-owned buffers.
@@ -824,13 +909,12 @@ mod tests {
         // The transaction signer must remain fail-closed until parsing,
         // authorization, signing and verification are implemented end-to-end.
         let payload = [1u8];
-        let receipt = [2u8];
         let mut signed = [0u8; 256];
         let mut signed_len = signed.len();
         assert_eq!(
             nx_sign_authorized_transaction(session, NxChain::Ethereum as u32,
                 NX_NETWORK_ETHEREUM_SEPOLIA, payload.as_ptr(), payload.len(),
-                receipt.as_ptr(), receipt.len(), signed.as_mut_ptr(), &mut signed_len),
+                signed.as_mut_ptr(), &mut signed_len),
             NxStatus::NotImplemented
         );
         signed.zeroize();
