@@ -77,8 +77,11 @@ jobs:
           profile: pixel_7
           script: |
             set -euo pipefail
-            apk="app/build/outputs/apk/debug/app-debug.apk"
-            package="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")"
+            apk="packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+            test -f "$apk"
+            apkanalyzer="$(find "$ANDROID_HOME" -type f -name apkanalyzer -print -quit)"
+            test -n "$apkanalyzer"
+            package="$("$apkanalyzer" manifest application-id "$apk")"
             test -n "$package"
             adb install -r "$apk"
             adb shell monkey -p "$package" 1
@@ -111,15 +114,31 @@ jobs:
             echo "CocoaPods workspace not found; refusing to build the bare Xcode project."
             exit 1
           fi
-          scheme=$(xcodebuild -list -json -workspace "$workspace" | python3 -c 'import json,sys; print(json.load(sys.stdin)["workspace"]["schemes"][0])')
+          scheme=$(xcodebuild -list -json -workspace "$workspace" | python3 -c 'import json,sys; schemes=json.load(sys.stdin)["workspace"]["schemes"]; app_schemes=[s for s in schemes if not s.startswith("Pods-")]; print(next((s for s in app_schemes if s.lower() in ("novax","novaxapp","mobile")), app_schemes[0] if app_schemes else ""))')
+          if [[ -z "$scheme" ]]; then
+            echo "No application scheme found in CocoaPods workspace."
+            xcodebuild -list -workspace "$workspace"
+            exit 1
+          fi
+          echo "Building application scheme: $scheme"
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Install and launch app in iOS Simulator
         shell: bash
         run: |
           set -euo pipefail
-          app=$(find packages/mobile/ios/build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
-          test -n "$app"
-          device_id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for group in d.values() for x in group if x["isAvailable"] and x["name"].startswith("iPhone")))')
+          products="packages/mobile/ios/build/Build/Products/Debug-iphonesimulator"
+          app=$(find "$products" -maxdepth 2 -name '*.app' -type d -print -quit)
+          if [[ -z "$app" ]]; then
+            echo "No built .app found. Products directory:"
+            find "$products" -maxdepth 3 -print || true
+            exit 1
+          fi
+          device_id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; candidates=[x for group in d.values() for x in group if x.get("isAvailable") and x["name"].startswith("iPhone")]; print(candidates[0]["udid"] if candidates else "")')
+          if [[ -z "$device_id" ]]; then
+            echo "No available iPhone Simulator device found."
+            xcrun simctl list devices
+            exit 1
+          fi
           xcrun simctl boot "$device_id" || true
           xcrun simctl bootstatus "$device_id" -b
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
