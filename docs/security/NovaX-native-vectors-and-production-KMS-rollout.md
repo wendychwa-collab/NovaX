@@ -21,7 +21,7 @@ The repository now contains `test-vectors/fixtures/novax-native-vectors-v1.json`
 - Does not load, store, or accept private key bytes. The SDK client and command class are injected by deployment code.
 - Unit tests use a mock client; they do not prove a live AWS account/key is provisioned.
 
-Production setup still requires an AWS KMS asymmetric `ECC_EDWARDS_25519` key with `SIGN_VERIFY` usage, a tightly scoped workload identity allowed only `kms:Sign`, a durable atomic nonce store, deployment configuration for the immutable key ARN, and an independently verified public key export.
+Production setup still requires an AWS KMS asymmetric `ECC_NIST_EDWARDS25519` key with `SIGN_VERIFY` usage, a tightly scoped workload identity allowed only `kms:Sign`, a durable atomic nonce store, deployment configuration for the immutable key ARN, and an independently verified public key export.
 
 ## Fixed public key verification
 
@@ -48,3 +48,4 @@ This does not implement Shamir, native share display/recovery, cross-device rest
 - Do not use ordinary BIP-39 recovery for any Vault.
 - Do not export Vault shares, roots, private keys, or password segments to JavaScript, WDK, cloud storage, logs, analytics, or telemetry.
 - Do not claim production KMS signing or fixed-key mobile verification until a live KMS integration and both native verifiers pass.
+\n\n## AWS KMS compatibility constraints\n\nAWS KMS Ed25519 uses key spec `ECC_NIST_EDWARDS25519`, key usage `SIGN_VERIFY`, algorithm `ED25519_SHA_512`, and `MessageType=RAW`. The AWS KMS Sign API accepts at most 4096 message bytes; the adapter enforces that limit. The current positional receipt vector is 402 bytes. See the [AWS KMS key spec documentation](https://docs.aws.amazon.com/kms/latest/developerguide/symm-asymm-choose-key-spec.html) and [Sign API](https://docs.aws.amazon.com/kms/latest/APIReference/API_Sign.html).\n
