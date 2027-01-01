@@ -59,7 +59,10 @@ function checksum(bytes) {
 }
 
 /** Encode one opaque Shamir share. Public descriptor metadata is deliberately separate. */
-export function encodeVaultShareV2(shareBytes) {
+export function encodeVaultShareV2(shareBytes, options = {}) {
+  if (options.allowLegacyEncodingForMigrationTest !== true) {
+    throw new Error('NXMS-2 disclosed dictionary is legacy decode-only; new Vault shares must use the reviewed Rust NXMS V2 frame encoder')
+  }
   if (!(shareBytes instanceof Uint8Array) || shareBytes.byteLength < 2) throw new Error('A complete Shamir share is required')
   const framed = new Uint8Array(shareBytes.length + CHECKSUM_BYTES)
   const digest = checksum(shareBytes)
