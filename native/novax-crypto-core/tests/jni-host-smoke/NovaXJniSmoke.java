@@ -43,7 +43,7 @@ public final class NovaXJniSmoke {
     byte[] second = bridge.copySharePhrase(original, 2);
     if (second == null || second.length != 327)
       throw new AssertionError("Rust second phrase export failed");
-    long restored = bridge.restoreOriginalShares(new byte[][] { first, second });
+    long restored = bridge.restoreOriginalShares("NXMS2/novax-nxms2-en-2048-v3", new byte[][] { first, second });
     if (restored == 0) throw new AssertionError("Rust phrase restore failed");
     if (!eth.equals(bridge.deriveAddress(restored, 1, 1, 0)) ||
         !bnb.equals(bridge.deriveAddress(restored, 2, 2, 0)) ||
