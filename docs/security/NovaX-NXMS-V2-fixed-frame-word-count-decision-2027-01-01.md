@@ -10,8 +10,9 @@ The current NXMS V2 Rust frame is exactly 56 bytes:
 - 4-byte header: revision, threshold k, total n, share coordinate x
 - 32-byte Shamir share value
 - 16-byte full-share-set commitment
+- 4-byte frame checksum (first four bytes of SHA-256 over the preceding 52 bytes)
 
-The payload contains 56 × 8 = 448 bits. The dictionary uses 11-bit indices (2048 entries). Therefore:
+The complete frame contains 56 × 8 = 448 bits. The dictionary uses 11-bit indices (2048 entries). Therefore:
 
 - 40 words carry 440 bits and cannot encode the full frame.
 - 41 words carry 451 bits; the final 3 bits are canonical zero padding.
@@ -23,7 +24,7 @@ This is a protocol capacity constraint, not a UI preference. The current legacy 
 
 A requirement that each complete share phrase may contain anywhere from 8 through 41 words is incompatible with the current 56-byte fixed frame and 11-bit dictionary indices. Values below 41 cannot carry the complete frame without a different encoding, different frame size, or splitting/fragmentation format.
 
-No implementation may silently truncate the frame, omit commitment bytes, weaken the commitment, or pad a shorter phrase and claim it is equivalent.
+No implementation may silently truncate the frame, omit commitment/checksum bytes, weaken the commitment, or pad a shorter phrase and claim it is equivalent.
 
 ## Product decision — fixed 41-word profile selected
 
