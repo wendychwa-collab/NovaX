@@ -1,7 +1,11 @@
 # NXMS V2 self-contained share frame — bit budget and approval gate
 
 Date: 2027-01-01
-Status: **protocol proposal for review; not production format and not enabled**
+Status: **superseded historical proposal; use the approved 41-word baseline for current review**
+
+## Supersession notice
+
+The product owner has since approved a maximum of 41 words per share. The current review baseline is [NovaX NXMS V2 — 41-word self-contained share protocol baseline](NovaX-NXMS-V2-41-word-self-contained-protocol-baseline-2027-01-01.md). That newer baseline strengthens set binding by requiring a full share-set commitment rather than relying on a root-only commitment. This document is retained only as historical design context and must not be used as the current implementation specification.
 
 ## Objective
 
