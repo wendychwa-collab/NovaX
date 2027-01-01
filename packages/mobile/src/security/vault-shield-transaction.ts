@@ -9,9 +9,9 @@ type TransactionParser=(unsigned:VaultUnsignedTransaction)=>Promise<Omit<ShieldI
 
 /**
  * Single transaction orchestration boundary:
- * public WDK build -> parse exact unsigned payload -> Shield assessment + signed
- * receipt -> native Vault receipt verification / three-segment authorization /
- * signing -> signed-artifact validation -> WDK broadcast.
+ * public WDK build -> best-effort Shield parsing/risk advice -> native Vault
+ * payload parsing, three-segment authorization and signing -> signed-artifact
+ * validation -> WDK broadcast. Shield findings never gate execution.
  *
  * Release gate: this flow must stay blocked until every dependency below is real.
  * It remains unusable until the public gateway, parser, Shield provider and
