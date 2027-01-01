@@ -164,3 +164,26 @@ Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_disposeSession(
   return nx_session_dispose(static_cast<nx_session_id>(session)) == NX_STATUS_OK
       ? JNI_TRUE : JNI_FALSE;
 }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_acknowledgeShareBackup(
+    JNIEnv*, jobject, jlong session, jint coordinate) {
+  if (session == 0 || coordinate < 1 || coordinate > 255) return JNI_FALSE;
+  return nx_vault_acknowledge_share_backup(
+      static_cast<nx_session_id>(session), static_cast<uint8_t>(coordinate)) == NX_STATUS_OK
+      ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_lockSession(
+    JNIEnv*, jobject, jlong session) {
+  if (session == 0) return JNI_FALSE;
+  return nx_session_lock(static_cast<nx_session_id>(session)) == NX_STATUS_OK
+      ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_lockAllSessions(
+    JNIEnv*, jobject) {
+  return nx_sessions_lock_all() == NX_STATUS_OK ? JNI_TRUE : JNI_FALSE;
+}
