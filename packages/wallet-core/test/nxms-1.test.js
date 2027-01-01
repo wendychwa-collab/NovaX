@@ -17,7 +17,7 @@ test('NXMS-1 round-trips WDK share bytes without changing them', () => {
   for (const length of [21, 25, 29, 33, 37]) {
     const source = Array.from({ length }, (_, i) => (i * 17 + length) & 0xff)
     const hex = source.map((byte) => byte.toString(16).padStart(2, '0')).join('')
-    const encoded = encodeWdkShareToNxms(hex, wordlist)
+    const encoded = encodeWdkShareToNxms(hex, NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) wordlist)
     assert.equal(encoded.scheme, NXMS_SCHEME)
     assert.ok(encoded.wordCount >= 8 && encoded.wordCount <= NXMS_MAX_WORDS)
     assert.equal(decodeNxmsToWdkShare(encoded.words, encoded, wordlist), hex)
@@ -25,7 +25,7 @@ test('NXMS-1 round-trips WDK share bytes without changing them', () => {
 })
 
 test('NXMS-1 rejects unknown words, wrong metadata and transcription corruption', () => {
-  const encoded = encodeWdkShareToNxms('ab'.repeat(37), wordlist)
+  const encoded = encodeWdkShareToNxms('ab'.repeat(37), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) wordlist)
   const damaged = [...encoded.words]
   damaged[0] = wordlist[(wordlist.indexOf(damaged[0]) + 1) % wordlist.length]
   assert.throws(() => decodeNxmsToWdkShare(damaged, encoded, wordlist), /checksum/)
@@ -34,10 +34,10 @@ test('NXMS-1 rejects unknown words, wrong metadata and transcription corruption'
 })
 
 test('NXMS-1 refuses a dictionary that is not exactly 2048 unique words', () => {
-  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), wordlist.slice(1)), /2048/)
+  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) wordlist.slice(1)), /2048/)
   const duplicate = [...wordlist]
   duplicate[1] = duplicate[0]
-  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), duplicate), /unique/)
+  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) duplicate), /unique/)
 })
 
 
@@ -54,14 +54,14 @@ test('NovaX fixed dictionary has exactly 2048 stable, unique ASCII entries', () 
 
 test('default NXMS-1 encoder uses the frozen NovaX dictionary', () => {
   const source = 'a7'.repeat(37)
-  const encoded = encodeWdkShareToNxms(source)
+  const encoded = encodeWdkShareToNxms(source, NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true })
   assert.equal(encoded.wordCount, 30)
   assert.equal(decodeNxmsToWdkShare(encoded.phrase, encoded), source)
 })
 
 
 test('canonical dictionary ID is required for default-dictionary recovery', () => {
-  const encoded = encodeWdkShareToNxms('42'.repeat(21))
+  const encoded = encodeWdkShareToNxms('42'.repeat(21), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true })
   assert.throws(
     () => decodeNxmsToWdkShare(encoded.phrase, { ...encoded, wordlistId: 'other-dictionary-v1' }),
     /metadata/
@@ -77,4 +77,8 @@ test('published CSV preserves every frozen dictionary index exactly', () => {
   for (let index = 0; index < NXMS_1_WORDLIST.length; index += 1) {
     assert.equal(rows[index + 1], index + ',' + NXMS_1_WORDLIST[index])
   }
+})
+
+test('NXMS-1 disclosed legacy dictionary cannot issue new shares by default', () => {
+  assert.throws(() => encodeWdkShareToNxms('aabbccdd'), /decode-only/)
 })
