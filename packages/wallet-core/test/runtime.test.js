@@ -85,7 +85,7 @@ test('the same Shield middleware requires explicit confirmation on all five chai
  const samples={
   ethereum:{to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='},
   bnb:{to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='},
-  tron:{to:'TJRabPrwbZy45sbavfcj4b6fgZw9tseC6',amount:'1',unsignedPayloadBase64:'AQIDBA=='},
+  tron:{to:'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb',amount:'1',unsignedPayloadBase64:'AQIDBA=='},
   bitcoin:{to:'tb1qfm7v6q9s0k4n2p8r5w3x6c9d7e2f4g5h6j7k8l',amount:'1',unsignedPayloadBase64:'AQIDBA=='},
   solana:{to:'11111111111111111111111111111111',amount:'1',unsignedPayloadBase64:'AQIDBA=='}
  }
