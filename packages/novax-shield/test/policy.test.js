@@ -36,7 +36,7 @@ test('missing payload, missing risk engine and assessment exceptions do not veto
 })
 test('flagged recipient, failed simulation and risk-engine block are advisory only',async()=>{
  const assessments=[
-  {...clearAssessment,recipientRisk:'flagged',decision:'block',reason:'recipient_flagged'},
+  {...clearAssessment,recipientRisk:'flagged',decision:'block',severity:'low',reason:'recipient_flagged'},
   {...clearAssessment,simulationStatus:'reverted',decision:'block',reason:'simulation_reverted'},
   {...clearAssessment,networkStatus:'mismatch',decision:'block',reason:'network_mismatch'}
  ]
@@ -46,6 +46,7 @@ test('flagged recipient, failed simulation and risk-engine block are advisory on
   assert.equal(sent,1)
   assert.equal(notified.result.blocking,false)
   assert.ok(notified.result.severity==='critical'||notified.result.severity==='high')
+  if(assessment.decision==='block')assert.equal(notified.result.severity,'critical')
  }
 })
 test('invalid receipt and missing verifier produce warnings but still execute',async()=>{
