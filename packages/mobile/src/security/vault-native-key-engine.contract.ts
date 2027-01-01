@@ -18,12 +18,17 @@ export type VaultPublicDescriptor=Readonly<{
 /** Public-only acknowledgement returned after native UI has shown one share. */
 export type NativeVaultShareView=Readonly<{descriptor:VaultPublicDescriptor;completed:true}>
 export type VaultTransactionPayloadKind='evm-transaction'|'tron-transaction'|'bitcoin-psbt'|'solana-transaction'
-export type VaultTransactionRequest=Readonly<{
- sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId
- accountIndex:number;payloadKind:VaultTransactionPayloadKind;unsignedPayloadBase64:string
+type VaultTransactionRequestBase=Readonly<{
+ sessionId:string;network:VaultNetwork;networkId:VaultNetworkId
+ accountIndex:number;unsignedPayloadBase64:string
  /** Signed, one-transaction Shield attestation; native code verifies its signature and exact canonical digest. */
  shieldReceiptBase64:string;shieldTransactionDigest:string
 }>
+export type VaultTransactionRequest=
+ |(VaultTransactionRequestBase&Readonly<{chain:'ethereum'|'bnb';payloadKind:'evm-transaction'}>)
+ |(VaultTransactionRequestBase&Readonly<{chain:'tron';payloadKind:'tron-transaction'}>)
+ |(VaultTransactionRequestBase&Readonly<{chain:'bitcoin';payloadKind:'bitcoin-psbt'}>)
+ |(VaultTransactionRequestBase&Readonly<{chain:'solana';payloadKind:'solana-transaction'}>)
 export type VaultSignedArtifact=Readonly<{
  chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;address:string
  transactionDigest:string;shieldReceiptHash:string;signedTransactionBase64:string
@@ -87,10 +92,3 @@ export interface NovaXNativeCryptoCore {
  disposeSession(input:Readonly<{sessionId:string}>):Promise<void>
 }
 
-export const NOVAX_VAULT_DERIVATION_PROFILES=Object.freeze({
- ethereum:Object.freeze({curve:'secp256k1',purpose:44,coinType:60,addressType:'evm'}),
- bnb:Object.freeze({curve:'secp256k1',purpose:44,coinType:60,addressType:'evm',independentDomain:'novax-vault/bnb/v1'}),
- tron:Object.freeze({curve:'secp256k1',purpose:44,coinType:195,addressType:'tron'}),
- bitcoin:Object.freeze({curve:'secp256k1',purpose:84,coinTypeByNetwork:Object.freeze({mainnet:0,testnet:1}),addressType:'p2wpkh'}),
- solana:Object.freeze({curve:'ed25519',purpose:44,coinType:501,addressType:'solana'})
-})
