@@ -8,22 +8,19 @@ import { createVaultSigningRuntime, NOVAX_VAULT_SIGNING_RELEASE_ENABLED } from '
 
 const ordinaryBip39 = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
-test('ordinary BIP-39 has no NovaX product entry point and can never restore a Vault', async () => {
+test('Vault-only product has no ordinary BIP-39 creation or recovery entry point', async () => {
   await assert.rejects(createVault(ordinaryBip39), /Vault creation is disabled/)
   await assert.rejects(unlockVault(ordinaryBip39), /only original NXMS V2 k-of-n shares/)
   assert.throws(assertOrdinaryBip39CannotRestoreVault, /ordinary BIP-39 recovery cannot restore/)
 })
 
-test('NXMS V2 shares reject ordinary BIP-39 phrase input', () => {
-  const encoded = encodeVaultShareV2(new Uint8Array(33).fill(0x5a))
+test('NXMS V2 rejects ordinary BIP-39 input without enabling the disclosed legacy encoder', () => {
   const descriptor = {
     scheme: 'NOVAX-NXMS-2', version: 2, wordlistId: 'novax-nxms2-en-2048-v2',
-    byteLength: 33, wordCount: encoded.wordCount
+    byteLength: 56, wordCount: 41
   }
   assert.throws(() => decodeVaultShareV2(ordinaryBip39, descriptor), /NXMS-2 phrase length or descriptor mismatch/)
-  const decoded = decodeVaultShareV2(encoded.phrase, descriptor)
-  assert.deepEqual(decoded, new Uint8Array(33).fill(0x5a))
-  decoded.fill(0)
+  assert.throws(() => encodeVaultShareV2(new Uint8Array(56).fill(0x5a)), /decode-only/)
 })
 
 test('Vault recovery accepts only original same-set shares at the original threshold', () => {
@@ -40,8 +37,8 @@ test('Vault recovery accepts only original same-set shares at the original thres
 
 test('Vault runtime is isolated from BIP-39 and remains disabled', async () => {
   const source = await readFile(new URL('../src/vault-runtime.js', import.meta.url), 'utf8')
-  assert.doesNotMatch(source, /from\s+['"]bip39['"]/)
-  assert.doesNotMatch(source, /from\s+['"]\.\/runtime\.js['"]/)
+  assert.doesNotMatch(source, /from\\s+['"]bip39['"]/)
+  assert.doesNotMatch(source, /from\\s+['"]\.\\/runtime\\.js['"]/)
   assert.equal(NOVAX_VAULT_SIGNING_RELEASE_ENABLED, false)
   await assert.rejects(createVaultSigningRuntime(), /release-disabled/)
 })
