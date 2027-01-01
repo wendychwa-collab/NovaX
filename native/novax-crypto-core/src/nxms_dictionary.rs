@@ -4,6 +4,8 @@
 
 use std::sync::OnceLock;
 
+use zeroize::Zeroize;
+
 use crate::nxms_frame::{
     decode_41_words, encode_41_words, FrameError, NxmsV2ShareFrame,
     NXMS_V2_FRAME_BYTES, NXMS_V2_WORD_COUNT,
@@ -67,7 +69,8 @@ pub fn encode_phrase(frame: &[u8; NXMS_V2_FRAME_BYTES])
     -> Result<[&'static str; NXMS_V2_WORD_COUNT], DictionaryError>
 {
     if !validate_dictionary() { return Err(DictionaryError::InvalidDictionary); }
-    NxmsV2ShareFrame::from_bytes(frame).map_err(|_| DictionaryError::InvalidFrame)?;
+    let mut validated = NxmsV2ShareFrame::from_bytes(frame).map_err(|_| DictionaryError::InvalidFrame)?;
+    validated.share.zeroize();
     let indices = encode_41_words(frame);
     let mut words = [""; NXMS_V2_WORD_COUNT];
     for (slot, index) in words.iter_mut().zip(indices) {
@@ -85,7 +88,8 @@ pub fn decode_phrase(words: &[&str]) -> Result<[u8; NXMS_V2_FRAME_BYTES], Dictio
         *slot = word_to_index(word)?;
     }
     let frame = decode_41_words(&indices).map_err(|_| DictionaryError::InvalidFrame)?;
-    NxmsV2ShareFrame::from_bytes(&frame).map_err(|_| DictionaryError::InvalidFrame)?;
+    let mut validated = NxmsV2ShareFrame::from_bytes(&frame).map_err(|_| DictionaryError::InvalidFrame)?;
+    validated.share.zeroize();
     Ok(frame)
 }
 
