@@ -3,6 +3,7 @@
 pub mod nxms_frame;
 pub mod nxms_dictionary;
 pub mod shamir;
+pub mod key_derivation;
 
 use core::ptr;
 use std::collections::HashMap;
@@ -328,20 +329,78 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
     NxStatus::Ok
 }
 
+/// Stable network selectors for the native ABI (not chain IDs).
+/// 1=Ethereum Sepolia, 2=BNB testnet, 3=TRON Shasta,
+/// 4=Bitcoin testnet, 5=Solana Devnet.
+pub const NX_NETWORK_ETHEREUM_SEPOLIA: u32 = 1;
+pub const NX_NETWORK_BNB_TESTNET: u32 = 2;
+pub const NX_NETWORK_TRON_SHASTA: u32 = 3;
+pub const NX_NETWORK_BITCOIN_TESTNET: u32 = 4;
+pub const NX_NETWORK_SOLANA_DEVNET: u32 = 5;
+
+fn derivation_network(chain: NxChain, network_id: u32)
+    -> Result<(key_derivation::DerivationChain, key_derivation::DerivationNetwork), NxStatus>
+{
+    use key_derivation::{DerivationChain as C, DerivationNetwork as N};
+    match (chain, network_id) {
+        (NxChain::Ethereum, NX_NETWORK_ETHEREUM_SEPOLIA) => Ok((C::Ethereum, N::EthereumSepolia)),
+        (NxChain::BnbSmartChain, NX_NETWORK_BNB_TESTNET) => Ok((C::BnbSmartChain, N::BnbTestnet)),
+        (NxChain::Tron, NX_NETWORK_TRON_SHASTA) => Ok((C::Tron, N::TronShasta)),
+        (NxChain::Bitcoin, NX_NETWORK_BITCOIN_TESTNET) => Ok((C::Bitcoin, N::BitcoinTestnet)),
+        (NxChain::Solana, NX_NETWORK_SOLANA_DEVNET) => Ok((C::Solana, N::SolanaDevnet)),
+        _ => Err(NxStatus::InvalidArgument),
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_derive_address(
-    _session: u64,
+    session: u64,
     chain: u32,
-    _network_id: u32,
-    _account_index: u32,
-    _out_address: *mut u8,
-    _inout_address_len: *mut usize,
+    network_id: u32,
+    account_index: u32,
+    out_address: *mut u8,
+    inout_address_len: *mut usize,
 ) -> NxStatus {
-    if NxChain::try_from(chain).is_err() || _session == 0 || _network_id == 0 ||
-        _out_address.is_null() || _inout_address_len.is_null() {
+    if session == 0 || out_address.is_null() || inout_address_len.is_null() {
         return NxStatus::InvalidArgument;
     }
-    NxStatus::NotImplemented
+    let chain = match NxChain::try_from(chain) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    let (derivation_chain, network) = match derivation_network(chain, network_id) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    // SAFETY: caller provides a readable/writable pointer to one usize.
+    let capacity = unsafe { inout_address_len.read() };
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    purge_expired_sessions(&mut registry);
+    let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
+    vault.last_activity = Instant::now();
+    let address = match vault._root.with_bytes(|root| {
+        key_derivation::derive_public_address(root, derivation_chain, network, account_index)
+    }) {
+        Ok(value) => value,
+        Err(key_derivation::DerivationError::WrongNetwork |
+            key_derivation::DerivationError::InvalidAccountIndex) => return NxStatus::InvalidArgument,
+        Err(_) => return NxStatus::InternalError,
+    };
+    let required = address.len();
+    if capacity < required {
+        // SAFETY: same writable length pointer contract as above.
+        unsafe { inout_address_len.write(required) };
+        return NxStatus::BufferTooSmall;
+    }
+    // SAFETY: caller provides a writable buffer of at least the supplied capacity.
+    unsafe {
+        ptr::copy_nonoverlapping(address.as_ptr(), out_address, required);
+        inout_address_len.write(required);
+    }
+    NxStatus::Ok
 }
 
 #[unsafe(no_mangle)]
