@@ -133,7 +133,8 @@ mod tests {
         let expected = decode_hex_64(
             "33a69cd2065432a30f3d1ce4eb0d59b8ab58c74f27c41a7fdb5696ad4e6108c96f807982866f785d3f6418d24163ddae117b7db4d5fdf0071de069fa54342262"
         );
-        assert_eq!(signature.to_bytes().as_slice(), expected.as_slice());
+        let actual: [u8; 64] = signature.to_bytes().into();
+        assert_eq!(actual, expected);
         let public = key.verifying_key().to_encoded_point(true);
         let mut public_key = [0u8; 33];
         public_key.copy_from_slice(public.as_bytes());
