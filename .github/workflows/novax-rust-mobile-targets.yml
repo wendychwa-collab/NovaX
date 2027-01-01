@@ -2,9 +2,9 @@ name: NovaX Rust mobile native targets
 
 on:
   pull_request:
-    branches: [main, feat/nxms-1-vault-mnemonic]
+    branches: [main, feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile]
   push:
-    branches: [feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile]
+    branches: [feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile, feat/novax-vault-lifecycle-native]
 
 permissions:
   contents: read
