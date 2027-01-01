@@ -131,3 +131,16 @@ This clarification supersedes earlier wording in this plan that described only a
 - Read-only queries are excluded. Do not treat asset-affecting approvals or other external authorizations as read-only.
 
 This is the controlling product rule. Implementation, operation coverage, and acceptance tests on all five chains are still pending.
+
+
+## Controlling SLIP-0039 profile allowlist and Pro subscription gate
+
+NovaX supports exactly six member threshold/total-share profiles: **2/3, 3/3, 3/5, 5/5, 5/8, and 8/8**. Do not expose other combinations in the product unless a future policy version explicitly adds them. This is a NovaX product allowlist layered over unmodified SLIP-0039; it must not alter the standard format or interoperability.
+
+- **2/3** is the only listed profile available to users without NovaX Pro.
+- **3/3, 3/5, 5/5, 5/8, and 8/8** are Pro-only profiles and require active NovaX Pro entitlement to create or configure.
+- Enforce entitlement at a trusted native/product authorization boundary, not only by hiding UI. Specify offline entitlement, expiry, restore, and downgrade behavior. Subscription expiry must never invalidate an existing backup or prevent standards-compliant recovery of an already-created Vault; recovery must not depend on an active subscription.
+- Clearly explain that the first number is the minimum number of shares required to recover, and the second number is the total number of shares created.
+- This list is a NovaX product policy, not a modification of SLIP-0039. Do not silently substitute a different threshold profile.
+
+The allowlist and Pro gate are approved product requirements; implementation, entitlement tests, and lifecycle acceptance remain pending.
