@@ -26,7 +26,7 @@ test('Android and iOS native bridge implementations remain fail-closed and have 
     read('modules/novax-vault-key-engine/ios/NovaXVaultKeyEngineModule.swift')
   ])
   for (const source of [kotlin, swift]) {
-    assert.match(source, /isAvailable[" ]*[:=][^\\n]*false/)
+    assert.match(source, /isAvailable[" ]*(?::|to)\\s*false/)
     assert.match(source, /beginCreateShares/)
     assert.match(source, /beginRestoreFromOriginalShares/)
     assert.match(source, /deriveAddress/)
@@ -42,6 +42,6 @@ test('Android and iOS native bridge implementations remain fail-closed and have 
 test('Vault JS wrapper refuses any native module that does not explicitly advertise availability', async () => {
   const wrapper = await read('src/security/vault-native-engine.ts')
   assert.match(wrapper, /module\.isAvailable !== true/)
-  assert.match(wrapper, /Vault key engine is unavailable; Vault remains disabled/)
+  assert.match(wrapper, /native Vault key engine is unavailable; Vault remains disabled/)
   assert.doesNotMatch(wrapper, /createVaultSigningRuntime|generateRecoveryPhrase|derivePrivateKey/)
 })
