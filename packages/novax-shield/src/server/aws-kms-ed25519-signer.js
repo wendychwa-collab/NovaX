@@ -27,7 +27,7 @@ export function createAwsKmsEd25519Signer({ kmsClient, SignCommand, keyArn }) {
         MessageType: 'RAW',
         SigningAlgorithm: 'ED25519_SHA_512'
       }))
-      if (result?.KeyId !== keyArn || !(result.Signature instanceof Uint8Array) ||
+      if (result?.KeyId !== keyArn || result.SigningAlgorithm !== 'ED25519_SHA_512' || !(result.Signature instanceof Uint8Array) ||
           result.Signature.length !== 64) {
         throw new Error('aws_kms_sign_response_invalid_or_wrong_key')
       }
