@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createVaultShamirV2, restoreVaultShamirV2 } from '../src/vault-shamir-v2.js'
-import { NXMS_2_MAX_WORDS, NXMS_2_MIN_WORDS } from '../src/nxms-2.js'
+import { NXMS_2_MAX_WORDS, NXMS_2_MIN_WORDS, encodeVaultShareV2 } from '../src/nxms-2.js'
 
 test('V2 creates 2-of-3 shares and restores from original threshold', async () => {
   const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3 })
@@ -74,4 +74,24 @@ test('V2 rejects a descriptor whose share index exceeds its original total', asy
   const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3 })
   const invalid = { ...shares[1], descriptor: { ...shares[1].descriptor, shareIndex: 4 } }
   await assert.rejects(() => restoreVaultShamirV2([shares[0], invalid]), /descriptor index/)
+})
+
+
+test('V2 rejects a Shamir x-coordinate of zero before calling combine', async () => {
+  const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3 })
+  // Re-encode a deliberately malformed share whose final Shamir index byte is zero.
+  // Keep the public descriptor index nonzero so this specifically tests phrase/index binding.
+  const malformedRaw = new Uint8Array(33)
+  malformedRaw.fill(0x5a)
+  malformedRaw[32] = 0
+  const malformed = encodeVaultShareV2(malformedRaw)
+  malformedRaw.fill(0)
+  const zeroIndexPhrase = {
+    ...shares[0],
+    phrase: malformed.phrase
+  }
+  await assert.rejects(
+    () => restoreVaultShamirV2([zeroIndexPhrase, shares[1]]),
+    /Phrase share index does not match/
+  )
 })
