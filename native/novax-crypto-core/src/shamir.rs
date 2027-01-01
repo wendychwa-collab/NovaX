@@ -234,7 +234,7 @@ fn compute_full_share_set_commitment(
     shares: &[VaultShare],
 ) -> [u8; COMMITMENT_BYTES] {
     let mut preimage = Vec::with_capacity(
-        DOMAIN.len() + 1 + 1 + 2 + ROOT_BYTES + (total_shares as usize * 33)
+        DOMAIN.len() + 1 + 1 + 1 + 2 + ROOT_BYTES + (total_shares as usize * 33)
     );
     preimage.extend_from_slice(DOMAIN);
     preimage.push(2);
@@ -352,7 +352,7 @@ mod tests {
         let second = create_share_set_with_coefficients(&root, k, 5, &second_coefficients).unwrap();
         assert_ne!(first[0].commitment, second[0].commitment);
         let mixed = [&first[0], &first[1], &second[2]];
-        assert_eq!(restore_share_set(&mixed), Err(ShamirError::MixedShareSets));
+        assert!(matches!(restore_share_set(&mixed), Err(ShamirError::MixedShareSets)));
     }
 
     #[test]
@@ -360,10 +360,10 @@ mod tests {
         let root = fixture_root();
         let coefficients = fixed_coefficients(2);
         let shares = create_share_set_with_coefficients(&root, 2, 3, &coefficients).unwrap();
-        assert_eq!(restore_share_set(&[&shares[0], &shares[0]]), Err(ShamirError::DuplicateCoordinate));
+        assert!(matches!(restore_share_set(&[&shares[0], &shares[0]]), Err(ShamirError::DuplicateCoordinate)));
         let mut altered = create_share_set_with_coefficients(&root, 2, 3, &coefficients).unwrap();
         altered[2].value[0] ^= 1;
-        assert_eq!(restore_share_set(&[&altered[0], &altered[1], &altered[2]]), Err(ShamirError::InconsistentShare));
+        assert!(matches!(restore_share_set(&[&altered[0], &altered[1], &altered[2]]), Err(ShamirError::InconsistentShare)));
     }
 
     #[test]
@@ -372,7 +372,7 @@ mod tests {
         assert_eq!(validate_threshold(3, 2), Err(ShamirError::InvalidThreshold));
         let root = fixture_root();
         let shares = create_share_set_with_coefficients(&root, 2, 3, &fixed_coefficients(2)).unwrap();
-        assert_eq!(restore_share_set(&[&shares[0]]), Err(ShamirError::InsufficientShares));
+        assert!(matches!(restore_share_set(&[&shares[0]]), Err(ShamirError::InsufficientShares)));
     }
 
     #[test]
