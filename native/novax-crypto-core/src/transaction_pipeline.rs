@@ -60,6 +60,7 @@ pub struct TransactionFacts {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ParsedTransaction {
     facts: TransactionFacts,
+    review_effects: Vec<String>,
     review_digest: [u8; 32],
 }
 
@@ -67,12 +68,25 @@ impl ParsedTransaction {
     /// Called only by a successful protocol-specific parser after strict
     /// canonical decoding and network/account/field validation.
     pub(crate) fn from_validated_facts(facts: TransactionFacts) -> Result<Self, ReviewError> {
+        Self::from_validated_facts_with_effects(facts, Vec::new())
+    }
+
+    /// Add fully decoded, user-visible effects to the immutable review digest.
+    /// Callers must provide canonical ASCII records produced by a strict parser.
+    pub(crate) fn from_validated_facts_with_effects(
+        facts: TransactionFacts,
+        review_effects: Vec<String>,
+    ) -> Result<Self, ReviewError> {
         validate_facts(&facts)?;
-        let review_digest = canonical_review_digest(&facts);
-        Ok(Self { facts, review_digest })
+        if review_effects.len() > 32 || review_effects.iter().any(|e| e.is_empty() || e.len() > 2048 || !e.is_ascii()) {
+            return Err(ReviewError::InvalidRecipient);
+        }
+        let review_digest = canonical_review_digest_with_effects(&facts, &review_effects);
+        Ok(Self { facts, review_effects, review_digest })
     }
 
     pub fn facts(&self) -> &TransactionFacts { &self.facts }
+    pub fn review_effects(&self) -> &[String] { &self.review_effects }
     pub fn review_digest(&self) -> &[u8; 32] { &self.review_digest }
 
     /// Recompute after parsing again immediately before authorization consumption.
@@ -105,7 +119,7 @@ fn hash_field(hasher: &mut Sha256, value: &[u8]) {
     hasher.update(value);
 }
 
-fn canonical_review_digest(f: &TransactionFacts) -> [u8; 32] {
+fn canonical_review_digest_with_effects(f: &TransactionFacts, effects: &[String]) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(REVIEW_DOMAIN);
     h.update((f.chain as u32).to_be_bytes());
@@ -116,6 +130,8 @@ fn canonical_review_digest(f: &TransactionFacts) -> [u8; 32] {
     hash_field(&mut h, f.amount_atomic.as_bytes());
     hash_field(&mut h, f.fee_atomic.as_bytes());
     hash_field(&mut h, &f.replay_context);
+    h.update((effects.len() as u32).to_be_bytes());
+    for effect in effects { hash_field(&mut h, effect.as_bytes()); }
     h.finalize().into()
 }
 
