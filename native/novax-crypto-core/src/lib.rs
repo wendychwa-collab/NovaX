@@ -50,7 +50,7 @@ impl Default for NxTransactionReview {
     }
 }
 
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -376,14 +376,23 @@ pub extern "C" fn nx_vault_acknowledge_share_backup(session: u64, coordinate: u8
 /// words inside a phrase are separated by single spaces. Input is not retained.
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
+    dictionary_descriptor: *const u8,
+    dictionary_descriptor_len: usize,
     phrase_records: *const u8,
     phrase_records_len: usize,
     out_session: *mut u64,
 ) -> NxStatus {
-    if phrase_records.is_null() || out_session.is_null() || phrase_records_len == 0 ||
+    const EXPECTED_DESCRIPTOR: &[u8] = b"NXMS2/novax-nxms2-en-2048-v3";
+    if dictionary_descriptor.is_null() || dictionary_descriptor_len != EXPECTED_DESCRIPTOR.len() ||
+        phrase_records.is_null() || out_session.is_null() || phrase_records_len == 0 ||
         phrase_records_len > 255 * (41 * 8) {
         return NxStatus::InvalidArgument;
     }
+    // The 41-word phrase is not self-describing. Require the exact, explicitly
+    // selected descriptor; never guess or silently decode with the current list.
+    // SAFETY: caller provides a readable descriptor buffer of the supplied length.
+    let descriptor = unsafe { core::slice::from_raw_parts(dictionary_descriptor, dictionary_descriptor_len) };
+    if descriptor != EXPECTED_DESCRIPTOR { return NxStatus::InvalidArgument; }
     // SAFETY: caller provides a readable buffer of phrase_records_len bytes.
     let input = unsafe { core::slice::from_raw_parts(phrase_records, phrase_records_len) };
     let text = match core::str::from_utf8(input) {
@@ -631,7 +640,7 @@ mod tests {
 
     #[test]
     fn abi_version_is_stable_and_complete_runtime_remains_fail_closed() {
-        assert_eq!(nx_core_abi_version(), 3);
+        assert_eq!(nx_core_abi_version(), 4);
         assert_eq!(nx_core_is_available(), 0);
     }
 
@@ -674,7 +683,10 @@ mod tests {
         }
         let joined = phrases.join("\n");
         let mut restored = 0u64;
-        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(joined.as_ptr(), joined.len(), &mut restored), NxStatus::Ok);
+        let descriptor = b"NXMS2/novax-nxms2-en-2048-v3";
+        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(core::ptr::null(), 0, joined.as_ptr(), joined.len(), &mut restored), NxStatus::InvalidArgument);
+        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(b"NXMS2/novax-nxms2-en-2048-v4".as_ptr(), b"NXMS2/novax-nxms2-en-2048-v4".len(), joined.as_ptr(), joined.len(), &mut restored), NxStatus::InvalidArgument);
+        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(descriptor.as_ptr(), descriptor.len(), joined.as_ptr(), joined.len(), &mut restored), NxStatus::Ok);
         assert_ne!(restored, 0);
         let mut reexport = [0u8; 327];
         let mut reexport_len = reexport.len();
@@ -793,7 +805,7 @@ mod tests {
         let tampered = words.join(" ");
         let mut restored = 0xfeed_u64;
         assert_eq!(
-            nx_vault_restore_original_nxms_v2_phrases(tampered.as_ptr(), tampered.len(), &mut restored),
+            nx_vault_restore_original_nxms_v2_phrases(b"NXMS2/novax-nxms2-en-2048-v3".as_ptr(), b"NXMS2/novax-nxms2-en-2048-v3".len(), tampered.as_ptr(), tampered.len(), &mut restored),
             NxStatus::InvalidArgument
         );
         assert_eq!(restored, 0xfeed_u64);
