@@ -40,3 +40,38 @@ Candidate observed: `ed25519-dalek 3.0.0`. The crate documentation describes Ed2
 - No candidate has been promoted into the production dependency graph.
 
 This review must not be interpreted as a security audit or production approval.
+
+
+## Updated public-source evidence review — 2027-01-01
+
+This update records public upstream evidence located during the current review. It does NOT approve any dependency and does not replace exact crate archive verification.
+
+### vsss-rs 6.0.1 — Shamir candidate
+
+- Docs.rs currently identifies the reviewed release as 6.0.1 and documents byte-oriented GF(16)/GF(256), Shamir, Feldman and Pedersen APIs.
+- The upstream README says LIT Protocol and Turnkey funded security audits, but the public material located in this review does not provide the audit report, auditor, exact audited commit, audited release archive, enabled feature set or remediation mapping.
+- Upstream explicitly says plain Shamir has no share verification; Feldman/Pedersen expose verification material. Applications remain responsible for authenticating transported shares.
+- Therefore there is no defensible audit-to-release mapping for 6.0.1 from the evidence currently available. Do not select it for production yet. Request audit PDFs and exact audited commit references from maintainers/sponsors; independently compare the audited tree with the 6.0.1 crate archive.
+
+### k256 0.14.0 — secp256k1 candidate
+
+- Docs.rs/crates.io identifies k256 0.14.0 as a published stable release and documents ECDSA, Schnorr/BIP340, key recovery and an architecture caveat for processors with variable-time multiplication.
+- NCC Group's public 2023 report identifies the in-scope k256 repository commits as 0f27814 and 5c829a4. The report states two high-severity findings were addressed and retested.
+- The public report does NOT, by itself, establish that the exact source tree in crate 0.14.0 is identical to an audited commit or that every feature/target used by NovaX is in scope. A full intervening commit and source archive comparison is still required.
+- Decision: candidate for controlled evaluation only. Before approval, verify the release archive checksum, inspect all source changes since 5c829a4, map each finding to fix commits, inspect enabled feature graph and target-specific constant-time assumptions on supported Android/iOS CPUs.
+
+### ed25519-dalek 3.0.0 — Ed25519 candidate
+
+- Public docs.rs source describes 3.0.0, optional `rand_core`, default `fast` and `zeroize` features, and a no_std mode.
+- The public documentation located here is not an audit report and does not establish an independent audit scope mapped to exact version 3.0.0.
+- Decision: candidate only. Obtain exact audit documents, audited commit, release diff and target-specific feature review before selection.
+
+### Exact evidence still missing for all candidates
+
+1. Download exact crates.io `.crate` archives and verify SHA-256 against registry metadata.
+2. Record archive hashes, source commit, Cargo.lock checksum, transitive dependency graph and enabled features.
+3. Obtain and map actual audit PDFs to exact source revisions and release tarballs.
+4. Review unsafe code, build scripts, target cfg, compiler assumptions, RNG source and zeroization behavior.
+5. Produce reproducible Android and iOS builds and independent KAT evidence.
+
+No third-party crate has been added to `Cargo.toml`; `Cargo.lock` remains dependency-free. The current Rust implementation still returns NotImplemented for valid secret operations. Do not change this status based on candidate documentation alone.
