@@ -32,6 +32,7 @@ pub enum FrameError {
     InvalidRevision,
     InvalidThreshold,
     InvalidCoordinate,
+    InvalidChecksum,
     InvalidIndex,
     InvalidPadding,
 }
@@ -45,7 +46,9 @@ impl NxmsV2ShareFrame {
         out[2] = self.total_shares;
         out[3] = self.coordinate;
         out[4..36].copy_from_slice(&self.share);
-        out[36..56].copy_from_slice(&self.commitment);
+        out[36..52].copy_from_slice(&self.commitment);
+        let digest = Sha256::digest(&out[..52]);
+        out[52..56].copy_from_slice(&digest[..4]);
         Ok(out)
     }
 
@@ -53,7 +56,11 @@ impl NxmsV2ShareFrame {
         let mut share = [0u8; NXMS_V2_SHARE_BYTES];
         let mut commitment = [0u8; NXMS_V2_COMMITMENT_BYTES];
         share.copy_from_slice(&bytes[4..36]);
-        commitment.copy_from_slice(&bytes[36..56]);
+        commitment.copy_from_slice(&bytes[36..52]);
+        let digest = Sha256::digest(&bytes[..52]);
+        if !bool::from(digest[..4].ct_eq(&bytes[52..56])) {
+            return Err(FrameError::InvalidChecksum);
+        }
         let frame = Self {
             revision: bytes[0],
             threshold: bytes[1],
@@ -115,17 +122,19 @@ pub fn decode_41_words(words: &[u16; NXMS_V2_WORD_COUNT]) -> Result<[u8; NXMS_V2
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
+    use subtle::ConstantTimeEq;
 
     fn sample_frame() -> [u8; NXMS_V2_FRAME_BYTES] {
-        let mut frame = [0u8; NXMS_V2_FRAME_BYTES];
-        frame[0] = 2;
-        frame[1] = 2;
-        frame[2] = 3;
-        frame[3] = 1;
-        for (i, byte) in frame[4..].iter_mut().enumerate() {
+        let mut share = [0u8; NXMS_V2_SHARE_BYTES];
+        let mut commitment = [0u8; NXMS_V2_COMMITMENT_BYTES];
+        for (i, byte) in share.iter_mut().enumerate() {
             *byte = (i as u8).wrapping_mul(37).wrapping_add(11);
         }
-        frame
+        for (i, byte) in commitment.iter_mut().enumerate() {
+            *byte = ((i + NXMS_V2_SHARE_BYTES) as u8).wrapping_mul(37).wrapping_add(11);
+        }
+        NxmsV2ShareFrame { revision: 2, threshold: 2, total_shares: 3, coordinate: 1, share, commitment }.to_bytes().unwrap()
     }
 
     #[test]
@@ -137,7 +146,7 @@ mod tests {
             16, 128, 1538, 179, 42, 1514, 1016, 1257, 113, 1238,
             251, 556, 1014, 68, 1739, 896, 1326, 699, 1576, 917,
             1857, 1699, 446, 535, 483, 97, 1367, 1295, 653, 253,
-            1169, 430, 1695, 1543, 644, 1656, 1624, 1883, 1892, 69, 848
+            1169, 430, 1695, 1543, 644, 1656, 1624, 1880, 1150, 18, 1904
         ]);
         assert_eq!(decode_41_words(&words).unwrap(), frame);
         assert_eq!(words[40] & 0b111, 0);
