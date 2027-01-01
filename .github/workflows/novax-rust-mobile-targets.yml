@@ -65,6 +65,11 @@ jobs:
           cache: false
       - name: Build Rust core for iOS device and Simulator
         run: bash scripts/build-novax-ios-rust.sh
+      - name: Typecheck Swift FFI adapter against canonical C header
+        run: |
+          swiftc -typecheck \
+            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultRustBridge.swift
       - name: Verify XCFramework and C ABI symbols
         run: |
           set -euo pipefail
