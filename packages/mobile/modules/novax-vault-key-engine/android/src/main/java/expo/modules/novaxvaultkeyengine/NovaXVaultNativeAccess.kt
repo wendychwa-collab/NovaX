@@ -11,13 +11,12 @@ import java.util.IdentityHashMap
  * Never expose this object or its byte arrays through Expo AsyncFunction/JS.
  */
 internal object NovaXVaultNativeAccess {
-  private val activePhraseBuffers: MutableSet<ByteArray> =
-    Collections.newSetFromMap(IdentityHashMap<ByteArray, Boolean>())
+  private val activePhraseBuffers = IdentityHashMap<ByteArray, Long>()
 
   @Synchronized
   fun copySharePhrase(session: Long, coordinate: Int): ByteArray? {
     val phrase = NativeVaultRustBridge.copySharePhrase(session, coordinate) ?: return null
-    activePhraseBuffers.add(phrase)
+    activePhraseBuffers[phrase] = session
     return phrase
   }
 
@@ -44,9 +43,31 @@ internal object NovaXVaultNativeAccess {
   }
 
   @Synchronized
+  fun disposeSession(session: Long): Boolean {
+    wipeSessionBuffers(session)
+    return NativeVaultRustBridge.disposeSession(session)
+  }
+
+  @Synchronized
+  fun lockSession(session: Long): Boolean {
+    wipeSessionBuffers(session)
+    return NativeVaultRustBridge.lockSession(session)
+  }
+
+  @Synchronized
   fun lockAllSessions(): Boolean {
-    activePhraseBuffers.forEach { it.fill(0) }
+    activePhraseBuffers.keys.toList().forEach { it.fill(0) }
     activePhraseBuffers.clear()
     return NativeVaultRustBridge.lockAllSessions()
+  }
+
+  private fun wipeSessionBuffers(session: Long) {
+    val buffers = activePhraseBuffers.entries
+      .filter { it.value == session }
+      .map { it.key }
+    buffers.forEach { buffer ->
+      buffer.fill(0)
+      activePhraseBuffers.remove(buffer)
+    }
   }
 }
