@@ -122,10 +122,13 @@ This rule supersedes any earlier wording that implied NovaX supports only three 
 
 NovaX exposes exactly these six supported single-group SLIP-0039 member-threshold profiles, written as threshold/total shares: **2/3, 3/3, 3/5, 5/5, 5/8, and 8/8**. No other threshold/total combination is available in the product UI or creation API unless a future version explicitly changes this policy. The SLIP-0039 core must still preserve normative standard interoperability; this product allowlist is a NovaX policy layer, not a change to the SLIP-0039 format.
 
-- **2/3** is the only listed profile available without NovaX Pro.
-- **3/3, 3/5, 5/5, 5/8, and 8/8** require an active NovaX Pro entitlement to create or configure.
+- **2/3 and 3/3** are available without NovaX Pro.
+- **3/5, 5/5, 5/8, and 8/8** require an active NovaX Pro entitlement to create or configure.
 - Entitlement must be checked by the trusted native/product authorization boundary at Vault creation or security-profile change. Do not rely solely on hiding UI controls. Define offline entitlement behavior, expiry, restore, and downgrade handling so an existing user's backup is never invalidated or made unrecoverable because a subscription lapses. Subscription status must never be required to perform standards-compliant recovery of an already-created Vault.
 - The threshold means the minimum number of valid shares required for recovery; the total is the number of shares generated. Explain this distinction clearly to users before they create a backup.
 - These six choices are a NovaX product allowlist; do not silently map other SLIP-0039 threshold combinations to them or alter standard share encoding.
 
 This policy is approved as a product requirement. UI, entitlement enforcement, migration compatibility, and tests are pending.
+
+**Updated membership boundary:** Pro starts at **3/5**. Therefore 2/3 and 3/3 are non-Pro; 3/5, 5/5, 5/8, and 8/8 are Pro-only. This supersedes any earlier statement that 3/3 requires Pro.
+
