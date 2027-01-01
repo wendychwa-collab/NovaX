@@ -137,11 +137,12 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
             Ok(value) => value,
             Err(_) => return NxStatus::InvalidArgument,
         };
-        let frame = match NxmsV2ShareFrame::from_bytes(frame_bytes) {
+        let mut frame = match NxmsV2ShareFrame::from_bytes(frame_bytes) {
             Ok(value) => value,
             Err(_) => return NxStatus::InvalidArgument,
         };
         shares.push(VaultShare::from_frame(&frame));
+        frame.share.zeroize();
     }
     let refs: Vec<&VaultShare> = shares.iter().collect();
     let root = match restore_share_set(&refs) {
@@ -186,7 +187,7 @@ pub extern "C" fn nx_vault_copy_share_frame(
     let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
         return NxStatus::InvalidArgument;
     };
-    let frame = NxmsV2ShareFrame {
+    let mut frame = NxmsV2ShareFrame {
         revision: 2,
         threshold: share.threshold(),
         total_shares: share.total_shares(),
@@ -194,15 +195,17 @@ pub extern "C" fn nx_vault_copy_share_frame(
         share: *share.value(),
         commitment: *share.commitment(),
     };
-    let bytes = match frame.to_bytes() {
+    let mut bytes = match frame.to_bytes() {
         Ok(value) => value,
-        Err(_) => return NxStatus::InternalError,
+        Err(_) => { frame.share.zeroize(); return NxStatus::InternalError; },
     };
+    frame.share.zeroize();
     // SAFETY: caller must provide a writable buffer of at least 56 bytes per the C ABI contract.
     unsafe {
         ptr::copy_nonoverlapping(bytes.as_ptr(), out_frame, NXMS_V2_FRAME_BYTES);
         inout_len.write(NXMS_V2_FRAME_BYTES);
     }
+    bytes.zeroize();
     NxStatus::Ok
 }
 
@@ -246,14 +249,16 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         share: *share.value(),
         commitment: *share.commitment(),
     };
-    let bytes = match frame.to_bytes() {
+    let mut bytes = match frame.to_bytes() {
         Ok(value) => value,
-        Err(_) => return NxStatus::InternalError,
+        Err(_) => { frame.share.zeroize(); return NxStatus::InternalError; },
     };
+    frame.share.zeroize();
     let words = match nxms_dictionary::encode_phrase(&bytes) {
         Ok(value) => value,
-        Err(_) => return NxStatus::InternalError,
+        Err(_) => { bytes.zeroize(); return NxStatus::InternalError; },
     };
+    bytes.zeroize();
     let mut phrase = [0u8; REQUIRED];
     let mut offset = 0usize;
     for (index, word) in words.iter().enumerate() {
@@ -301,15 +306,17 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
         if words.len() != 41 || words.iter().any(|word| word.is_empty()) {
             return NxStatus::InvalidArgument;
         }
-        let frame_bytes = match nxms_dictionary::decode_phrase(&words) {
+        let mut frame_bytes = match nxms_dictionary::decode_phrase(&words) {
             Ok(value) => value,
             Err(_) => return NxStatus::InvalidArgument,
         };
-        let frame = match NxmsV2ShareFrame::from_bytes(&frame_bytes) {
+        let mut frame = match NxmsV2ShareFrame::from_bytes(&frame_bytes) {
             Ok(value) => value,
-            Err(_) => return NxStatus::InvalidArgument,
+            Err(_) => { frame_bytes.zeroize(); return NxStatus::InvalidArgument; },
         };
         shares.push(VaultShare::from_frame(&frame));
+        frame.share.zeroize();
+        frame_bytes.zeroize();
     }
     let refs: Vec<&VaultShare> = shares.iter().collect();
     let root = match restore_share_set(&refs) {
