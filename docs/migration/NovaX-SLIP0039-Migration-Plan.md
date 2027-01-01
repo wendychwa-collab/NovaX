@@ -74,7 +74,6 @@ Audit JNI/Swift marshalling, native/platform input buffers, allocator copies, ba
 
 These are requirements for future implementation and acceptance. They do not imply that the current scaffold implements this flow or that any test has passed.
 
-
 ## Mandatory offline secret-domain / no-network rule
 
 The SLIP-0039 secret domain is **network-isolated by design**. The Master Secret, mnemonic-generation/recovery engine, and local mnemonic/share vault must never be connected to the network or exposed to network-capable components.
@@ -89,3 +88,17 @@ The SLIP-0039 secret domain is **network-isolated by design**. The Master Secret
 - This rule does not require the entire NovaX application to be offline: public blockchain data and broadcasting may use a separate network-enabled component under the transaction authorization boundary. The secret domain itself remains offline and cannot be bridged to that network component with secret material.
 
 This is a mandatory architecture and acceptance requirement, not a claim that the current scaffold already enforces it.
+
+
+## Mandatory share-warning, masked-display, and timed mnemonic-vault re-lock rules
+
+These NovaX product-security rules apply to the SLIP-0039 share/mnemonic UX without changing the normative SLIP-0039 phrase format or word order.
+
+1. **Separated warning sequence:** Before displaying any share phrase, show the required warning pages as a multi-step sequence with clear separation between pages. Each warning page is forward-only: disable Back navigation, swipe-back, back-button return, and any route that reveals a previous warning or skips ahead. The user must complete the warning sequence before a share can be viewed. Leaving or backgrounding the flow must return it to a safe masked/locked state.
+2. **Mask by default:** Every share phrase page must initially show a mask (for example, 33 asterisks for a standard 256-bit SLIP-0039 share). No word is visible until the user deliberately taps an explicit reveal control for that share page. Re-mask on leaving the page, app background, idle timeout, screen lock, or loss of focus. Do not reveal all shares together.
+3. **One-week lock after threshold Vault opening:** Once a Vault has successfully been opened/recovered using its configured threshold (including profiles such as 2-of-3 or 3-of-5), the mnemonic/share vault automatically enters a locked state for seven full days. During this lock period, share phrases cannot be re-opened for viewing. After the seven-day period expires, re-opening the mnemonic vault requires successful verification of the user's NovaX three-segment credential. The three-segment credential is an authorization gate only; it is not a SLIP-0039 Passphrase, share, Master Secret, or signing key. Do not provide an administrative, remote, or alternate bypass.
+4. **Per-share re-verification:** After the mnemonic vault is re-opened, each share remains independently locked. For a selected share (for example A, B, or C), display only its fixed-position word-index challenge with masked placeholders; do not reveal the phrase first. The user must correctly enter at least three words at distinct, predetermined word positions for that specific share before that share's complete phrase can be viewed. The positions must be selected by a deterministic, versioned challenge policy that is bound to the share/session, and must not be disclosed in logs or analytics. Validate the words locally in the native security boundary. A successful challenge unlocks only that one share page; other shares remain masked and require their own independent challenge. For a 256-bit SLIP-0039 share, the masked page represents its 33 standard words; the challenge does not add, remove, reorder, or alter any SLIP-0039 words.
+5. **Failure and session handling:** Wrong words, incomplete challenges, replayed challenges, expired sessions, app backgrounding, navigation away, or repeated failures must keep the share masked/locked and clear entered word buffers. Apply rate limits and escalating delays without creating a bypass or permanently destroying the user's backup. Never log entered words or challenge answers.
+6. **Recovery separation:** The per-share viewing challenge is a local backup-viewing safeguard, not a substitute for SLIP-0039 threshold recovery. Actual Vault recovery still requires the standard threshold of valid SLIP-0039 shares and the NovaX empty-Passphrase profile. The three-segment credential does not replace shares for recovery.
+
+Implementation must define how the seven-day lock is anchored and persisted securely across device restart, clock rollback, reinstall, and device migration. Do not rely solely on a mutable wall clock; use a tamper-resistant time source where available and fail safely if time integrity cannot be established. Provide a reviewed recovery/support policy for device loss and clock failure without weakening the lock through a hidden bypass. These are mandatory design/acceptance requirements; the current documentation scaffold does not mean they are implemented or tested.
