@@ -137,7 +137,6 @@ pub(crate) fn serialize_signed_eip1559(
 mod tests {
     use super::*;
     use k256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
-    use k256::elliptic_curve::sec1::ToEncodedPoint;
 
     fn tx() -> EvmUnsignedTransaction {
         EvmUnsignedTransaction {
