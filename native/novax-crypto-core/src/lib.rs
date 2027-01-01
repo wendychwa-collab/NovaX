@@ -15,6 +15,8 @@ mod evm_signer;
 mod evm_builder;
 #[allow(dead_code)]
 mod evm_abi;
+#[allow(dead_code)]
+mod evm_signed_envelope;
 
 use core::ptr;
 use std::collections::{HashMap, HashSet};
