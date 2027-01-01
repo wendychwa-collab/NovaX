@@ -11,6 +11,7 @@ use std::sync::{Mutex, OnceLock};
 
 use nxms_frame::{NxmsV2ShareFrame, NXMS_V2_FRAME_BYTES};
 use shamir::{create_share_set, restore_share_set, RootSecret, VaultShare};
+use zeroize::Zeroize;
 
 pub const ABI_VERSION: u32 = 3;
 
@@ -186,6 +187,116 @@ pub extern "C" fn nx_vault_copy_share_frame(
         ptr::copy_nonoverlapping(bytes.as_ptr(), out_frame, NXMS_V2_FRAME_BYTES);
         inout_len.write(NXMS_V2_FRAME_BYTES);
     }
+    NxStatus::Ok
+}
+
+
+/// Copies one 41-word NXMS V3 share phrase to native caller-owned memory.
+/// Format is 41 lowercase words separated by single ASCII spaces (327 bytes).
+/// This API is for private native UI only and must never cross the JS bridge.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_vault_copy_share_phrase(
+    session: u64,
+    coordinate: u8,
+    out_phrase: *mut u8,
+    inout_len: *mut usize,
+) -> NxStatus {
+    if session == 0 || coordinate == 0 || out_phrase.is_null() || inout_len.is_null() {
+        return NxStatus::InvalidArgument;
+    }
+    // SAFETY: caller provides a readable/writable pointer to one usize.
+    let capacity = unsafe { inout_len.read() };
+    const REQUIRED: usize = 41 * 7 + 40;
+    if capacity < REQUIRED {
+        // SAFETY: same writable length pointer contract as above.
+        unsafe { inout_len.write(REQUIRED) };
+        return NxStatus::BufferTooSmall;
+    }
+    let registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    let Some(vault) = registry.get(&session) else { return NxStatus::SessionNotFound; };
+    let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
+        return NxStatus::InvalidArgument;
+    };
+    let frame = NxmsV2ShareFrame {
+        revision: 2,
+        threshold: share.threshold(),
+        total_shares: share.total_shares(),
+        coordinate: share.coordinate(),
+        share: *share.value(),
+        commitment: *share.commitment(),
+    };
+    let bytes = match frame.to_bytes() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    let words = match nxms_dictionary::encode_phrase(&bytes) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    let mut phrase = String::with_capacity(REQUIRED);
+    for (index, word) in words.iter().enumerate() {
+        if index != 0 { phrase.push(' '); }
+        phrase.push_str(word);
+    }
+    // SAFETY: caller provides a writable buffer of at least REQUIRED bytes.
+    unsafe {
+        ptr::copy_nonoverlapping(phrase.as_ptr(), out_phrase, phrase.len());
+        inout_len.write(phrase.len());
+    }
+    phrase.zeroize();
+    NxStatus::Ok
+}
+
+/// Restores from one or more original 41-word V3 phrases. Each phrase is a line;
+/// words inside a phrase are separated by single spaces. Input is not retained.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
+    phrase_records: *const u8,
+    phrase_records_len: usize,
+    out_session: *mut u64,
+) -> NxStatus {
+    if phrase_records.is_null() || out_session.is_null() || phrase_records_len == 0 ||
+        phrase_records_len > 255 * (41 * 8) {
+        return NxStatus::InvalidArgument;
+    }
+    // SAFETY: caller provides a readable buffer of phrase_records_len bytes.
+    let input = unsafe { core::slice::from_raw_parts(phrase_records, phrase_records_len) };
+    let text = match core::str::from_utf8(input) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InvalidArgument,
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.is_empty() || lines.len() > 255 { return NxStatus::InvalidArgument; }
+    let mut shares = Vec::with_capacity(lines.len());
+    for line in lines {
+        let words: Vec<&str> = line.split(' ').collect();
+        if words.len() != 41 || words.iter().any(|word| word.is_empty()) {
+            return NxStatus::InvalidArgument;
+        }
+        let frame_bytes = match nxms_dictionary::decode_phrase(&words) {
+            Ok(value) => value,
+            Err(_) => return NxStatus::InvalidArgument,
+        };
+        let frame = match NxmsV2ShareFrame::from_bytes(&frame_bytes) {
+            Ok(value) => value,
+            Err(_) => return NxStatus::InvalidArgument,
+        };
+        shares.push(VaultShare::from_frame(&frame));
+    }
+    let refs: Vec<&VaultShare> = shares.iter().collect();
+    let root = match restore_share_set(&refs) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InvalidArgument,
+    };
+    let id = match insert_session(root, shares) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    // SAFETY: caller provides a valid writable pointer to one u64.
+    unsafe { out_session.write(id) };
     NxStatus::Ok
 }
 
