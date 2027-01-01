@@ -6,7 +6,6 @@
   "exports": {
     "./vault": "./src/vault.js",
     "./shared-vault": "./src/shared-vault.js",
-    "./mobile-contract": "./src/mobile-contract.ts",
     "./shared-vault-release-gate": "./src/shared-vault-release-gate.js",
     "./shared-vault-crypto": "./src/shared-vault-crypto.js",
     "./nxms-1": "./src/nxms-1.js",
