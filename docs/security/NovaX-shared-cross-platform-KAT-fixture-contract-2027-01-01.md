@@ -66,12 +66,12 @@ This example is intentionally not a KAT and contains no cryptographic expected v
 - k-of-n reconstruction for each explicitly supported profile;
 - all tested subsets of size at least k reconstruct the same root;
 - fewer than k shares fail;
-- duplicate x, mixed k/n, mixed root commitment and wrong commitment fail;
+- duplicate x, mixed k/n, mixed full share-set commitments and wrong reconstructed full share-set commitment fail, including shares from separate split ceremonies that reused the same root and k/n;
 - malformed word, normalization, checksum, padding, frame length and version fail.
 
 ### Root and session
 - root generation from platform CSPRNG;
-- domain-separated root commitment;
+- domain-separated full share-set commitment over the root, k/n and complete canonical Shamir polynomial/share set;
 - opaque session creation, expiry, cancellation and one-time disposal;
 - invalidated, stale, replayed and cross-domain handles reject;
 - no session survives failed recovery or failed commitment validation;
