@@ -27,9 +27,9 @@ internal object NovaXVaultNativeAccess {
   }
 
   @Synchronized
-  fun restoreOriginalShares(phrases: Array<ByteArray>): Long {
+  fun restoreOriginalShares(descriptor: String, phrases: Array<ByteArray>): Long {
     return try {
-      NativeVaultRustBridge.restoreOriginalShares(phrases)
+      NativeVaultRustBridge.restoreOriginalShares(descriptor, phrases)
     } finally {
       phrases.forEach { wipePhrase(it) }
     }
