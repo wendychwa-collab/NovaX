@@ -14,13 +14,10 @@
   "dependencies": {
     "@novax/shield": "0.1.0",
     "@tetherto/wdk": "1.0.0-beta.24",
-    "@tetherto/wdk-react-native-core": "1.0.0-beta.24",
     "@tetherto/wdk-wallet-evm": "1.0.0-beta.29",
     "@tetherto/wdk-wallet-btc": "1.0.0-beta.17",
     "@tetherto/wdk-wallet-tron": "1.0.0-beta.21",
     "@tetherto/wdk-wallet-solana": "1.0.0-beta.24",
-    "@tetherto/wdk-wallet-spark": "1.0.0-beta.17",
-    "@buildonspark/spark-frost-bare-addon": "0.0.12",
     "expo": "55.0.32",
     "expo-crypto": "55.0.16",
     "expo-build-properties": "55.0.13",
