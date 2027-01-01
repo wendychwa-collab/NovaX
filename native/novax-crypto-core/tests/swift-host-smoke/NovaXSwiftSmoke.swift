@@ -19,7 +19,7 @@ struct NovaXSwiftSmoke {
     guard sharePhrases.allSatisfy({ $0.count == 327 }) else {
       fatalError("Rust phrase export returned an invalid size")
     }
-    var firstBackup = Data()
+    let firstBackup = NSMutableData()
     sharePhrases[0].appendTo(&firstBackup)
     try NovaXVaultRustBridge.acknowledgeShareBackup(session: original, coordinate: 1, phrase: sharePhrases[0])
     do {
@@ -28,14 +28,14 @@ struct NovaXSwiftSmoke {
     } catch let error as NSError {
       guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
     }
-    var firstBackupBytes = [UInt8](firstBackup)
+    var firstBackupBytes = Array(UnsafeBufferPointer(start: firstBackup.bytes.assumingMemoryBound(to: UInt8.self), count: firstBackup.length))
     var recoveryFirstPhrase = NovaXSecretPhrase(sessionID: original, firstBackupBytes)
     firstBackupBytes.withUnsafeMutableBufferPointer {
       $0.initialize(repeating: 0)
     }
     var recoveryPhrases = [recoveryFirstPhrase, sharePhrases[1]]
     recoveryFirstPhrase.wipe()
-    firstBackup.resetBytes(in: 0..<firstBackup.count)
+    firstBackup.mutableBytes.assumingMemoryBound(to: UInt8.self).initialize(repeating: 0, count: firstBackup.length)
     let restored = try NovaXVaultRustBridge.restoreOriginalShares(&recoveryPhrases)
     let recoveredAddresses = [
       try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 1, networkId: 1, accountIndex: 0),
