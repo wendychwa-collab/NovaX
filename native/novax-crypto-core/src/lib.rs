@@ -874,7 +874,7 @@ mod tests {
         for chain in [0, 6, u32::MAX] {
             assert_eq!(NxChain::try_from(chain), Err(NxStatus::InvalidArgument));
             assert_eq!(nx_derive_address(1, chain, 1, 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
-            assert_eq!(nx_sign_authorized_transaction(1, chain, 1, core::ptr::null(), 0, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
+            assert_eq!(nx_sign_authorized_transaction(1, chain, 1, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
         }
 
         // Exercise the implemented address ABI with valid caller-owned buffers.
