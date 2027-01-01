@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: novax-android-old-apk-emulator-test
+  group: novax-android-old-apk-emulator-test-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -98,8 +98,8 @@ jobs:
           echo "workflow_run_id=${GITHUB_RUN_ID}" > emulator-diagnostics/workflow-run.txt
           echo "workflow_commit=${GITHUB_SHA}" >> emulator-diagnostics/workflow-run.txt
           if command -v adb >/dev/null 2>&1; then
-            adb devices -l > emulator-diagnostics/adb-devices-final.txt 2>&1 || true
-            adb logcat -d -t 2000 > emulator-diagnostics/logcat-final.txt 2>&1 || true
+            timeout 10s adb devices -l > emulator-diagnostics/adb-devices-final.txt 2>&1 || true
+            timeout 10s adb logcat -d -t 2000 > emulator-diagnostics/logcat-final.txt 2>&1 || true
           fi
 
       - name: Upload old APK and emulator test evidence
