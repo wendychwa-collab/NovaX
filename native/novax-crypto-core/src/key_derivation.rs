@@ -126,7 +126,7 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
         );
         let parent = SecretKey::from_slice(key.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
-        let parent_scalar = parent.to_nonzero_scalar();
+        let parent_scalar = Zeroizing::new(*parent.to_nonzero_scalar());
         let child_scalar = Zeroizing::new(*parent_scalar + *tweak);
         let child = Option::<SecretKey>::from(SecretKey::from_scalar(*child_scalar))
             .ok_or(DerivationError::InvalidChildKey)?;
@@ -159,7 +159,7 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
     let mut mac = HmacSha512::new_from_slice(b"ed25519 seed")
         .map_err(|_| DerivationError::InvalidRoot)?;
     mac.update(root);
-    let mut master = mac.finalize().into_bytes();
+    let mut master = Zeroizing::new(mac.finalize().into_bytes());
     let mut key = Zeroizing::new([0u8; 32]);
     let mut chain_code = Zeroizing::new([0u8; 32]);
     key.copy_from_slice(&master[..32]);
