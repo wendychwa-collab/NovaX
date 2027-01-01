@@ -19,7 +19,7 @@ struct NovaXSwiftSmoke {
     guard sharePhrases.allSatisfy({ $0.count == 327 }) else {
       fatalError("Rust phrase export returned an invalid size")
     }
-    try NovaXVaultRustBridge.acknowledgeShareBackup(session: original, coordinate: 1)
+    try NovaXVaultRustBridge.acknowledgeShareBackup(session: original, coordinate: 1, phrase: sharePhrases[0])
     do {
       _ = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
       fatalError("Acknowledged share phrase was exported again")
@@ -37,7 +37,7 @@ struct NovaXSwiftSmoke {
     guard recoveredAddresses == [eth, bnb, tron, bitcoin, solana] else {
       fatalError("Five-chain addresses changed after Vault recovery")
     }
-    guard sharePhrases.allSatisfy({ $0.allSatisfy({ $0 == 0 }) }) else {
+    guard sharePhrases.allSatisfy({ $0.isZeroized }) else {
       fatalError("Swift restore phrase buffers were not zeroized")
     }
     try NovaXVaultRustBridge.dispose(session: original)
