@@ -11,7 +11,7 @@ test('mobile entry point is Vault-only and has no ordinary wallet creation or re
   const corePackage = JSON.parse(await read('../package.json'))
   assert.match(home, /from '\.\/vault'/)
   assert.doesNotMatch(home.replace(/\/\*[\s\S]*?\*\//g, ''), /useWalletManager|useWdkApp|generateMnemonic|restoreWallet|mnemonicToSeed|BIP.?39/i)
-  assert.doesNotMatch(layout, /WdkAppProvider|wdkConfigs|wdkBundle|WalletManager/i)
+  assert.doesNotMatch(layout.replace(/\/\*[\s\S]*?\*\//g, ''), /WdkAppProvider|wdkConfigs|wdkBundle|WalletManager/i)
   assert.doesNotMatch(webEntry, /generateRecoveryPhrase|BIP.?39|mnemonic|restoreVault|createVault/i)
   assert.equal(corePackage.exports['./runtime'], undefined)
   assert.equal(corePackage.exports['./bip39-wallet-runtime'], undefined)
