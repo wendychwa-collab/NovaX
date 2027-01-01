@@ -25,5 +25,5 @@ test('AWS KMS adapter rejects aliases, key substitution and malformed signatures
     kmsClient:{send:async()=>({KeyId:'arn:aws:kms:eu-central-1:123456789012:key/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',Signature:new Uint8Array(64)})}
   })
   await assert.rejects(signer.sign({keyId:keyArn,algorithm:'Ed25519',message:new Uint8Array([1])}),/wrong_key/)
-  await assert.rejects(signer.sign({keyId:'alias/other',algorithm:'Ed25519',message:new Uint8Array([1])}),/request_invalid/)
+  await assert.rejects(signer.sign({keyId:'alias/other',algorithm:'Ed25519',message:new Uint8Array([1])}),/request_invalid/)\n  await assert.rejects(signer.sign({keyId:keyArn,algorithm:'Ed25519',message:new Uint8Array(4097)}),/request_invalid/)
 })
