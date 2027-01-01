@@ -58,13 +58,15 @@ function validAssessment(assessment){
 }
 function assessmentAdvisory(assessment){
  if(!validAssessment(assessment))return warn('risk_assessment_unavailable_or_unverified',ShieldSeverity.HIGH)
- const severity=assessment.severity||(
-  assessment.decision==='block'||assessment.recipientRisk==='flagged'||assessment.networkStatus!=='verified'||assessment.simulationStatus==='reverted'
-   ?ShieldSeverity.CRITICAL
-   :assessment.recipientRisk==='unknown'||assessment.contractStatus==='unknown'||assessment.simulationStatus==='unknown'
-    ?ShieldSeverity.HIGH
-    :assessment.decision==='warn'?ShieldSeverity.MEDIUM:ShieldSeverity.LOW
- )
+ const severity=assessment.decision==='block'||assessment.networkStatus==='mismatch'||assessment.simulationStatus==='reverted'
+  ?ShieldSeverity.CRITICAL
+  :assessment.recipientRisk==='flagged'
+   ?ShieldSeverity.HIGH
+   :assessment.severity||(
+    assessment.recipientRisk==='unknown'||assessment.networkStatus!=='verified'||assessment.contractStatus==='unknown'||assessment.simulationStatus==='unknown'
+     ?ShieldSeverity.HIGH
+     :assessment.decision==='warn'?ShieldSeverity.MEDIUM:ShieldSeverity.LOW
+   )
  const reason=assessment.reason||(
   assessment.decision==='block'?'risk_engine_flagged_transaction':
   assessment.recipientRisk!=='clear'?'recipient_risk_not_clear':
