@@ -414,3 +414,83 @@ mod tests {
         assert!(parse_unsigned_eip1559(&encoded,11155111,0).is_err());
     }
 }
+
+
+#[cfg(test)]
+mod signed_roundtrip_tests {
+    use super::*;
+    use crate::evm_signed_envelope::serialize_signed_eip1559;
+    use k256::ecdsa::{signature::hazmat::PrehashSigner, SigningKey};
+
+    fn fixture() -> EvmUnsignedTransaction {
+        EvmUnsignedTransaction {
+            chain_id: 11155111,
+            nonce: 5,
+            max_priority_fee_per_gas: 1_000_000_000,
+            max_fee_per_gas: 2_500_000_000,
+            gas_limit: 45_000,
+            to: [0x21; 20],
+            value: { let mut v = [0u8; 32]; v[31] = 3; v },
+            data: Vec::new(),
+            access_list: vec![AccessListEntry {
+                address: [0x32; 20],
+                storage_keys: vec![[0x43; 32], [0x54; 32]],
+            }],
+        }
+    }
+
+    fn signed_fixture(tx: &EvmUnsignedTransaction) -> (EvmSignature, [u8; 20]) {
+        let unsigned = build_unsigned_eip1559(tx).unwrap();
+        let digest: [u8; 32] = Keccak256::digest(&unsigned).into();
+        let mut secret = [0u8; 32];
+        secret[31] = 1;
+        let key = SigningKey::from_bytes((&secret).into()).unwrap();
+        let sig: Signature = key.sign_prehash(&digest).unwrap();
+        let verifying_key = key.verifying_key();
+        let parity = [false, true].into_iter().find(|odd| {
+            VerifyingKey::recover_from_prehash(
+                &digest, &sig, RecoveryId::new(*odd, false)
+            ).map(|candidate| candidate == *verifying_key).unwrap_or(false)
+        }).unwrap();
+        let public = verifying_key.to_encoded_point(true);
+        let mut public_key = [0u8; 33];
+        public_key.copy_from_slice(public.as_bytes());
+        let mut compact = [0u8; 64];
+        compact.copy_from_slice(&sig.to_bytes());
+        let uncompressed = verifying_key.to_encoded_point(false);
+        let hash = Keccak256::digest(&uncompressed.as_bytes()[1..]);
+        let mut sender = [0u8; 20];
+        sender.copy_from_slice(&hash[12..]);
+        (EvmSignature { compact, y_parity: parity as u8, public_key }, sender)
+    }
+
+    #[test]
+    fn signed_type2_parse_readback_roundtrips_all_fields_and_access_list() {
+        let tx = fixture();
+        let (signature, sender) = signed_fixture(&tx);
+        let encoded = serialize_signed_eip1559(&tx, &signature, &sender).unwrap();
+        let parsed = parse_signed_eip1559(&encoded.raw, 11155111, 0).unwrap();
+        assert_eq!(parsed.transaction, tx);
+        assert_eq!(parsed.signature, signature);
+        assert_eq!(parsed.sender, sender);
+        assert_eq!(parsed.raw, encoded.raw);
+        assert_eq!(parsed.transaction_hash, encoded.transaction_hash);
+        assert_eq!(parsed.transaction.access_list.len(), 1);
+        assert_eq!(parsed.transaction.access_list[0].storage_keys.len(), 2);
+    }
+
+    #[test]
+    fn signed_type2_parser_rejects_wrong_chain_and_mutated_signature() {
+        let tx = fixture();
+        let (signature, sender) = signed_fixture(&tx);
+        let encoded = serialize_signed_eip1559(&tx, &signature, &sender).unwrap();
+        assert_eq!(
+            parse_signed_eip1559(&encoded.raw, 97, 0).unwrap_err(),
+            EvmParseError::WrongChainId
+        );
+        let mut changed = encoded.raw.clone();
+        let last = changed.len() - 1;
+        changed[last] ^= 1;
+        assert!(parse_signed_eip1559(&changed, 11155111, 0).is_err());
+    }
+}
