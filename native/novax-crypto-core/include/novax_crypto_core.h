@@ -21,6 +21,13 @@ typedef enum nx_status {
   NX_STATUS_NOT_IMPLEMENTED = 127
 } nx_status;
 
+/* Native ABI network selectors (not protocol chain IDs). */
+#define NX_NETWORK_ETHEREUM_SEPOLIA 1u
+#define NX_NETWORK_BNB_TESTNET 2u
+#define NX_NETWORK_TRON_SHASTA 3u
+#define NX_NETWORK_BITCOIN_TESTNET 4u
+#define NX_NETWORK_SOLANA_DEVNET 5u
+
 typedef enum nx_chain {
   NX_CHAIN_ETHEREUM = 1,
   NX_CHAIN_BNB_SMART_CHAIN = 2,
