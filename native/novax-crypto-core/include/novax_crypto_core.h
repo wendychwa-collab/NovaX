@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define NOVAX_CRYPTO_CORE_ABI_VERSION 1u
+#define NOVAX_CRYPTO_CORE_ABI_VERSION 2u
 
 typedef uint64_t nx_session_id;
 
@@ -27,11 +27,6 @@ typedef enum nx_chain {
   NX_CHAIN_SOLANA = 5
 } nx_chain;
 
-typedef enum nx_root_domain {
-  NX_ROOT_DOMAIN_WALLET_BIP39 = 1,
-  NX_ROOT_DOMAIN_VAULT_NXMS_V2 = 2
-} nx_root_domain;
-
 /* Capability remains false until the full audited implementation is linked. */
 uint32_t nx_core_abi_version(void);
 uint8_t nx_core_is_available(void);
@@ -40,11 +35,6 @@ uint8_t nx_core_is_available(void);
  * Secret input is permitted only from private Kotlin/Swift native memory.
  * These FFI calls must never be exposed to JavaScript/React Native.
  */
-nx_status nx_wallet_import_bip39(
-  const uint8_t *mnemonic_utf8, size_t mnemonic_len,
-  const uint8_t *passphrase_utf8, size_t passphrase_len,
-  nx_session_id *out_session);
-
 nx_status nx_vault_create_shamir_v2(
   uint8_t threshold, uint8_t total_shares,
   nx_session_id *out_session);
