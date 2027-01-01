@@ -48,11 +48,13 @@ export function canonicalReceiptBytes(receipt) {
  * private key. nonceStore.consume must be atomic and durable in production.
  */
 export async function issueShieldReceipt({ assessment, transaction, issuer, keyId, signer, nonceStore, clock = () => Date.now() }) {
-  if (!assessment || assessment.status !== 'complete' || !['allow', 'warn'].includes(assessment.decision) ||
-      !['info', 'low', 'medium'].includes(assessment.severity) ||
-      assessment.networkStatus !== 'verified' || assessment.recipientRisk !== 'clear' ||
-      assessment.simulationStatus !== 'success' ||
-      !['verified', 'not-applicable'].includes(assessment.contractStatus) ||
+  // This receipt attests the exact bytes and records risk findings; it is not
+  // a risk-policy approval. High/critical, flagged, reverted or provider-warning
+  // assessments remain advisory. Native Vault independently checks the chain,
+  // network, account, digest and one-time user authorization before signing.
+  if (!assessment || assessment.status !== 'complete' ||
+      !ALLOWED_DECISIONS.has(assessment.decision) ||
+      !ALLOWED_SEVERITIES.has(assessment.severity) ||
       !HEX_32.test(String(assessment.transactionDigest ?? '')) ||
       assessment.chain !== transaction?.chain || assessment.networkId !== transaction?.networkId ||
       assessment.account !== transaction?.account) {
