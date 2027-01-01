@@ -28,7 +28,7 @@ frame, and all 41 word indices. Run the independent oracle with:
 
 ```sh
 python3 docs/security/shamir_reference_kat.py
-cargo test --manifest-path native/novax-crypto-core/Cargo.toml independent_python_reference_kat -- --exact
+cargo test --manifest-path native/novax-crypto-core/Cargo.toml independent_python_reference_kat
 ```
 
 This KAT validates deterministic implementation agreement; it is not an
