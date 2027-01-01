@@ -3,12 +3,29 @@ import Foundation
 import UIKit
 #endif
 
+/// Mutable native-only phrase storage. Wiped on acknowledgement, recovery,
+/// app resign-active, and deinitialization.
+final class NovaXSecretPhrase {
+  private var storage: Data
+  init(_ bytes: Data) { storage = bytes }
+  var count: Int { storage.count }
+  var isZeroized: Bool { storage.allSatisfy { $0 == 0 } }
+  func appendTo(_ destination: inout Data) { destination.append(storage) }
+  func wipe() {
+    if !storage.isEmpty { storage.resetBytes(in: 0..<storage.count) }
+  }
+  deinit { wipe() }
+}
+
 /// Private Swift bridge to the shared Rust C ABI. Never expose phrase bytes to
 /// React Native/JavaScript. Native Vault UI owns display, masking and disposal.
 enum NovaXVaultRustBridge {
   static let dictionaryDescriptor = "NXMS2/novax-nxms2-en-2048-v3"
   // Register once when the native Vault bridge is first used. Losing app
   // activity locks every in-memory Vault session; re-entry requires original shares.
+  private static let phraseBufferLock = NSLock()
+  private static let activePhraseBuffers = NSHashTable<NovaXSecretPhrase>.weakObjects()
+
   private static let lifecycleObserver: NSObjectProtocol? = {
     #if canImport(UIKit)
     return NotificationCenter.default.addObserver(
@@ -16,7 +33,7 @@ enum NovaXVaultRustBridge {
       object: nil,
       queue: .main
     ) { _ in
-      _ = nx_sessions_lock_all()
+      try? lockAllSessions()
     }
     #else
     return nil
@@ -36,7 +53,7 @@ enum NovaXVaultRustBridge {
     return session
   }
 
-  static func copySharePhrase(session: UInt64, coordinate: UInt8) throws -> Data {
+  static func copySharePhrase(session: UInt64, coordinate: UInt8) throws -> NovaXSecretPhrase {
     var phrase = [UInt8](repeating: 0, count: 327)
     defer { phrase.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) } }
     var length = phrase.count
@@ -46,14 +63,18 @@ enum NovaXVaultRustBridge {
     guard status == NX_STATUS_OK, length == 327 else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
-    return Data(phrase)
+    let secret = NovaXSecretPhrase(Data(phrase))
+    phraseBufferLock.lock()
+    activePhraseBuffers.add(secret)
+    phraseBufferLock.unlock()
+    return secret
   }
 
-  static func restoreOriginalShares(_ phrases: inout [Data]) throws -> UInt64 {
+  static func restoreOriginalShares(_ phrases: inout [NovaXSecretPhrase]) throws -> UInt64 {
     installLifecycleObserver()
     defer {
       for index in phrases.indices {
-        phrases[index].resetBytes(in: 0..<phrases[index].count)
+        phrases[index].wipe()
       }
     }
     guard phrases.count >= 2, phrases.count <= 255,
@@ -63,7 +84,7 @@ enum NovaXVaultRustBridge {
     var records = Data()
     for (index, phrase) in phrases.enumerated() {
       if index != 0 { records.append(0x0A) }
-      records.append(phrase)
+      phrase.appendTo(&records)
     }
     defer { records.resetBytes(in: 0..<records.count) }
     var session: UInt64 = 0
@@ -120,16 +141,21 @@ enum NovaXVaultRustBridge {
     }
   }
 
-  static func acknowledgeShareBackup(session: UInt64, coordinate: UInt8) throws {
+  static func acknowledgeShareBackup(session: UInt64, coordinate: UInt8, phrase: NovaXSecretPhrase) throws {
     let status = nx_vault_acknowledge_share_backup(session, coordinate)
     guard status == NX_STATUS_OK else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
+    phrase.wipe()
   }
 
   /// Call synchronously from the native app lifecycle when entering background.
   /// The Rust registry drops all roots and shares; next unlock requires original shares.
   static func lockAllSessions() throws {
+    phraseBufferLock.lock()
+    for phrase in activePhraseBuffers.allObjects { phrase.wipe() }
+    activePhraseBuffers.removeAllObjects()
+    phraseBufferLock.unlock()
     let status = nx_sessions_lock_all()
     guard status == NX_STATUS_OK else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
