@@ -1,29 +1,37 @@
 # NovaX shared native cryptographic core
 
-This crate is the shared Rust ABI boundary intended for Android/Kotlin and iOS/Swift adapters.
+This Rust crate is the shared native cryptographic engine intended for Android/Kotlin JNI and iOS/Swift FFI.
 
-## Current status
+## Implemented code (not release-enabled)
 
-**Contract scaffold only. No cryptographic primitive is implemented.**
+- NXMS V2 fixed 56-byte frame encoding/decoding and 41-index bit packing.
+- NXMS V3 2,048-entry candidate dictionary, stable index mapping, 41-word phrase codec and synthetic KAT.
+- Shamir GF(256) split/reconstruct with OS CSPRNG, full share-set commitment, mixed-set and inconsistent-share rejection.
+- Zeroizing RootSecret, VaultShare, frame and temporary secret buffers.
+- Native Root/Session registry, opaque random handles, 15-minute idle expiry, phrase export/restore and explicit session disposal.
+- C ABI v3 plus private Android JNI and iOS Swift adapter source files.
 
-- `nx_core_is_available()` returns 0.
-- Every wallet import, Vault create/restore, address derivation, signing and session-dispose operation returns `NX_STATUS_NOT_IMPLEMENTED`.
-- There are no Rust cryptographic dependencies yet. Do not add them until the exact source, release archive, audit scope, platform support and lockfile are reviewed.
-- Kotlin and Swift must keep their Expo modules unavailable until the Rust implementation and both platform test suites are complete.
+## Explicitly not implemented
 
-## Secret boundary
+- Five-chain BIP-32/SLIP-0010 derivation and public address generation.
+- Ethereum/BNB, TRON, Bitcoin or Solana transaction parsing, signing and signature verification.
+- Complete native-only share ceremony UI, backup confirmation UI, cross-device recovery UI and app-background lifecycle integration.
+- Physical-device testing and end-to-end secret leakage/memory audits.
 
-Kotlin/Swift native UI may pass private mnemonic/share inputs directly to this FFI using native-owned buffers. JavaScript/React Native must never call this ABI directly or receive mnemonic phrases, share bytes, roots, child private keys, signing password segments or reusable authorization tokens.
+The nx_core_is_available() capability intentionally returns 0. Address derivation and transaction signing return NX_STATUS_NOT_IMPLEMENTED. The public Expo module remains fail-closed. No mock or JavaScript fallback is permitted.
 
-The only JavaScript-facing values remain opaque session IDs, public addresses and signed public transaction artifacts. Native code must independently enforce the root-domain discriminator so a wallet-BIP39 session cannot be used as a Vault-NXMS-V2 session or vice versa.
+## Native bridge rules
 
-## Intended implementation sequence
+Kotlin/Swift native code may call the private Rust ABI. Secret phrases, roots, shares, child private keys, payment password segments and authorization state must never enter JavaScript/React Native, WDK, RPC, analytics, logs or crash reports. JNI restore accepts mutable ByteArray inputs and wipes them on exit. Native UI must own phrase display, masking, page sequencing and disposal; those UI/lifecycle integrations are still release blockers.
 
-1. Complete dependency and audit-scope approval.
-2. Implement secure randomness, memory ownership/zeroization, HKDF, BIP-32 secp256k1, SLIP-0010 Ed25519 and NXMS V2 Shamir behind typed root domains.
-3. Add chain-specific parsing, derivation, address encoding, signing and signature verification for Ethereum, BNB Smart Chain, TRON, Bitcoin and Solana.
-4. Match independently generated known-answer vectors on Rust, Android and iOS.
-5. Complete native share ceremony, cross-device restore and adversarial isolation tests.
-6. Only then change capability reporting from unavailable to available after security review.
+## Activation sequence
 
-No production or testnet Vault secret operation is enabled by this scaffold.
+1. Pass the current Rust, Wallet Core, dependency-integrity, TypeScript, JNI and Swift native build/runtime checks.
+2. Freeze the NXMS V3 dictionary fingerprint and cross-platform phrase vectors.
+3. Complete Root/Session concurrency, expiry, failure and memory-lifecycle tests.
+4. Freeze the five-chain root-to-master derivation profile and independently sourced KATs.
+5. Implement and verify chain-specific addresses, transaction parsers, signatures and signature verification.
+6. Implement native-only Vault creation, per-share display/backup, restore, payment authorization and Shield receipt checks.
+7. Complete internal security review and testnet acceptance before building fresh Android/iOS application packages.
+
+The Rust Shamir/frame/codec code is real implementation, but it does not yet constitute a complete or enabled Vault wallet.

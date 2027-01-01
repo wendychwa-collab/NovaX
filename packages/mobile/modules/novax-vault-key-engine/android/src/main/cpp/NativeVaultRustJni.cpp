@@ -96,7 +96,7 @@ Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_restoreOriginalShare
       const bool failed = env->ExceptionCheck();
       env->DeleteLocalRef(item);
       if (failed) return 0;
-      if (i != 0) records.value.push_back('\\n');
+      if (i != 0) records.value.push_back('\n');
       records.value.append(reinterpret_cast<const char*>(phraseBytes.value.data()), phraseBytes.value.size());
     }
     nx_session_id session = 0;
