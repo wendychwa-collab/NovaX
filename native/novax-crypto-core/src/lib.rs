@@ -155,8 +155,12 @@ fn insert_session_with_backup_state(
     purge_expired_sessions(&mut registry);
     for _ in 0..8 {
         let mut random = [0u8; 8];
-        if random_fill(&mut random).is_err() { return Err(NxStatus::InternalError); }
+        if random_fill(&mut random).is_err() {
+            random.zeroize();
+            return Err(NxStatus::InternalError);
+        }
         let id = u64::from_ne_bytes(random);
+        random.zeroize();
         if id != 0 && !registry.contains_key(&id) {
             registry.insert(id, VaultSession { _root: root, shares, backup_confirmed, last_activity: Instant::now() });
             return Ok(id);
