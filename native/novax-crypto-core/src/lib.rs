@@ -7,7 +7,7 @@
 // This crate intentionally contains no cryptographic implementation yet.
 // All operations fail closed until the dependency/audit gates and native vectors pass.
 
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,13 +43,6 @@ impl TryFrom<u32> for NxChain {
     }
 }
 
-#[repr(u32)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum NxRootDomain {
-    WalletBip39 = 1,
-    VaultNxmsV2 = 2,
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_core_abi_version() -> u32 {
     ABI_VERSION
@@ -58,17 +51,6 @@ pub extern "C" fn nx_core_abi_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_core_is_available() -> u8 {
     0
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn nx_wallet_import_bip39(
-    _mnemonic_utf8: *const u8,
-    _mnemonic_len: usize,
-    _passphrase_utf8: *const u8,
-    _passphrase_len: usize,
-    _out_session: *mut u64,
-) -> NxStatus {
-    NxStatus::NotImplemented
 }
 
 #[unsafe(no_mangle)]
@@ -133,13 +115,8 @@ mod tests {
 
     #[test]
     fn abi_version_is_stable_and_core_is_fail_closed() {
-        assert_eq!(nx_core_abi_version(), 1);
+        assert_eq!(nx_core_abi_version(), 2);
         assert_eq!(nx_core_is_available(), 0);
-    }
-
-    #[test]
-    fn wallet_and_vault_root_domains_are_distinct() {
-        assert_ne!(NxRootDomain::WalletBip39, NxRootDomain::VaultNxmsV2);
     }
 
     #[test]
@@ -156,7 +133,6 @@ mod tests {
 
     #[test]
     fn all_secret_and_signing_operations_fail_closed_until_implemented() {
-        assert_eq!(nx_wallet_import_bip39(core::ptr::null(), 0, core::ptr::null(), 0, core::ptr::null_mut()), NxStatus::NotImplemented);
         assert_eq!(nx_vault_create_shamir_v2(2, 3, core::ptr::null_mut()), NxStatus::NotImplemented);
         assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::null(), 0, core::ptr::null_mut()), NxStatus::NotImplemented);
         assert_eq!(nx_derive_address(1, 1, 1, 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::NotImplemented);
