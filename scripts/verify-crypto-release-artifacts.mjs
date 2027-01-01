@@ -16,6 +16,8 @@ const targets = [
     key: 'node_modules/sodium-native',
     repository: 'holepunchto/sodium-native',
     commit: 'ebf58d62342e651d89974e11ba271c5cfc888284',
+    releaseAssetUrl: 'https://github.com/holepunchto/sodium-native/releases/download/v5.2.1/sodium-native-5.2.1.tgz',
+    releaseAssetSha256: 'be040ba988d74c962f868e9654e35ba35945d74af3aa09ba6a3083bd21e15ed4',
     files: ['package.json', 'index.js', 'binding.js', 'binding.cc', 'CMakeLists.txt', 'extensions/pbkdf2/pbkdf2.c', 'extensions/pbkdf2/pbkdf2.h', 'extensions/tweak/tweak.c', 'extensions/tweak/tweak.h']
   }
 ]
@@ -50,6 +52,19 @@ try {
     const actualSRI = \`sha512-\${createHash('sha512').update(archive).digest('base64')}\`
     if (actualSRI !== entry.integrity) {
       throw new Error(\`SRI mismatch for \${key}: lockfile \${entry.integrity}; downloaded \${actualSRI}\`)
+    }
+
+    if (target.releaseAssetUrl) {
+      const response = await fetch(target.releaseAssetUrl)
+      if (!response.ok) throw new Error(`Cannot fetch pinned GitHub release asset for ${key}: HTTP ${response.status}`)
+      const releaseAsset = Buffer.from(await response.arrayBuffer())
+      const releaseSha256 = createHash('sha256').update(releaseAsset).digest('hex')
+      if (releaseSha256 !== target.releaseAssetSha256) {
+        throw new Error(`GitHub release asset SHA-256 mismatch for ${key}: ${releaseSha256}`)
+      }
+      if (!releaseAsset.equals(archive)) {
+        throw new Error(`npm registry tarball and pinned GitHub release asset are not byte-identical for ${key}`)
+      }
     }
 
     const manifest = JSON.parse(run('tar', ['-xOf', archivePath, 'package/package.json']))
