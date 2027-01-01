@@ -54,14 +54,11 @@ Hard refusal is limited to conditions such as:
 
 A missing or invalid optional risk receipt must not be conflated with transaction-integrity failure. The implementation must distinguish an advisory assessment from a cryptographic integrity proof. Do not make the receipt a mandatory risk-provider availability gate.
 
-## Root-to-chain derivation remains a separate release decision
+## Root-to-chain derivation is frozen: Scheme A
 
-The chain paths currently present in the TypeScript contract are not sufficient to freeze root-to-master derivation. The previous A/B choice remains unresolved:
+The user explicitly selected Scheme A on 2027-01-01. The normative rules are frozen in [NovaX Vault Derivation Profile v1 — Scheme A](./NovaX-Vault-derivation-profile-v1-SCHEME-A-FROZEN.md): the 32-byte NXMS V2 Vault Root is passed directly as the seed message to standard BIP-32 master generation for secp256k1 and standard SLIP-0010 master generation for Solana Ed25519. No per-chain HKDF is used. ETH and BNB share coin type 60 and the same account key/address. TRON uses coin type 195, Bitcoin v1 is testnet-only with BIP-84 coin type 1, and Solana uses SLIP-0010 coin type 501.
 
-- A: direct 32-byte Vault root as the master input for standard BIP-32 secp256k1 and SLIP-0010 Ed25519 derivation. ETH and BNB Smart Chain share the coin-type-60 path/address.
-- B: HKDF-SHA-512 domain-separated chain roots before child derivation. This changes address semantics and requires a separately versioned profile and new compatibility vectors.
-
-Do not implement production addresses, signing keys or address KATs until the user explicitly selects A or B and the exact mapping, path versions, network policy and vectors are frozen. Do not silently mix A and B.
+This decision freezes the protocol only. Production derivation, addresses, signatures, testnet transfers and app release remain blocked until reviewed pinned dependencies, independent known-answer vectors, Rust implementation, Android/iOS parity and all Vault/security acceptance gates pass.
 
 ## Cross-platform contract
 
