@@ -146,6 +146,7 @@ pub fn parse_unsigned_eip1559(
     expected_chain_id: u64,
     account_index: u32,
 ) -> Result<ParsedTransaction, EvmParseError> {
+    if payload.len() > 131_072 { return Err(EvmParseError::MalformedRlp); }
     if payload.first()!=Some(&0x02) { return Err(EvmParseError::UnsupportedType); }
     if !matches!(expected_chain_id, 11155111 | 97) { return Err(EvmParseError::WrongChainId); }
     let (root,end)=parse_rlp(&payload[1..],0,0)?;
@@ -161,8 +162,15 @@ pub fn parse_unsigned_eip1559(
     let to=bytes(&fields[5])?;
     if to.len()!=20 { return Err(EvmParseError::InvalidField); }
     let value=integer(&fields[6],32)?;
-    let _data=bytes(&fields[7])?;
+    let data=bytes(&fields[7])?;
+    let access_list=list(&fields[8])?;
     validate_access_list(&fields[8])?;
+    // The current native review record can fully describe a plain native-asset
+    // transfer only. Contract calldata/access lists are rejected until the
+    // corresponding decoded effects are exposed to the confirmation UI.
+    if !data.is_empty() || !access_list.is_empty() || gas.is_empty() {
+        return Err(EvmParseError::UnsupportedType);
+    }
     let priority_dec=decimal_from_be(priority);
     let max_fee_dec=decimal_from_be(max_fee);
     if decimal_cmp(&max_fee_dec,&priority_dec)==core::cmp::Ordering::Less { return Err(EvmParseError::FeeCapBelowPriorityFee); }
