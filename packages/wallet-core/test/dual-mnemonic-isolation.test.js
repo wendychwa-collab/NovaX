@@ -1,0 +1,44 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createVault, unlockVault } from '../src/vault.js'
+import { assertOrdinaryBip39CannotRestoreVault, assertVaultRestoreShares, assertVaultRecoveryCredential } from '../src/vault-universal-policy.js'
+import { encodeVaultShareV2, decodeVaultShareV2 } from '../src/nxms-2.js'
+import { createVaultSigningRuntime, NOVAX_VAULT_SIGNING_RELEASE_ENABLED } from '../src/vault-runtime.js'
+
+const ordinaryBip39 = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+
+test('Vault-only product has no ordinary BIP-39 creation or recovery entry point', async () => {
+  await assert.rejects(createVault(ordinaryBip39), /Vault creation is disabled/)
+  await assert.rejects(unlockVault(ordinaryBip39), /only original NXMS V2 k-of-n shares/)
+  assert.throws(assertOrdinaryBip39CannotRestoreVault, /ordinary BIP-39 recovery cannot restore/)
+})
+
+test('NXMS V2 rejects ordinary BIP-39 input without enabling the disclosed legacy encoder', () => {
+  const descriptor = {
+    scheme: 'NOVAX-NXMS-2', version: 2, wordlistId: 'novax-nxms2-en-2048-v2',
+    byteLength: 56, wordCount: 41
+  }
+  assert.throws(() => decodeVaultShareV2(ordinaryBip39, descriptor), /NXMS-2 phrase length or descriptor mismatch/)
+  assert.throws(() => encodeVaultShareV2(new Uint8Array(56).fill(0x5a)), /decode-only/)
+})
+
+test('Vault recovery accepts only original same-set shares at the original threshold', () => {
+  const base = { scheme: 'NOVAX-NXMS-2', version: 2, shareSetId: 'a'.repeat(32), threshold: 2, totalShares: 3 }
+  const original = [1, 2].map(shareIndex => ({ ...base, shareIndex }))
+  assert.equal(assertVaultRestoreShares(original), true)
+  assert.equal(assertVaultRecoveryCredential('original-vault-share-mnemonics'), true)
+  assert.throws(() => assertVaultRecoveryCredential('ordinary-bip39'), /only the original Vault/)
+  assert.throws(() => assertVaultRestoreShares([original[0]]), /Insufficient/)
+  assert.throws(() => assertVaultRestoreShares([original[0], { ...original[1], shareSetId: 'b'.repeat(32) }]), /same original Vault/)
+  assert.throws(() => assertVaultRestoreShares([original[0], { ...original[1], shareIndex: 1 }]), /unique/)
+  assert.throws(() => assertVaultRestoreShares([original[0], { ...original[1], threshold: 3 }]), /same original Vault/)
+})
+
+test('Vault runtime is isolated from BIP-39 and remains disabled', async () => {
+  const source = await readFile(new URL('../src/vault-runtime.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /from\s+['"]bip39['"]/)
+  assert.doesNotMatch(source, /from\s+['"]\.\/runtime\.js['"]/)
+  assert.equal(NOVAX_VAULT_SIGNING_RELEASE_ENABLED, false)
+  await assert.rejects(createVaultSigningRuntime(), /release-disabled/)
+})

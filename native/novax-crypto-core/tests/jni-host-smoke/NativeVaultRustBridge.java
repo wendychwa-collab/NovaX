@@ -1,0 +1,10 @@
+package expo.modules.novaxvaultkeyengine;
+public final class NativeVaultRustBridge {
+  static {
+    System.loadLibrary("novax_vault_jni");
+  }
+  public native long createShares(int threshold, int totalShares);
+  public native byte[] copySharePhrase(long session, int coordinate);
+  public native long restoreOriginalShares(byte[][] phrases);
+  public native boolean disposeSession(long session);
+}

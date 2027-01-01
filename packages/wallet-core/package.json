@@ -5,20 +5,15 @@
   "type": "module",
   "exports": {
     "./vault": "./src/vault.js",
-    "./runtime": "./src/runtime.js",
     "./shared-vault": "./src/shared-vault.js",
-    "./mobile-contract": "./src/mobile-contract.ts",
     "./shared-vault-release-gate": "./src/shared-vault-release-gate.js",
-    "./shared-vault-crypto": "./src/shared-vault-crypto.js"
+    "./shared-vault-crypto": "./src/shared-vault-crypto.js",
+    "./nxms-1": "./src/nxms-1.js",
+    "./vault-universal-policy": "./src/vault-universal-policy.js",
+    "./vault-runtime": "./src/vault-runtime.js",
+    "./vault-data-egress-policy": "./src/vault-data-egress-policy.js"
   },
   "dependencies": {
-    "@tetherto/wdk": "1.0.0-beta.24",
-    "@tetherto/wdk-wallet-evm": "1.0.0-beta.29",
-    "@tetherto/wdk-wallet-tron": "1.0.0-beta.21",
-    "@tetherto/wdk-wallet-btc": "1.0.0-beta.17",
-    "@tetherto/wdk-wallet-solana": "1.0.0-beta.24",
-    "@tetherto/wdk-utils": "1.0.0-beta.19",
-    "bip39": "3.1.0",
     "@noble/hashes": "2.2.0"
   },
   "scripts": {

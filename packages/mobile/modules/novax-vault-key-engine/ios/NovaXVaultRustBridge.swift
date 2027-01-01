@@ -1,0 +1,56 @@
+import Foundation
+
+/// Private Swift bridge to the shared Rust C ABI. Never expose phrase bytes to
+/// React Native/JavaScript. Native Vault UI owns display, masking and disposal.
+enum NovaXVaultRustBridge {
+  static func createShares(threshold: UInt8, totalShares: UInt8) throws -> UInt64 {
+    var session: UInt64 = 0
+    let status = nx_vault_create_shamir_v2(threshold, totalShares, &session)
+    guard status == NX_STATUS_OK, session != 0 else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+    return session
+  }
+
+  static func copySharePhrase(session: UInt64, coordinate: UInt8) throws -> Data {
+    var phrase = [UInt8](repeating: 0, count: 327)
+    defer { phrase.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) } }
+    var length = phrase.count
+    let status = phrase.withUnsafeMutableBufferPointer { buffer in
+      nx_vault_copy_share_phrase(session, coordinate, buffer.baseAddress, &length)
+    }
+    guard status == NX_STATUS_OK, length == 327 else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+    return Data(phrase)
+  }
+
+  static func restoreOriginalShares(_ phrases: [Data]) throws -> UInt64 {
+    guard phrases.count >= 2, phrases.count <= 255,
+          phrases.allSatisfy({ $0.count == 327 }) else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(NX_STATUS_INVALID_ARGUMENT.rawValue))
+    }
+    var records = Data()
+    for (index, phrase) in phrases.enumerated() {
+      if index != 0 { records.append(0x0A) }
+      records.append(phrase)
+    }
+    defer { records.resetBytes(in: 0..<records.count) }
+    var session: UInt64 = 0
+    let status = records.withUnsafeBytes { bytes in
+      nx_vault_restore_original_nxms_v2_phrases(
+        bytes.bindMemory(to: UInt8.self).baseAddress, records.count, &session)
+    }
+    guard status == NX_STATUS_OK, session != 0 else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+    return session
+  }
+
+  static func dispose(session: UInt64) throws {
+    let status = nx_session_dispose(session)
+    guard status == NX_STATUS_OK else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+  }
+}

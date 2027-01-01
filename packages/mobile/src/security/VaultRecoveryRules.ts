@@ -1,22 +1,33 @@
 /**
  * NovaX Vault recovery-flow policy.
- *
- * BIP-39 remains the primary wallet creation/import/recovery format.
- * Shared Vault is an optional additional recovery layer built on WDK Shamir.
- * Never split the original BIP-39 phrase into UI pages: the three-stage,
- * forward-only flow applies independently to each generated Shamir share.
+ * Ordinary BIP-39 restores ordinary wallets only. It must never discover,
+ * attach, unlock, recreate, or recover any Vault.
  */
-
 export const VAULT_RECOVERY_POLICY = Object.freeze({
   bip39: Object.freeze({
     enabled: true,
-    purpose: 'primary-wallet-create-import-recovery',
-    exportRequiredForSigning: false
+    purpose: 'ordinary-wallet-create-import-recovery-only',
+    mayRestoreVault: false,
+    mayUnlockVault: false,
+    mayAttachVault: false,
+    mayRecreateVault: false
   }),
-  sharedVault: Object.freeze({
+  vault: Object.freeze({
     enabled: false,
-    threshold: 3,
-    totalShares: 5,
+    mnemonicStandard: 'NOVAX-NXMS-2',
+    dictionaryId: 'novax-nxms2-en-2048-v2',
+    recoveryCredential: 'original-vault-share-mnemonics-only',
+    supportsGenericKofN: true,
+    thresholdMustMatchOriginal: true,
+    requireSameShareSet: true,
+    requireUniqueShareIndexes: true,
+    alternateRecoveryCredentialsAllowed: false,
+    hmacCapsuleMayRestoreVault: false,
+    exportSecretsAfterBackup: false,
+    exportRootSecret: false,
+    exportPrivateKeys: false,
+    exportWalletMnemonic: false,
+    addressEqualityRequiredForRecovery: false,
     stagesPerShare: 3,
     independentSharePages: true,
     forwardOnly: true,
@@ -27,7 +38,9 @@ export const VAULT_RECOVERY_POLICY = Object.freeze({
     autoMaskOnBackground: true,
     autoMaskOnIdle: true,
     independentBackupConfirmation: true,
-    requireFiveChainAddressVerification: true
+    minimumWordsPerShare: 8,
+    maximumWordsPerShare: 30,
+    wordlistSize: 2048
   })
 });
 
@@ -38,10 +51,6 @@ export type ShareFlowState = Readonly<{
   completed: boolean;
 }>;
 
-/**
- * Creates one isolated flow per Shamir share. Callers must not reuse a flow
- * state across shares or render multiple share values on the same screen.
- */
 export function createShareFlow(shareIndex: number): ShareFlowState {
   if (!Number.isInteger(shareIndex) || shareIndex < 1 || shareIndex > 255) {
     throw new Error('Invalid Shamir share index');
@@ -49,16 +58,12 @@ export function createShareFlow(shareIndex: number): ShareFlowState {
   return Object.freeze({ shareIndex, stage: 0, completed: false });
 }
 
-/** Advances only. There is intentionally no previous/back transition. */
 export function advanceShareFlow(state: ShareFlowState): ShareFlowState {
   if (!state || state.completed) throw new Error('Share flow is already complete');
-  if (state.stage === 2) {
-    return Object.freeze({ ...state, completed: true });
-  }
+  if (state.stage === 2) return Object.freeze({ ...state, completed: true });
   return Object.freeze({ ...state, stage: (state.stage + 1) as ShareStage });
 }
 
-/** Backup acknowledgement is tracked independently for every share index. */
 export function confirmShareBackup(
   confirmations: Readonly<Record<number, boolean>>,
   shareIndex: number

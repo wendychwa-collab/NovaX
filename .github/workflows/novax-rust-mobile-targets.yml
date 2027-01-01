@@ -1,0 +1,134 @@
+name: NovaX Rust mobile native targets
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/nxms-1-vault-mnemonic]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: novax-rust-mobile-targets-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Locate Android SDK and install pinned NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "sdkmanager was not found under $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
+      - name: Build Rust core for Android arm64 and x86_64
+        run: bash scripts/build-novax-android-rust.sh
+      - name: Build host Rust C ABI for JNI runtime smoke test
+        run: cargo build --release --locked --manifest-path native/novax-crypto-core/Cargo.toml
+      - name: Run JNI adapter against the real Rust C ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")}"
+          g++ -shared -fPIC -std=c++17 \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            -Ipackages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/include \
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeVaultRustJni.cpp \
+            -Lnative/novax-crypto-core/target/release -lnovax_crypto_core \
+            -Wl,-rpath,"$PWD/native/novax-crypto-core/target/release" \
+            -o /tmp/libnovax_vault_jni.so
+          mkdir -p /tmp/novax-jni-smoke
+          javac -d /tmp/novax-jni-smoke \
+            native/novax-crypto-core/tests/jni-host-smoke/NativeVaultRustBridge.java \
+            native/novax-crypto-core/tests/jni-host-smoke/NovaXJniSmoke.java
+          java -Djava.library.path=/tmp -cp /tmp/novax-jni-smoke \
+            expo.modules.novaxvaultkeyengine.NovaXJniSmoke
+      - name: Compile Android JNI adapter against the Rust shared library
+        run: |
+          set -euo pipefail
+          cmake -S packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp \
+            -B /tmp/novax-android-jni \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=23
+          cmake --build /tmp/novax-android-jni --parallel 2
+      - name: Verify native Rust C ABI symbols
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a x86_64; do
+            lib="packages/mobile/modules/novax-vault-key-engine/android/src/main/jniLibs/$abi/libnovax_crypto_core.so"
+            test -s "$lib"
+            nm -D --defined-only "$lib" | grep -q 'nx_vault_create_shamir_v2'
+            nm -D --defined-only "$lib" | grep -q 'nx_vault_copy_share_phrase'
+            nm -D --defined-only "$lib" | grep -q 'nx_vault_restore_original_nxms_v2_phrases'
+            nm -D --defined-only "$lib" | grep -q 'nx_session_dispose'
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novax-rust-android-native-libraries
+          path: packages/mobile/modules/novax-vault-key-engine/android/src/main/jniLibs/
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-rust:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Build Rust core for iOS device and Simulator
+        run: bash scripts/build-novax-ios-rust.sh
+      - name: Build host Rust C ABI for Swift runtime smoke test
+        run: cargo build --release --locked --manifest-path native/novax-crypto-core/Cargo.toml
+      - name: Run Swift adapter against the real Rust C ABI
+        run: |
+          set -euo pipefail
+          swiftc \
+            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultRustBridge.swift \
+            native/novax-crypto-core/tests/swift-host-smoke/NovaXSwiftSmoke.swift \
+            -L native/novax-crypto-core/target/release -lnovax_crypto_core \
+            -Xlinker -rpath -Xlinker "$PWD/native/novax-crypto-core/target/release" \
+            -o /tmp/novax-swift-ffi-smoke
+          /tmp/novax-swift-ffi-smoke
+      - name: Typecheck Swift FFI adapter against canonical C header
+        run: |
+          swiftc -typecheck \
+            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultRustBridge.swift
+      - name: Verify XCFramework and C ABI symbols
+        run: |
+          set -euo pipefail
+          framework="packages/mobile/modules/novax-vault-key-engine/ios/NovaXCryptoCore.xcframework"
+          test -d "$framework"
+          find "$framework" -name libnovax_crypto_core.a -print -exec nm -gU {} \; > /tmp/novax-ios-symbols.txt
+          grep -q 'nx_vault_create_shamir_v2' /tmp/novax-ios-symbols.txt
+          grep -q 'nx_vault_copy_share_phrase' /tmp/novax-ios-symbols.txt
+          grep -q 'nx_vault_restore_original_nxms_v2_phrases' /tmp/novax-ios-symbols.txt
+          grep -q 'nx_session_dispose' /tmp/novax-ios-symbols.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novax-rust-ios-xcframework
+          path: packages/mobile/modules/novax-vault-key-engine/ios/NovaXCryptoCore.xcframework/
+          if-no-files-found: error
+          retention-days: 14

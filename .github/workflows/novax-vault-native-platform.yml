@@ -1,0 +1,78 @@
+name: NovaX Vault native platform build gates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: novax-vault-platform-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-native-shell:
+    name: Android Expo prebuild + Kotlin/Gradle compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Reconcile workspace lock metadata before clean install
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate Android native project
+        working-directory: packages/mobile
+        run: npx expo prebuild --platform android --clean
+      - name: Compile Android debug application
+        working-directory: packages/mobile/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Record Android artifact metadata
+        run: sha256sum packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+
+  ios-native-shell:
+    name: iOS Expo prebuild + Swift/Xcode simulator compile
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Reconcile workspace lock metadata before clean install
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate iOS native project
+        working-directory: packages/mobile
+        run: npx expo prebuild --platform ios --clean
+      - name: Compile iOS simulator application
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT=$(find packages/mobile/ios -maxdepth 2 -name '*.xcodeproj' -print -quit)
+          if [[ -z "$PROJECT" ]]; then echo 'Expo did not generate an Xcode project'; exit 1; fi
+          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+  vault-release-remains-closed:
+    name: Assert Vault remains fail-closed until native security gates pass
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assert no JS fallback is introduced
+        run: |
+          set -euo pipefail
+          grep -q "module.isAvailable !== true" packages/mobile/src/security/vault-native-engine.ts
+          grep -q 'Constants("isAvailable" to false)' packages/mobile/modules/novax-vault-key-engine/android/src/main/java/expo/modules/novaxvaultkeyengine/NovaXVaultKeyEngineModule.kt
+          grep -q '"isAvailable": false' packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngineModule.swift
+          ! grep -R -E 'isAvailable[[:space:]]*[:=][[:space:]]*true' packages/mobile/modules/novax-vault-key-engine
+          grep -q "authorizeAndSignTransaction" packages/mobile/src/security/vault-native-key-engine.contract.ts
+          grep -q "Vault remains disabled" packages/mobile/src/security/vault-native-engine.ts
+          grep -q "NOT RUN ON PHYSICAL DEVICES" docs/security/NovaX-Vault-Android-iOS-acceptance-matrix.md
+          grep -q "independent security review" docs/security/NovaX-Vault-native-implementation-and-k-of-n-ux-gate.md
