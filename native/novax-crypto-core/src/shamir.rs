@@ -32,6 +32,7 @@ pub enum ShamirError {
     InconsistentShare,
     CommitmentMismatch,
     RandomnessFailure,
+    AllocationFailure,
 }
 
 pub struct RootSecret([u8; ROOT_BYTES]);
@@ -45,6 +46,15 @@ impl RootSecret {
     fn generate() -> Result<Self, ShamirError> {
         let mut bytes = [0u8; ROOT_BYTES];
         if random_fill(&mut bytes).is_err() {
+            bytes.zeroize();
+            return Err(ShamirError::RandomnessFailure);
+        }
+        Ok(Self(bytes))
+    }
+
+    fn generate_with_rng(fill: &mut impl FnMut(&mut [u8]) -> Result<(), ()>) -> Result<Self, ShamirError> {
+        let mut bytes = [0u8; ROOT_BYTES];
+        if fill(&mut bytes).is_err() {
             bytes.zeroize();
             return Err(ShamirError::RandomnessFailure);
         }
@@ -102,11 +112,23 @@ pub fn create_share_set(
     threshold: u8,
     total_shares: u8,
 ) -> Result<(RootSecret, Vec<VaultShare>), ShamirError> {
+    create_share_set_with_rng(threshold, total_shares, &mut |buffer| {
+        random_fill(buffer).map_err(|_| ())
+    })
+}
+
+fn create_share_set_with_rng(
+    threshold: u8,
+    total_shares: u8,
+    fill: &mut impl FnMut(&mut [u8]) -> Result<(), ()>,
+) -> Result<(RootSecret, Vec<VaultShare>), ShamirError> {
     validate_threshold(threshold, total_shares)?;
-    let root = RootSecret::generate()?;
+    let root = RootSecret::generate_with_rng(fill)?;
     let coefficient_len = ROOT_BYTES * (threshold as usize - 1);
-    let mut coefficients = vec![0u8; coefficient_len];
-    if random_fill(&mut coefficients).is_err() {
+    let mut coefficients = Vec::new();
+    coefficients.try_reserve_exact(coefficient_len).map_err(|_| ShamirError::AllocationFailure)?;
+    coefficients.resize(coefficient_len, 0u8);
+    if fill(&mut coefficients).is_err() {
         coefficients.zeroize();
         return Err(ShamirError::RandomnessFailure);
     }
@@ -133,7 +155,8 @@ fn create_share_set_with_coefficients(
     if coefficients.len() != expected {
         return Err(ShamirError::InvalidShareSet);
     }
-    let mut shares = Vec::with_capacity(total_shares as usize);
+    let mut shares = Vec::new();
+    shares.try_reserve_exact(total_shares as usize).map_err(|_| ShamirError::AllocationFailure)?;
     for x in 1..=total_shares {
         let mut value = [0u8; SHARE_BYTES];
         for byte_index in 0..ROOT_BYTES {
@@ -201,7 +224,8 @@ pub fn restore_share_set(
         }
     }
 
-    let mut canonical = Vec::with_capacity(total_shares as usize);
+    let mut canonical = Vec::new();
+    canonical.try_reserve_exact(total_shares as usize).map_err(|_| ShamirError::AllocationFailure)?;
     for x in 1..=total_shares {
         canonical.push(VaultShare {
             threshold,
@@ -429,6 +453,18 @@ mod tests {
         let root = fixture_root();
         let shares = create_share_set_with_coefficients(&root, 2, 3, &fixed_coefficients(2)).unwrap();
         assert!(matches!(restore_share_set(&[&shares[0]]), Err(ShamirError::InsufficientShares)));
+    }
+
+    #[test]
+    fn injected_randomness_failure_wipes_root_and_coefficients() {
+        let mut calls = 0usize;
+        let result = create_share_set_with_rng(2, 3, &mut |buffer| {
+            calls += 1;
+            if calls == 1 { buffer.fill(0xA5); Ok(()) }
+            else { buffer.fill(0x5A); Err(()) }
+        });
+        assert!(matches!(result, Err(ShamirError::RandomnessFailure)));
+        assert_eq!(calls, 2);
     }
 
     #[test]
