@@ -2,6 +2,7 @@
 //! Unsupported legacy, access-list-only, blob and signed transaction forms fail closed.
 
 use sha3::{Digest, Keccak256};
+use crate::evm_abi::{decode_erc20_effect, Erc20Effect};
 use crate::transaction_pipeline::{ParsedTransaction, ReviewError, TransactionChain, TransactionFacts};
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -116,6 +117,7 @@ fn decimal_mul(a: &str, b: &str) -> Result<String, EvmParseError> {
     while out.len()>1 && out.last()==Some(&0) { out.pop(); }
     Ok(out.iter().rev().map(|d| char::from(b'0' + *d as u8)).collect())
 }
+fn hex_lower(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
 fn validate_access_list(value: &RlpValue) -> Result<(), EvmParseError> {
     for entry in list(value)? {
         let pair = list(entry)?;
@@ -165,20 +167,37 @@ pub fn parse_unsigned_eip1559(
     let data=bytes(&fields[7])?;
     let access_list=list(&fields[8])?;
     validate_access_list(&fields[8])?;
-    // The current native review record can fully describe a plain native-asset
-    // transfer only. Contract calldata/access lists are rejected until the
-    // corresponding decoded effects are exposed to the confirmation UI.
-    if !data.is_empty() || !access_list.is_empty() || gas.is_empty() {
+    if !access_list.is_empty() || gas.is_empty() {
         return Err(EvmParseError::UnsupportedType);
     }
     let priority_dec=decimal_from_be(priority);
     let max_fee_dec=decimal_from_be(max_fee);
     if decimal_cmp(&max_fee_dec,&priority_dec)==core::cmp::Ordering::Less { return Err(EvmParseError::FeeCapBelowPriorityFee); }
-    let amount_atomic=decimal_from_be(value);
+    let mut amount_atomic=decimal_from_be(value);
+    let mut review_recipient=to.to_vec();
+    let mut review_effects=Vec::new();
+    if !data.is_empty() {
+        // Accept only strict standard ERC-20/BEP-20 methods and zero native value.
+        if amount_atomic != "0" { return Err(EvmParseError::UnsupportedType); }
+        let effect=decode_erc20_effect(to, data).map_err(|_| EvmParseError::InvalidField)?;
+        match effect {
+            Erc20Effect::Transfer { token, recipient, amount } => {
+                review_recipient=recipient.to_vec(); amount_atomic=amount.clone();
+                review_effects.push(format!("ERC20_TRANSFER|{}|{}|{}",hex_lower(&token),hex_lower(&recipient),amount));
+            }
+            Erc20Effect::Approve { token, spender, allowance, unlimited } => {
+                review_recipient=spender.to_vec(); amount_atomic="0".into();
+                review_effects.push(format!("ERC20_APPROVE|{}|{}|{}|{}",hex_lower(&token),hex_lower(&spender),allowance,if unlimited {"unlimited"} else {"bounded"}));
+            }
+            Erc20Effect::TransferFrom { token, owner, recipient, amount } => {
+                review_recipient=recipient.to_vec(); amount_atomic=amount.clone();
+                review_effects.push(format!("ERC20_TRANSFER_FROM|{}|{}|{}|{}",hex_lower(&token),hex_lower(&owner),hex_lower(&recipient),amount));
+            }
+        }
+    }
     let gas_dec=decimal_from_be(gas);
     let fee_atomic=decimal_mul(&max_fee_dec,&gas_dec)?;
-    // Re-encode the nine canonical fields to construct the exact EIP-1559
-    // signing preimage: 0x02 || RLP([chain_id, nonce, tip, fee, gas, to, value, data, access_list]).
+    // Re-encode the nine canonical fields to construct the exact EIP-1559 signing preimage.
     let mut encoded_fields=Vec::new();
     for field in fields { encoded_fields.push(encode_value(field)?); }
     let encoded_payload=encode_list_encoded(&encoded_fields);
@@ -192,9 +211,9 @@ pub fn parse_unsigned_eip1559(
     let chain_kind=if chain==11155111 { TransactionChain::Ethereum } else { TransactionChain::BnbSmartChain };
     let facts=TransactionFacts {
         chain:chain_kind, network_id:chain, account_index, protocol_digest:digest,
-        recipient:to.to_vec(), amount_atomic, fee_atomic, replay_context,
+        recipient:review_recipient, amount_atomic, fee_atomic, replay_context,
     };
-    ParsedTransaction::from_validated_facts(facts).map_err(Into::into)
+    ParsedTransaction::from_validated_facts_with_effects(facts, review_effects).map_err(Into::into)
 }
 fn decimal_cmp(a:&str,b:&str)->core::cmp::Ordering {
     a.len().cmp(&b.len()).then_with(||a.as_bytes().cmp(b.as_bytes()))
