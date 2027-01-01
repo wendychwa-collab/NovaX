@@ -121,7 +121,7 @@ jobs:
       - name: Run Swift adapter against the real Rust C ABI
         run: |
           set -euo pipefail
-          swiftc \
+          swiftc -D NOVAX_TESTING \
             -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
             packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultRustBridge.swift \
             native/novax-crypto-core/tests/swift-host-smoke/NovaXSwiftSmoke.swift \
