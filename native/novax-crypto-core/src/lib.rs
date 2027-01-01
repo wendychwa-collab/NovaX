@@ -1,6 +1,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod nxms_frame;
+pub mod nxms_dictionary;
 pub mod shamir;
 
 use core::ptr;
