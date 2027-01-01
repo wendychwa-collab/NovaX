@@ -96,7 +96,8 @@ export function assertVaultSignedArtifactForBroadcast(artifact:VaultSignedArtifa
  assertExactKeys(artifact,signedArtifactKeys,'signed artifact')
  assertVaultNetworkIdentity(artifact)
  assertAddress(artifact.chain,artifact.address,'signed sender address')
- if(!/^[a-f0-9]{64}$/i.test(artifact.transactionDigest)||!/^[a-f0-9]{64}$/i.test(artifact.shieldReceiptHash))throw new Error('NovaX Vault: signed artifact is missing its transaction or Shield receipt digest')
+ if(!/^[a-f0-9]{64}$/i.test(artifact.transactionDigest))throw new Error('NovaX Vault: signed artifact is missing its transaction digest')
+ if(artifact.shieldReceiptHash!==undefined&&!/^[a-f0-9]{64}$/i.test(artifact.shieldReceiptHash))throw new Error('NovaX Vault: optional Shield receipt hash is malformed')
  if(typeof artifact.signedTransactionBase64!=='string'||artifact.signedTransactionBase64.length<4||artifact.signedTransactionBase64.length>2_000_000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(artifact.signedTransactionBase64))throw new Error('NovaX Vault: signed transaction artifact encoding is invalid')
 }
 
@@ -104,7 +105,7 @@ export interface VaultPublicChainGateway{
  getBalance(account:VaultPublicAccount):Promise<Readonly<{atomicUnits:string;assetSymbol:string}>>
  estimateFee(transaction:VaultUnsignedTransaction):Promise<Readonly<{feeAtomicUnits:string;assetSymbol:string}>>
  buildUnsignedTransaction(input:VaultUnsignedTransactionBuildRequest):Promise<VaultUnsignedTransaction>
- /** Must call assertVaultSignedArtifactForBroadcast; broadcast only the native-signed artifact with its Shield receipt hash. */
+ /** Must call assertVaultSignedArtifactForBroadcast; broadcast only the native-signed public artifact; Shield metadata is optional. */
  broadcastSignedTransaction(artifact:VaultSignedArtifact):Promise<Readonly<{transactionId:string}>>
 }
 export const NOVAX_VAULT_WDK_PUBLIC_DATA_ONLY=Object.freeze({
@@ -115,7 +116,7 @@ export const NOVAX_VAULT_WDK_PUBLIC_DATA_ONLY=Object.freeze({
 /**
  * Single post-signing broadcast entry point. The gateway must be backed by the
  * selected chain's WDK adapter; it receives only the native-signed public
- * artifact. No unsigned payload or Vault secret is accepted here.
+ * artifact. Shield receipt metadata is optional and never gates broadcast.
  */
 export async function broadcastVaultSignedArtifact(
  gateway:VaultPublicChainGateway,
