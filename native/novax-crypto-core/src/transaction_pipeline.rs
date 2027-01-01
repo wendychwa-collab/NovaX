@@ -291,6 +291,19 @@ mod tests {
     }
 
     #[test]
+    fn decoded_effects_are_bound_into_review_digest() {
+        let facts = parsed().facts().clone();
+        let transfer = ParsedTransaction::from_validated_facts_with_effects(
+            facts.clone(), vec!["ERC20_TRANSFER|token|recipient|5".into()]
+        ).unwrap();
+        let changed = ParsedTransaction::from_validated_facts_with_effects(
+            facts, vec!["ERC20_APPROVE|token|spender|max|unlimited".into()]
+        ).unwrap();
+        assert_ne!(transfer.review_digest(), changed.review_digest());
+        assert_eq!(transfer.review_effects(), &["ERC20_TRANSFER|token|recipient|5"]);
+    }
+
+    #[test]
     fn rejects_noncanonical_amounts_and_invalid_account() {
         let mut f = parsed().facts().clone();
         f.amount_atomic = "01".into();
