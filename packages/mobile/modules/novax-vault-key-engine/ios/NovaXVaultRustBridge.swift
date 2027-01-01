@@ -11,9 +11,11 @@ final class NovaXSecretPhrase {
   private let storage: NSMutableData
   let sessionID: UInt64
 
-  init(sessionID: UInt64, _ bytes: [UInt8]) {
+  init(sessionID: UInt64, _ bytes: [UInt8]) throws {
     self.sessionID = sessionID
-    let owned = NSMutableData(length: bytes.count)!
+    guard let owned = NSMutableData(length: bytes.count) else {
+      throw NSError(domain: "NovaXSecretPhrase", code: Int(NX_STATUS_INTERNAL_ERROR.rawValue))
+    }
     bytes.withUnsafeBytes { source in
       if let base = source.baseAddress, !bytes.isEmpty {
         owned.mutableBytes.copyMemory(from: base, byteCount: bytes.count)
@@ -93,7 +95,7 @@ enum NovaXVaultRustBridge {
     guard status == NX_STATUS_OK, length == 327 else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
-    let secret = NovaXSecretPhrase(sessionID: session, phrase)
+    let secret = try NovaXSecretPhrase(sessionID: session, phrase)
     activePhraseBuffers.add(secret)
     return secret
   }
