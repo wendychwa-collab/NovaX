@@ -377,7 +377,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn canonical_share_allocation_failure_wipes_reconstructed_root() {
         let mut root_bytes = [0xA5; ROOT_BYTES];
         let mut canonical = Vec::new();
@@ -392,6 +391,7 @@ mod tests {
         assert!(canonical.is_empty());
     }
 
+    #[test]
     fn root_and_share_drop_are_invoked_during_panic_unwind() {
         let roots_before = ROOT_SECRET_DROP_COUNT.load(Ordering::SeqCst);
         let shares_before = VAULT_SHARE_DROP_COUNT.load(Ordering::SeqCst);
