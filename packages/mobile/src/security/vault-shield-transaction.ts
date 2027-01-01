@@ -1,7 +1,6 @@
 import {executeWithShield,type ShieldIntent,type ShieldResult,type ShieldRiskAssessment} from '@novax/shield'
 import {vaultNativeEngine} from './vault-native-engine'
 import {assertVaultSignedArtifactForBroadcast,assertVaultWdkPublicBuildRequest,type VaultPublicChainGateway,type VaultUnsignedTransactionBuildRequest,type VaultUnsignedTransaction} from './vault-public-chain-gateway'
-import 
 type RiskAssessor=(context:{intent:ShieldIntent;structural:ShieldResult})=>Promise<ShieldRiskAssessment>|ShieldRiskAssessment
 type ReceiptVerifier=(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
 type Confirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
