@@ -18,7 +18,7 @@ This Rust crate is the shared native cryptographic engine intended for Android/K
 - Complete native-only share ceremony UI, backup confirmation UI, cross-device recovery UI and app-background lifecycle integration.
 - Physical-device testing and end-to-end secret leakage/memory audits.
 
-The nx_core_is_available() capability intentionally returns 0. The native address-derivation ABI now has a Scheme A implementation candidate, but it is not release-enabled until Cargo.lock regeneration, clean locked builds, independent KATs and Android/iOS FFI parity pass. Transaction signing remains NX_STATUS_NOT_IMPLEMENTED. The public Expo module remains fail-closed. No mock or JavaScript fallback is permitted.
+The nx_core_is_available() capability intentionally returns 0. Current CI evidence (2027-01-01): committed Cargo.lock generation, `cargo test --locked`, dependency-graph reproducibility, Rust host tests, Android arm64/x86_64 Rust builds, real Rust C ABI JNI host smoke, Android JNI adapter compilation and ABI symbol checks passed in workflow runs 53134173684 and 53134173665. The iOS Rust/Swift job in run 53134173665 is still queued and has no passing result. Rust Scheme A five-chain address KAT passes against the committed expected values, but a second independent implementation/source-provenance confirmation remains pending. Cargo crate archive-to-upstream source verification remains a dependency-review gate. Transaction parsing/signing and authorization remain `NX_STATUS_NOT_IMPLEMENTED`; the public Expo module remains fail-closed. No mock or JavaScript fallback is permitted.
 
 ## Native bridge rules
 
