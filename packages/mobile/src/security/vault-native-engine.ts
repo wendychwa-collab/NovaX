@@ -20,7 +20,7 @@ function assertDescriptor(d:VaultPublicDescriptor):void{
   !/^[a-f0-9]{32}$/.test(d.shareSetId)||!/^[a-f0-9]{64}$/.test(d.rootCommitment)||
   !Number.isSafeInteger(d.threshold)||!Number.isSafeInteger(d.totalShares)||d.threshold<2||
   d.totalShares<d.threshold||d.totalShares>255||!Number.isSafeInteger(d.shareIndex)||
-  d.shareIndex<1||d.shareIndex>255||d.byteLength!==33||
+  d.shareIndex<1||d.shareIndex>d.totalShares||d.byteLength!==33||
   !Number.isSafeInteger(d.wordCount)||d.wordCount<8||d.wordCount>30){
   throw new Error('Native Vault returned an invalid public share descriptor')
  }
