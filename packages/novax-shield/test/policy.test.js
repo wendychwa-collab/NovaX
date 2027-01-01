@@ -14,7 +14,7 @@ test('structurally valid native transfer still requires real risk assessment',()
  const result=evaluateTransaction(valid);assert.equal(result.decision,ShieldDecision.WARN);assert.equal(result.severity,ShieldSeverity.LOW)
 })
 test('approval and token transfers require contract and simulation assessment',()=>{
- assert.equal(evaluateTransaction({...valid,operation:'approval'}).decision,ShieldDecision.WARN)
+ assert.equal(evaluateTransaction({...valid,operation:'approval',assetContract:recipient}).decision,ShieldDecision.WARN)
  assert.equal(evaluateTransaction({...valid,operation:'token_transfer',assetContract:recipient}).decision,ShieldDecision.WARN)
 })
 test('blocked transaction never reaches execution',async()=>{
@@ -64,9 +64,9 @@ test('all five chain transfer intent types pass structural classification only',
  const intents=[
   {...valid,chain:'ethereum',operation:'ethereum_transfer'},
   {...valid,chain:'bnb',operation:'bnb_transfer'},
-  {chain:'tron',operation:'tron_transfer',to:'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',amount:'1',decoded:true},
-  {chain:'bitcoin',operation:'bitcoin_transfer',to:'tb1qfm9h8s7j6p5r4w3x2z0c9v8n7m6k5j4h3g2f1e',amount:'1',decoded:true},
-  {chain:'solana',operation:'solana_transfer',to:'11111111111111111111111111111111',amount:'1',decoded:true}
+  {chain:'tron',operation:'tron_transfer',canonicalPayloadBase64:'AQIDBA==',to:'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',amount:'1',decoded:true},
+  {chain:'bitcoin',operation:'bitcoin_transfer',canonicalPayloadBase64:'AQIDBA==',to:'tb1qfm9h8s7j6p5r4w3x2z0c9v8n7m6k5j4h3g2f1e',amount:'1',decoded:true},
+  {chain:'solana',operation:'solana_transfer',canonicalPayloadBase64:'AQIDBA==',to:'11111111111111111111111111111111',amount:'1',decoded:true}
  ]
  for(const intent of intents)assert.equal(evaluateTransaction(intent).decision,ShieldDecision.WARN)
 })
