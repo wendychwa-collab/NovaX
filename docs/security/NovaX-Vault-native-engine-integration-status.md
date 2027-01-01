@@ -29,3 +29,14 @@ The WDK documentation describes a shared `ISigner` interface with `derive`, `get
 ## Release rule
 
 Do not change `isAvailable=false` until the native implementations, test vectors, adversarial tests, egress review, physical-device tests and independent review are complete. A successful Gradle/Xcode compile proves only that the native module is linked and compiles; it does not prove Vault cryptographic readiness.
+
+
+## 2027-01-01 integration hardening
+
+- The JS ceremony wrapper now requires the final confirmation set to contain every original share index from 1 through n exactly once. It rejects missing, duplicate, out-of-range and substituted indexes before invoking native finalization.
+- The create flow now checks each native descriptor against the originally selected threshold and total-share count, and rejects a descriptor whose share index falls outside that original set.
+- The native finalization contract now includes the original total-share count, so the native implementation can independently enforce the same rule when it is implemented.
+- These are bridge/orchestration integrity checks only. They do not create or display a share, perform Shamir, recover a root, derive an address, or sign a transaction.
+- Latest branch commit: `55198a517318906a000902c4cfdc27feb92a770e`. Android/iOS platform CI was queued at the time of this update; no passing result is claimed.
+
+The next implementation milestone remains native-only share ceremony and original-share restore backed by a cryptographically reviewed and pinned primitive. Do not implement a JavaScript fallback to make the screen appear functional.
