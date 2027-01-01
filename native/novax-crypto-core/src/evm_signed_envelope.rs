@@ -379,7 +379,8 @@ mod authorized_flow_tests {
         let raw = build_unsigned_eip1559(&tx).unwrap();
         let mut auth = issue(&tx, 43);
         let mut altered = raw.clone();
-        altered[altered.len() - 1] ^= 1;
+        let last = altered.len() - 1;
+        altered[last] ^= 1;
         assert!(matches!(
             authorize_and_sign_evm_payload(&altered, &tx, 0, 43, &mut auth, &root, &sender),
             Err(SignedEnvelopeError::Parse(_)) | Err(SignedEnvelopeError::RawPayloadMismatch)
