@@ -14,6 +14,7 @@ class NovaXVaultKeyEngineModule : Module() {
 
   private fun unavailableMap(): Map<String, Any?> { throw unavailable() }
   private fun unavailableNullableMap(): Map<String, Any?>? { throw unavailable() }
+  private fun unavailableString(): String { throw unavailable() }
   private fun unavailableUnit(): Unit { throw unavailable() }
 
   override fun definition() = ModuleDefinition {
@@ -23,7 +24,7 @@ class NovaXVaultKeyEngineModule : Module() {
     AsyncFunction("getNextShare") { _: Map<String, Any?> -> unavailableNullableMap() }
     AsyncFunction("finalizeCreateShares") { _: Map<String, Any?> -> unavailableUnit() }
     AsyncFunction("beginRestoreFromOriginalShares") { unavailableMap() }
-    AsyncFunction("deriveAddress") { _: Map<String, Any?> -> throw unavailable() as Nothing }
+    AsyncFunction("deriveAddress") { _: Map<String, Any?> -> unavailableString() }
     AsyncFunction("authorizeAndSignTransaction") { _: Map<String, Any?> -> unavailableMap() }
     AsyncFunction("dispose") { _: Map<String, Any?> -> unavailableUnit() }
   }
