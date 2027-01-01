@@ -145,7 +145,13 @@ fn insert_session_with_backup_state(
     shares: Vec<VaultShare>,
     backup_confirmed: HashSet<u8>,
 ) -> Result<u64, NxStatus> {
-    let mut registry = sessions().lock().map_err(|_| NxStatus::InternalError)?;
+    let registry_mutex = sessions();
+    // Do not create a Vault session unless the real idle-expiry worker started.
+    // API-boundary lazy cleanup remains defense in depth, not the primary lock.
+    if SESSION_REAPER.get() != Some(&true) {
+        return Err(NxStatus::InternalError);
+    }
+    let mut registry = registry_mutex.lock().map_err(|_| NxStatus::InternalError)?;
     purge_expired_sessions(&mut registry);
     for _ in 0..8 {
         let mut random = [0u8; 8];
