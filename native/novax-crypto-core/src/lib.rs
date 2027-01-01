@@ -236,15 +236,22 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
-    let mut phrase = String::with_capacity(REQUIRED);
+    let mut phrase = [0u8; REQUIRED];
+    let mut offset = 0usize;
     for (index, word) in words.iter().enumerate() {
-        if index != 0 { phrase.push(' '); }
-        phrase.push_str(word);
+        if index != 0 {
+            phrase[offset] = b' ';
+            offset += 1;
+        }
+        let bytes = word.as_bytes();
+        phrase[offset..offset + bytes.len()].copy_from_slice(bytes);
+        offset += bytes.len();
     }
+    if offset != REQUIRED { phrase.zeroize(); return NxStatus::InternalError; }
     // SAFETY: caller provides a writable buffer of at least REQUIRED bytes.
     unsafe {
-        ptr::copy_nonoverlapping(phrase.as_ptr(), out_phrase, phrase.len());
-        inout_len.write(phrase.len());
+        ptr::copy_nonoverlapping(phrase.as_ptr(), out_phrase, REQUIRED);
+        inout_len.write(REQUIRED);
     }
     phrase.zeroize();
     NxStatus::Ok
