@@ -132,3 +132,19 @@ This policy is approved as a product requirement. UI, entitlement enforcement, m
 
 **Updated membership boundary:** Pro starts at **3/5**. Therefore 2/3 and 3/3 are non-Pro; 3/5, 5/5, 5/8, and 8/8 are Pro-only. This supersedes any earlier statement that 3/3 requires Pro.
 
+
+
+## Strict air-gapped local-device rule — including Bluetooth
+
+This is a stricter, controlling clarification of the offline secret-domain rule above. It applies to the complete mnemonic/secret lifecycle, not merely to the Rust cryptographic functions.
+
+- **The device performing SLIP-0039 creation, mnemonic generation, share display/backup, validation, threshold recovery, and Vault-root initialization must operate as a local air-gapped device for the entire sensitive operation.** These operations must remain functional with all network and radio interfaces disabled.
+- Explicitly prohibit Wi-Fi, cellular/mobile data, Ethernet, Bluetooth (including BLE), NFC, UWB, Wi-Fi Direct, hotspot/tethering, nearby-device discovery, peer-to-peer transports, and any other wired or wireless network/communication channel from the secret domain. Bluetooth is expressly prohibited; it is not an allowed second-device backup or recovery transport.
+- The mnemonic/share vault is local-device-only. Do not sync it, replicate it, upload it, remotely back it up, expose it to cloud keychains, or make it available to another device through a network or radio channel.
+- Second-device restoration is performed locally on the receiving device by entering the original SLIP-0039 shares through its trusted local input path. No Bluetooth, QR-over-network, cloud relay, messaging, email, shared clipboard, or remote session may transport shares. Any future offline physical-transfer workflow requires a separate threat model and explicit approval; it is not part of this implementation.
+- Network isolation must be enforced at OS permission/capability level and in native architecture. The secret process/module must have no network entitlement, no radio permissions, no network-capable dependency, and no callable bridge to the public-chain networking subsystem. UI and platform wrappers must not silently re-enable a transport.
+- Tests must run on Android and iOS with Wi-Fi, cellular, Bluetooth/BLE, NFC, UWB, hotspot/tethering, and Ethernet/network adapters disabled or denied where applicable. Instrument OS/network APIs and verify zero socket, DNS, packet, radio, peer-discovery, cloud-sync, telemetry, crash-upload, or background-transfer events throughout creation, backup, verification, recovery, and Vault-root initialization.
+- Add negative tests proving attempted access to each prohibited transport is denied. A successful local operation must not require connectivity, device pairing, account login, cloud entitlement refresh, or a remote service.
+- Public blockchain connectivity is a separate application capability. It must not be co-resident with or reachable from the mnemonic/secret vault. If NovaX later needs online chain queries or broadcasts, that separate subsystem may handle public data and already-authorized signed transactions only; it must never receive mnemonic words, shares, EMS, Master Secret, Vault root, private keys, or handles capable of reading them.
+
+This rule is mandatory for product architecture and release acceptance. The current native crate is only a profile-policy scaffold; it does not yet technically enforce OS-level air-gapping, Bluetooth denial, or zero-communication behavior.
