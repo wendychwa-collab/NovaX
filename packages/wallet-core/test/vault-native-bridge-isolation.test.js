@@ -45,3 +45,20 @@ test('Vault JS wrapper refuses any native module that does not explicitly advert
   assert.match(wrapper, /native Vault key engine is unavailable; Vault remains disabled/)
   assert.doesNotMatch(wrapper, /createVaultSigningRuntime|generateRecoveryPhrase|derivePrivateKey/)
 })
+
+
+test('Rust shared-core ABI remains fail-closed and keeps secret inputs behind native FFI',async()=>{
+ const [rust,header]=await Promise.all([
+  readFile(new URL('../../../native/novax-crypto-core/src/lib.rs',import.meta.url),'utf8'),
+  readFile(new URL('../../../native/novax-crypto-core/include/novax_crypto_core.h',import.meta.url),'utf8')
+ ])
+ assert.match(rust,/#!\[forbid\(unsafe_code\)\]/)
+ assert.match(rust,/nx_core_is_available\(\)[\s\S]*?\{\s*0\s*\}/)
+ assert.match(rust,/NxRootDomain::WalletBip39/)
+ assert.match(rust,/NxRootDomain::VaultNxmsV2/)
+ assert.match(rust,/NxStatus::NotImplemented/)
+ assert.match(header,/NX_ROOT_DOMAIN_WALLET_BIP39/)
+ assert.match(header,/NX_ROOT_DOMAIN_VAULT_NXMS_V2/)
+ assert.match(header,/nx_vault_restore_original_nxms_v2/)
+ assert.match(header,/nx_sign_authorized_transaction/)
+})
