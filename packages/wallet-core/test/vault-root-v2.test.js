@@ -8,25 +8,14 @@ import {
   exportVaultRootV2
 } from '../src/vault-root-v2.js'
 
-test('generates independent 256-bit roots from secure randomness', () => {
-  const a = generateVaultRootV2()
-  const b = generateVaultRootV2()
-  assert.equal(a.length, 32)
-  assert.equal(b.length, 32)
-  assert.notDeepEqual(a, b)
-})
-
-test('commitment verifies exact root and rejects altered root', () => {
-  const root = new Uint8Array(32).fill(7)
-  const commitment = createVaultRootCommitmentV2(root)
-  assert.equal(verifyVaultRootCommitmentV2(root, commitment), true)
-  root[0] ^= 1
-  assert.equal(verifyVaultRootCommitmentV2(root, commitment), false)
-})
-
-test('root buffer can be cleared and root export is forbidden', () => {
-  const root = new Uint8Array(32).fill(9)
-  clearVaultRootV2(root)
-  assert.ok(root.every(byte => byte === 0))
-  assert.throws(() => exportVaultRootV2(), /export is prohibited/)
+test('JavaScript cannot generate, inspect, clear or export the Vault root', () => {
+  for (const operation of [
+    () => generateVaultRootV2(),
+    () => createVaultRootCommitmentV2(new Uint8Array(32)),
+    () => verifyVaultRootCommitmentV2(new Uint8Array(32), '0'.repeat(64)),
+    () => clearVaultRootV2(new Uint8Array(32)),
+    () => exportVaultRootV2()
+  ]) {
+    assert.throws(operation, /unavailable outside the native Rust engine/)
+  }
 })
