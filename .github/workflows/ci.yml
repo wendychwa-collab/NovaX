@@ -69,7 +69,9 @@ jobs:
       - name: Typecheck all workspaces
         run: npm run typecheck
 
+  # NovaX is Vault-only and mobile-first; web product builds are out of release scope.
   web-wallet:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +87,9 @@ jobs:
           npm ls sodium-native --all
       - run: npm run build:web
 
+  # Browser extension product builds are deferred; keep no web release gate active.
   browser-extension:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
