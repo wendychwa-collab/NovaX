@@ -40,7 +40,7 @@ struct NovaXSwiftSmoke {
     }
     var restoreRecordsWereZeroized = false
     NovaXVaultRustBridge.restoreRecordsZeroizationProbe = { restoreRecordsWereZeroized = $0 }
-    let restored = try NovaXVaultRustBridge.restoreOriginalShares(&recoveryPhrases)
+    let restored = try NovaXVaultRustBridge.restoreOriginalShares(&recoveryPhrases, descriptor: NovaXVaultRustBridge.dictionaryDescriptor)
     NovaXVaultRustBridge.restoreRecordsZeroizationProbe = nil
     guard restoreRecordsWereZeroized else {
       fatalError("Restore records NSMutableData was not zeroized")
