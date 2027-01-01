@@ -89,4 +89,27 @@ enum NovaXVaultRustBridge {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
   }
+
+  static func acknowledgeShareBackup(session: UInt64, coordinate: UInt8) throws {
+    let status = nx_vault_acknowledge_share_backup(session, coordinate)
+    guard status == NX_STATUS_OK else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+  }
+
+  /// Call synchronously from the native app lifecycle when entering background.
+  /// The Rust registry drops all roots and shares; next unlock requires original shares.
+  static func lockAllSessions() throws {
+    let status = nx_sessions_lock_all()
+    guard status == NX_STATUS_OK else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+  }
+
+  static func lock(session: UInt64) throws {
+    let status = nx_session_lock(session)
+    guard status == NX_STATUS_OK else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+  }
 }
