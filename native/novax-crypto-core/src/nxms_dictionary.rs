@@ -88,8 +88,14 @@ pub fn decode_phrase(words: &[&str]) -> Result<[u8; NXMS_V2_FRAME_BYTES], Dictio
     for (slot, word) in indices.iter_mut().zip(words.iter()) {
         *slot = word_to_index(word)?;
     }
-    let frame = decode_41_words(&indices).map_err(|_| DictionaryError::InvalidFrame)?;
-    let mut validated = NxmsV2ShareFrame::from_bytes(&frame).map_err(|_| DictionaryError::InvalidFrame)?;
+    let mut frame = decode_41_words(&indices).map_err(|_| DictionaryError::InvalidFrame)?;
+    let mut validated = match NxmsV2ShareFrame::from_bytes(&frame) {
+        Ok(value) => value,
+        Err(_) => {
+            frame.zeroize();
+            return Err(DictionaryError::InvalidFrame);
+        }
+    };
     validated.share.zeroize();
     Ok(frame)
 }
