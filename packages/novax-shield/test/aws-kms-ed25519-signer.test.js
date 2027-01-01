@@ -10,7 +10,7 @@ test('AWS KMS adapter requests raw Ed25519 signature from immutable key ARN', as
   const signature=new Uint8Array(64).fill(7)
   const signer=createAwsKmsEd25519Signer({
     keyArn, SignCommand,
-    kmsClient:{send:async command=>{request=command.input;return {KeyId:keyArn,Signature:signature}}}
+    kmsClient:{send:async command=>{request=command.input;return {KeyId:keyArn,SigningAlgorithm:'ED25519_SHA_512',Signature:signature}}}
   })
   const message=new Uint8Array([1,2,3,4])
   const result=await signer.sign({keyId:keyArn,algorithm:'Ed25519',message})
