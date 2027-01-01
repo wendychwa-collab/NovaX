@@ -80,6 +80,9 @@ jobs:
             nm -D --defined-only "$lib" | grep -q 'nx_vault_copy_share_phrase'
             nm -D --defined-only "$lib" | grep -q 'nx_vault_restore_original_nxms_v2_phrases'
             nm -D --defined-only "$lib" | grep -q 'nx_session_dispose'
+            nm -D --defined-only "$lib" | grep -q 'nx_vault_acknowledge_share_backup'
+            nm -D --defined-only "$lib" | grep -q 'nx_session_lock'
+            nm -D --defined-only "$lib" | grep -q 'nx_sessions_lock_all'
           done
       - uses: actions/upload-artifact@v4
         with:
@@ -126,6 +129,9 @@ jobs:
           grep -q 'nx_vault_copy_share_phrase' /tmp/novax-ios-symbols.txt
           grep -q 'nx_vault_restore_original_nxms_v2_phrases' /tmp/novax-ios-symbols.txt
           grep -q 'nx_session_dispose' /tmp/novax-ios-symbols.txt
+          grep -q 'nx_vault_acknowledge_share_backup' /tmp/novax-ios-symbols.txt
+          grep -q 'nx_session_lock' /tmp/novax-ios-symbols.txt
+          grep -q 'nx_sessions_lock_all' /tmp/novax-ios-symbols.txt
       - uses: actions/upload-artifact@v4
         with:
           name: novax-rust-ios-xcframework
