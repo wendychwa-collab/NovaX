@@ -22,11 +22,11 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
  accountIndex:number
  buildInput:VaultUnsignedTransactionBuildRequest
  parseTransaction:TransactionParser
- assessRisk:RiskAssessor
- verifyReceipt:ReceiptVerifier
- confirm:Confirmation
+ assessRisk?:RiskAssessor
+ verifyReceipt?:ReceiptVerifier
+ confirm?:Confirmation
  gateway:VaultPublicChainGateway
-}>):Promise<Readonly<{transactionId:string;transactionDigest:string;shieldReceiptHash:string}>>{
+}>):Promise<Readonly<{transactionId:string;transactionDigest:string;shieldReceiptHash?:string}>>{
  assertVaultWdkPublicBuildRequest(input.buildInput)
  const unsigned=await input.gateway.buildUnsignedTransaction(input.buildInput)
  if(unsigned.chain!==input.buildInput.chain||unsigned.network!==input.buildInput.network||unsigned.networkId!==input.buildInput.networkId)throw new Error('NovaX transaction build returned a different chain or network')
@@ -39,10 +39,9 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
   assessRisk:input.assessRisk,
   verifyReceipt:input.verifyReceipt,
   confirm:input.confirm,
-  execute:async({assessment})=>{
-   // Shield remains advisory-only. The native Vault signer independently requires
-   // a cryptographically verifiable one-transaction receipt before authorizing a signature.
-   if(!assessment)throw new Error('Vault native signer requires a signed one-transaction Shield attestation; risk assessment is unavailable')
+  execute:async()=>{
+   // Shield is advisory-only. Missing, delayed, unverified or high-risk
+   // assessments must not veto an otherwise valid user-authorized transfer.
    const chainPayloadMatches = (unsigned.chain==='ethereum'||unsigned.chain==='bnb')
     ? unsigned.payloadKind==='evm-transaction'
     : unsigned.chain==='tron' ? unsigned.payloadKind==='tron-transaction'
@@ -56,16 +55,17 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
     networkId:unsigned.networkId,
     accountIndex:input.accountIndex,
     payloadKind:unsigned.payloadKind,
-    unsignedPayloadBase64:unsigned.unsignedPayloadBase64,
-    shieldReceiptBase64:assessment.receiptBase64,
-    shieldTransactionDigest:assessment.transactionDigest
+    unsignedPayloadBase64:unsigned.unsignedPayloadBase64
    } as VaultTransactionRequest
    const artifact=await vaultNativeEngine.authorizeAndSignTransaction(signingRequest)
    assertVaultSignedArtifactForBroadcast(artifact)
-   if(artifact.transactionDigest.toLowerCase()!==assessment.transactionDigest.toLowerCase())throw new Error('Vault native signature digest does not match the Shield-reviewed transaction')
    const sent=await input.gateway.broadcastSignedTransaction(artifact)
    if(typeof sent.transactionId!=='string'||!sent.transactionId.trim())throw new Error('WDK broadcast did not return a transaction identifier')
-   return Object.freeze({transactionId:sent.transactionId,transactionDigest:artifact.transactionDigest,shieldReceiptHash:artifact.shieldReceiptHash})
+   return Object.freeze({
+    transactionId:sent.transactionId,
+    transactionDigest:artifact.transactionDigest,
+    ...(artifact.shieldReceiptHash?{shieldReceiptHash:artifact.shieldReceiptHash}:{})
+   })
   }
  })
 }
