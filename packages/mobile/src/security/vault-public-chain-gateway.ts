@@ -56,10 +56,12 @@ export function assertVaultWdkPublicBuildRequest(input:VaultUnsignedTransactionB
   if(typeof input.recentBlockhash!=='string'||!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input.recentBlockhash))throw new Error('NovaX Vault: invalid Solana recent blockhash')
   return
  }
- if(!Array.isArray(input.inputs)||input.inputs.length<1||input.inputs.length>200||!Array.isArray(input.outputs)||input.outputs.length<1||input.outputs.length>100)throw new Error('NovaX Vault: Bitcoin PSBT inputs and outputs are invalid')
+ if(!('inputs' in input)||!('outputs' in input)||!('feeRateSatPerVbyte' in input))throw new Error('NovaX Vault: Bitcoin PSBT inputs and outputs are required')
+ const bitcoin=input
+ if(!Array.isArray(bitcoin.inputs)||bitcoin.inputs.length<1||bitcoin.inputs.length>200||!Array.isArray(bitcoin.outputs)||bitcoin.outputs.length<1||bitcoin.outputs.length>100)throw new Error('NovaX Vault: Bitcoin PSBT inputs and outputs are invalid')
  let totalIn=0n,totalOut=0n
  const seen=new Set<string>()
- for(const item of input.inputs){
+ for(const item of bitcoin.inputs){
   if(!item||typeof item!=='object')throw new Error('NovaX Vault: invalid Bitcoin input')
   assertExactKeys(item,['txid','vout','valueSats','address'],'Bitcoin input')
   if(typeof item.txid!=='string'||!/^[a-f0-9]{64}$/i.test(item.txid)||!Number.isSafeInteger(item.vout)||item.vout<0)throw new Error('NovaX Vault: invalid Bitcoin outpoint')
@@ -70,16 +72,16 @@ export function assertVaultWdkPublicBuildRequest(input:VaultUnsignedTransactionB
   assertAddress('bitcoin',item.address,'Bitcoin input address')
   totalIn+=BigInt(item.valueSats)
  }
- for(const item of input.outputs){
+ for(const item of bitcoin.outputs){
   if(!item||typeof item!=='object')throw new Error('NovaX Vault: invalid Bitcoin output')
   assertExactKeys(item,['address','valueSats'],'Bitcoin output')
   assertAddress('bitcoin',item.address,'Bitcoin output address')
   assertDecimal(item.valueSats,'Bitcoin output value',20)
   totalOut+=BigInt(item.valueSats)
  }
- assertDecimal(input.feeRateSatPerVbyte,'Bitcoin fee rate',12)
+ assertDecimal(bitcoin.feeRateSatPerVbyte,'Bitcoin fee rate',12)
  if(totalOut>=totalIn)throw new Error('NovaX Vault: Bitcoin outputs must leave a positive fee')
- if(input.changeAddress!==undefined)assertAddress('bitcoin',input.changeAddress,'Bitcoin change address')
+ if(bitcoin.changeAddress!==undefined)assertAddress('bitcoin',bitcoin.changeAddress,'Bitcoin change address')
 }
 
 const signedArtifactKeys=['chain','network','networkId','address','transactionDigest','shieldReceiptHash','signedTransactionBase64'] as const
