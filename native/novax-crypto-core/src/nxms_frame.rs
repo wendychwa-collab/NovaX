@@ -16,7 +16,6 @@ pub const NXMS_V2_WORD_COUNT: usize = 41;
 pub const NXMS_V2_INDEX_LIMIT: u16 = 1 << NXMS_V2_WORD_BITS;
 pub const NXMS_V2_SHARE_BYTES: usize = 32;
 pub const NXMS_V2_COMMITMENT_BYTES: usize = 16;
-pub const NXMS_V2_HEADER_BYTES: usize = 4;
 
 /// Canonical 56-byte frame: 4-byte header, 32-byte share, 16-byte set commitment,
 /// and a 4-byte SHA-256 frame checksum over the first 52 bytes.
