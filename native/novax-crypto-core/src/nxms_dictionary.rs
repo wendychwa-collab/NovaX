@@ -147,6 +147,23 @@ mod tests {
     }
 
     #[test]
+    fn phrase_codec_rejects_known_word_sequence_with_corrupted_frame_checksum() {
+        let share = [0x5au8; 32];
+        let commitment = [0xc3u8; 16];
+        let mut frame = NxmsV2ShareFrame {
+            revision: 2, threshold: 2, total_shares: 3, coordinate: 1, share, commitment,
+        }.to_bytes().unwrap();
+        frame[52] ^= 0x80;
+        let indices = encode_41_words(&frame);
+        let mut words = [""; NXMS_V2_WORD_COUNT];
+        for (slot, index) in words.iter_mut().zip(indices) {
+            *slot = index_to_word(index).unwrap();
+        }
+        assert_eq!(decode_phrase(&words), Err(DictionaryError::InvalidFrame));
+        frame.zeroize();
+    }
+
+    #[test]
     fn phrase_codec_round_trips_exactly_41_words_and_rejects_bad_inputs() {
         let share = [0x5au8; 32];
         let commitment = [0xc3u8; 16];

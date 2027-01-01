@@ -379,6 +379,8 @@ pub extern "C" fn nx_session_dispose(session: u64) -> NxStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Barrier};
+    use std::thread;
 
     #[test]
     fn abi_version_is_stable_and_complete_runtime_remains_fail_closed() {
@@ -442,6 +444,67 @@ mod tests {
             purge_expired_sessions(&mut registry);
             assert!(!registry.contains_key(&session));
         }
+        let mut phrase = [0u8; 327];
+        let mut length = phrase.len();
+        assert_eq!(
+            nx_vault_copy_share_phrase(session, 1, phrase.as_mut_ptr(), &mut length),
+            NxStatus::SessionNotFound
+        );
+        phrase.zeroize();
+        assert_eq!(nx_session_dispose(session), NxStatus::SessionNotFound);
+    }
+
+    #[test]
+    fn concurrent_phrase_reads_and_dispose_are_serialized() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, &mut session), NxStatus::Ok);
+        let barrier = Arc::new(Barrier::new(5));
+        let mut readers = Vec::new();
+        for _ in 0..4 {
+            let barrier = Arc::clone(&barrier);
+            readers.push(thread::spawn(move || {
+                barrier.wait();
+                for _ in 0..64 {
+                    let mut phrase = [0u8; 327];
+                    let mut length = phrase.len();
+                    let status = nx_vault_copy_share_phrase(session, 1, phrase.as_mut_ptr(), &mut length);
+                    phrase.zeroize();
+                    if status == NxStatus::SessionNotFound { break; }
+                    assert_eq!(status, NxStatus::Ok);
+                    assert_eq!(length, 327);
+                }
+            }));
+        }
+        let dispose_barrier = Arc::clone(&barrier);
+        let disposer = thread::spawn(move || {
+            dispose_barrier.wait();
+            nx_session_dispose(session)
+        });
+        for reader in readers { reader.join().unwrap(); }
+        assert!(matches!(disposer.join().unwrap(), NxStatus::Ok | NxStatus::SessionNotFound));
+        assert_eq!(nx_session_dispose(session), NxStatus::SessionNotFound);
+    }
+
+    #[test]
+    fn failed_phrase_recovery_does_not_create_a_session() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, &mut session), NxStatus::Ok);
+        let mut phrase = [0u8; 327];
+        let mut length = phrase.len();
+        assert_eq!(nx_vault_copy_share_phrase(session, 1, phrase.as_mut_ptr(), &mut length), NxStatus::Ok);
+        let phrase_text = core::str::from_utf8(&phrase).unwrap();
+        let mut words: Vec<&str> = phrase_text.split(' ').collect();
+        let zero = nxms_dictionary::index_to_word(0).unwrap();
+        words[0] = if words[0] == zero { nxms_dictionary::index_to_word(1).unwrap() } else { zero };
+        let tampered = words.join(" ");
+        let mut restored = 0xfeed_u64;
+        assert_eq!(
+            nx_vault_restore_original_nxms_v2_phrases(tampered.as_ptr(), tampered.len(), &mut restored),
+            NxStatus::InvalidArgument
+        );
+        assert_eq!(restored, 0xfeed_u64);
+        phrase.zeroize();
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
     }
 
     #[test]

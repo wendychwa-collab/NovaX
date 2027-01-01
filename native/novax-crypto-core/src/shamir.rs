@@ -10,6 +10,13 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(test)]
+static ROOT_SECRET_DROP_COUNT: AtomicUsize = AtomicUsize::new(0);
+#[cfg(test)]
+static VAULT_SHARE_DROP_COUNT: AtomicUsize = AtomicUsize::new(0);
+
 pub const ROOT_BYTES: usize = 32;
 pub const SHARE_BYTES: usize = 32;
 pub const COMMITMENT_BYTES: usize = 16;
@@ -44,6 +51,8 @@ impl RootSecret {
 impl Drop for RootSecret {
     fn drop(&mut self) {
         self.0.zeroize();
+        #[cfg(test)]
+        ROOT_SECRET_DROP_COUNT.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -77,6 +86,8 @@ impl VaultShare {
 impl Drop for VaultShare {
     fn drop(&mut self) {
         self.value.zeroize();
+        #[cfg(test)]
+        VAULT_SHARE_DROP_COUNT.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -321,6 +332,19 @@ mod tests {
             all_combinations(values, choose, i + 1, current, out);
             current.pop();
         }
+    }
+
+    #[test]
+    fn root_and_share_drop_are_invoked_during_panic_unwind() {
+        let roots_before = ROOT_SECRET_DROP_COUNT.load(Ordering::SeqCst);
+        let shares_before = VAULT_SHARE_DROP_COUNT.load(Ordering::SeqCst);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let (_root, _shares) = create_share_set(2, 3).unwrap();
+            panic!("intentional test unwind");
+        }));
+        assert!(result.is_err());
+        assert!(ROOT_SECRET_DROP_COUNT.load(Ordering::SeqCst) > roots_before);
+        assert!(VAULT_SHARE_DROP_COUNT.load(Ordering::SeqCst) > shares_before);
     }
 
     #[test]
