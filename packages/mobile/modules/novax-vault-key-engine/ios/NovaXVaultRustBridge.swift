@@ -33,7 +33,7 @@ final class NovaXSecretPhrase {
   func wipe() {
     guard storage.length > 0 else { return }
     storage.mutableBytes.assumingMemoryBound(to: UInt8.self)
-      .initialize(repeating: 0, count: storage.length)
+      .update(repeating: 0, count: storage.length)
   }
   deinit { wipe() }
 }
@@ -46,6 +46,8 @@ enum NovaXVaultRustBridge {
   // activity locks every in-memory Vault session; re-entry requires original shares.
   private static let phraseBufferLock = NSLock()
   private static let activePhraseBuffers = NSHashTable<NovaXSecretPhrase>.weakObjects()
+  // Internal test probe: observes the restore-record buffer only after its wipe.
+  static var restoreRecordsZeroizationProbe: ((Bool) -> Void)?
 
   private static let lifecycleObserver: NSObjectProtocol? = {
     #if canImport(UIKit)
@@ -76,7 +78,7 @@ enum NovaXVaultRustBridge {
 
   static func copySharePhrase(session: UInt64, coordinate: UInt8) throws -> NovaXSecretPhrase {
     var phrase = [UInt8](repeating: 0, count: 327)
-    defer { phrase.withUnsafeMutableBytes { $0.initializeMemory(as: UInt8.self, repeating: 0) } }
+    defer { phrase.withUnsafeMutableBytes { $0.baseAddress?.update(repeating: 0, count: $0.count) } }
     var length = phrase.count
     let status = phrase.withUnsafeMutableBufferPointer { buffer in
       nx_vault_copy_share_phrase(session, coordinate, buffer.baseAddress, &length)
@@ -113,7 +115,8 @@ enum NovaXVaultRustBridge {
     defer {
       if records.length > 0 {
         records.mutableBytes.assumingMemoryBound(to: UInt8.self)
-          .initialize(repeating: 0, count: records.length)
+          .update(repeating: 0, count: records.length)
+        restoreRecordsZeroizationProbe?( (0..<records.length).allSatisfy { records.bytes.assumingMemoryBound(to: UInt8.self)[$0] == 0 } )
       }
     }
     var session: UInt64 = 0
@@ -132,11 +135,11 @@ enum NovaXVaultRustBridge {
       nx_derive_address(session, chain, networkId, accountIndex, buffer.baseAddress, &length)
     }
     guard status == NX_STATUS_OK, length > 0, length < address.count else {
-      address.withUnsafeMutableBufferPointer { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+      address.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) }
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
     let result = String(decoding: address[..<length], as: UTF8.self)
-    address.withUnsafeMutableBufferPointer { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+    address.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) }
     return result
   }
 
