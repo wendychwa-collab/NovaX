@@ -17,9 +17,8 @@ pub const NXMS_V2_SHARE_BYTES: usize = 32;
 pub const NXMS_V2_COMMITMENT_BYTES: usize = 16;
 pub const NXMS_V2_HEADER_BYTES: usize = 4;
 
-/// Canonical 56-byte frame: revision, k, n, x, 32-byte share, 16-byte set commitment.
-/// There is no standalone checksum; recovery validates the commitment and every
-/// supplied share against the reconstructed polynomial before creating a session.
+/// Canonical 56-byte frame: 4-byte header, 32-byte share, 16-byte set commitment,
+/// and a 4-byte SHA-256 frame checksum over the first 52 bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct NxmsV2ShareFrame {
     pub revision: u8,
@@ -60,10 +59,6 @@ impl NxmsV2ShareFrame {
         let mut commitment = [0u8; NXMS_V2_COMMITMENT_BYTES];
         share.copy_from_slice(&bytes[4..36]);
         commitment.copy_from_slice(&bytes[36..52]);
-        let digest = Sha256::digest(&bytes[..52]);
-        if !bool::from(digest[..4].ct_eq(&bytes[52..56])) {
-            return Err(FrameError::InvalidChecksum);
-        }
         let frame = Self {
             revision: bytes[0],
             threshold: bytes[1],
@@ -73,6 +68,10 @@ impl NxmsV2ShareFrame {
             commitment,
         };
         frame.validate()?;
+        let digest = Sha256::digest(&bytes[..52]);
+        if !bool::from(digest[..4].ct_eq(&bytes[52..56])) {
+            return Err(FrameError::InvalidChecksum);
+        }
         Ok(frame)
     }
 
@@ -125,9 +124,6 @@ pub fn decode_41_words(words: &[u16; NXMS_V2_WORD_COUNT]) -> Result<[u8; NXMS_V2
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sha2::{Digest, Sha256};
-    use subtle::ConstantTimeEq;
-
     fn sample_frame() -> [u8; NXMS_V2_FRAME_BYTES] {
         let mut share = [0u8; NXMS_V2_SHARE_BYTES];
         let mut commitment = [0u8; NXMS_V2_COMMITMENT_BYTES];
