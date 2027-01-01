@@ -7,7 +7,8 @@ import UIKit
 /// app resign-active, and deinitialization.
 final class NovaXSecretPhrase {
   private var storage: Data
-  init(_ bytes: Data) { storage = bytes }
+  let sessionID: UInt64
+  init(sessionID: UInt64, _ bytes: Data) { self.sessionID = sessionID; storage = bytes }
   var count: Int { storage.count }
   var isZeroized: Bool { storage.allSatisfy { $0 == 0 } }
   func appendTo(_ destination: inout Data) { destination.append(storage) }
@@ -63,7 +64,7 @@ enum NovaXVaultRustBridge {
     guard status == NX_STATUS_OK, length == 327 else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
-    let secret = NovaXSecretPhrase(Data(phrase))
+    let secret = NovaXSecretPhrase(sessionID: session, Data(phrase))
     phraseBufferLock.lock()
     activePhraseBuffers.add(secret)
     phraseBufferLock.unlock()
@@ -135,6 +136,7 @@ enum NovaXVaultRustBridge {
   }
 
   static func dispose(session: UInt64) throws {
+    wipePhraseBuffers(session: session)
     let status = nx_session_dispose(session)
     guard status == NX_STATUS_OK else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
@@ -162,7 +164,16 @@ enum NovaXVaultRustBridge {
     }
   }
 
+  private static func wipePhraseBuffers(session: UInt64) {
+    phraseBufferLock.lock()
+    for phrase in activePhraseBuffers.allObjects where phrase.sessionID == session {
+      phrase.wipe()
+    }
+    phraseBufferLock.unlock()
+  }
+
   static func lock(session: UInt64) throws {
+    wipePhraseBuffers(session: session)
     let status = nx_session_lock(session)
     guard status == NX_STATUS_OK else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
