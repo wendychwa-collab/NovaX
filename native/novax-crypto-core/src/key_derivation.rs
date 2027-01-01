@@ -234,6 +234,26 @@ mod tests {
     }
 
     #[test]
+    fn scheme_a_known_answer_vector_root_00_to_1f_account_zero() {
+        let root: [u8; 32] = core::array::from_fn(|i| i as u8);
+        let vectors = [
+            (DerivationChain::Ethereum, DerivationNetwork::EthereumSepolia,
+                "0x919538116b4F25f1CE01429fd9Ed7964556bf565"),
+            (DerivationChain::BnbSmartChain, DerivationNetwork::BnbTestnet,
+                "0x919538116b4F25f1CE01429fd9Ed7964556bf565"),
+            (DerivationChain::Tron, DerivationNetwork::TronShasta,
+                "TWDz8ZY4KGNzqp8sskaZUKKNkymW3TfU53"),
+            (DerivationChain::Bitcoin, DerivationNetwork::BitcoinTestnet,
+                "tb1q05fktjrqrr5ze7ntzukj0g0wrj5he0xmdk7a5j"),
+            (DerivationChain::Solana, DerivationNetwork::SolanaDevnet,
+                "CuzTwnSW4kZrTz6hGmLgfdmNDwq18nJpmJvAgDizacU1"),
+        ];
+        for (chain, network, expected) in vectors {
+            assert_eq!(derive_public_address(&root, chain, network, 0).unwrap(), expected);
+        }
+    }
+
+    #[test]
     fn account_index_changes_addresses() {
         let root = fixture_root();
         let first = derive_public_address(&root, DerivationChain::Ethereum, DerivationNetwork::EthereumSepolia, 0).unwrap();
