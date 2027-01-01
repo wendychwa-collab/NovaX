@@ -28,7 +28,7 @@ struct NovaXSwiftSmoke {
     } catch let error as NSError {
       guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
     }
-    var recoveryPhrases = [NovaXSecretPhrase(firstBackup), sharePhrases[1]]
+    var recoveryPhrases = [NovaXSecretPhrase(sessionID: original, firstBackup), sharePhrases[1]]
     firstBackup.resetBytes(in: 0..<firstBackup.count)
     let restored = try NovaXVaultRustBridge.restoreOriginalShares(&recoveryPhrases)
     let recoveredAddresses = [
