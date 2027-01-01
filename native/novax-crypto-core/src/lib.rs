@@ -105,6 +105,21 @@ fn purge_expired_sessions(registry: &mut HashMap<u64, VaultSession>) {
 }
 
 fn insert_session(root: RootSecret, shares: Vec<VaultShare>) -> Result<u64, NxStatus> {
+    insert_session_with_backup_state(root, shares, HashSet::new())
+}
+
+fn insert_restored_session(root: RootSecret, shares: Vec<VaultShare>) -> Result<u64, NxStatus> {
+    // Shares supplied to recovery were already backed up by definition. Never
+    // allow the restored session to re-export them.
+    let confirmed = shares.iter().map(VaultShare::coordinate).collect();
+    insert_session_with_backup_state(root, shares, confirmed)
+}
+
+fn insert_session_with_backup_state(
+    root: RootSecret,
+    shares: Vec<VaultShare>,
+    backup_confirmed: HashSet<u8>,
+) -> Result<u64, NxStatus> {
     let mut registry = sessions().lock().map_err(|_| NxStatus::InternalError)?;
     purge_expired_sessions(&mut registry);
     for _ in 0..8 {
@@ -112,7 +127,7 @@ fn insert_session(root: RootSecret, shares: Vec<VaultShare>) -> Result<u64, NxSt
         if random_fill(&mut random).is_err() { return Err(NxStatus::InternalError); }
         let id = u64::from_ne_bytes(random);
         if id != 0 && !registry.contains_key(&id) {
-            registry.insert(id, VaultSession { _root: root, shares, backup_confirmed: HashSet::new(), last_activity: Instant::now() });
+            registry.insert(id, VaultSession { _root: root, shares, backup_confirmed, last_activity: Instant::now() });
             return Ok(id);
         }
     }
@@ -182,7 +197,7 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
         Ok(value) => value,
         Err(_) => return NxStatus::InvalidArgument,
     };
-    let id = match insert_session(root, shares) {
+    let id = match insert_restored_session(root, shares) {
         Ok(value) => value,
         Err(error) => return error,
     };
@@ -374,7 +389,7 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
         Ok(value) => value,
         Err(_) => return NxStatus::InvalidArgument,
     };
-    let id = match insert_session(root, shares) {
+    let id = match insert_restored_session(root, shares) {
         Ok(value) => value,
         Err(error) => return error,
     };
