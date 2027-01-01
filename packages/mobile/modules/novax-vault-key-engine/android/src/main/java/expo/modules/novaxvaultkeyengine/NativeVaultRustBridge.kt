@@ -16,5 +16,6 @@ internal object NativeVaultRustBridge {
   external fun copySharePhrase(session: Long, coordinate: Int): ByteArray
   external fun restoreOriginalShares(phrases: Array<ByteArray>): Long
   external fun deriveAddress(session: Long, chain: Int, networkId: Int, accountIndex: Int): String?
-  external fun reviewEvmTransaction(session: Long, chain: Int, networkId: Long, accountIndex: Int, payload: ByteArray): ByteArray?\n  external fun disposeSession(session: Long): Boolean
+  external fun reviewEvmTransaction(session: Long, chain: Int, networkId: Long, accountIndex: Int, payload: ByteArray): ByteArray?
+  external fun disposeSession(session: Long): Boolean
 }
