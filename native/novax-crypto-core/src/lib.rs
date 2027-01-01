@@ -249,9 +249,8 @@ pub extern "C" fn nx_vault_copy_share_phrase(
     };
     let mut bytes = match frame.to_bytes() {
         Ok(value) => value,
-        Err(_) => { frame.share.zeroize(); return NxStatus::InternalError; },
+        Err(_) => return NxStatus::InternalError,
     };
-    frame.share.zeroize();
     let words = match nxms_dictionary::encode_phrase(&bytes) {
         Ok(value) => value,
         Err(_) => { bytes.zeroize(); return NxStatus::InternalError; },
