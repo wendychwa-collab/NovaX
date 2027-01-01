@@ -10,7 +10,7 @@ test('native shared crypto core defines the five chain-specific derivation and s
   "ethereum:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:\"m/44'/60'/{accountIndex}'/0/0\",addressEncoding:'eip55',signing:'evm-eip1559-ecdsa'})",
   "bnb:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:\"m/44'/60'/{accountIndex}'/0/0\",addressEncoding:'eip55',signing:'evm-eip1559-ecdsa'})",
   "tron:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:\"m/44'/195'/{accountIndex}'/0/0\",addressEncoding:'tron-base58check',signing:'tron-txid-sha256-ecdsa'})",
-  "bitcoin:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:\"m/84'/{coinType}'/{accountIndex}'/0/0\",addressEncoding:'p2wpkh-bech32',signing:'bitcoin-bip143-ecdsa'})",
+  "bitcoin:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:\"m/84'/1'/{accountIndex}'/0/0\",addressEncoding:'p2wpkh-bech32',signing:'bitcoin-bip143-ecdsa'})",
   "solana:Object.freeze({curve:'ed25519',derivation:'slip10-ed25519',path:\"m/44'/501'/{accountIndex}'/0'\",addressEncoding:'solana-base58',signing:'solana-ed25519'})"
  ]) assert.ok(profiles.includes(token),token)
  assert.equal((profiles.match(/Object\.freeze\(/g)||[]).length,6)
