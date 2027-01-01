@@ -112,3 +112,11 @@ At the time this plan was added:
 - The previous Android and iOS compile jobs were cancelled; no successful native build is claimed here.
 
 No Vault secret operation or real-asset transaction may be enabled based solely on this plan.
+
+
+## Additional integration findings from source inspection
+
+- The repository currently has no root or module-level `Cargo.toml`, `Cargo.lock` or `rust-toolchain.toml`. Therefore the shared Rust core is not yet scaffolded; it must be added alongside the existing Expo module rather than replacing it.
+- The mobile workspace pins WDK packages individually in `packages/mobile/package.json` and the npm lockfile. Keep those exact versions stable while validating the installed external-signer contracts and building narrow adapters.
+- The current Shield risk pipeline treats several risk findings (for example flagged recipients, unresolved contracts, and high/critical simulation severity) as `block`. This conflicts with NovaX's advisory-only Shield product rule. Refactor risk outcomes into warning/severity information, while retaining hard rejection only for cryptographic/integrity failures such as invalid receipt signatures, transaction digest mismatch, wrong chain/network/account, expired receipts and replay. A risk warning itself must not intercept the user's transfer intent.
+- The AWS KMS signer adapter is still an injected capability with no confirmed production key; correcting its KeySpec comment does not provision KMS or validate a live signing key.
