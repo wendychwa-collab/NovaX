@@ -29,3 +29,9 @@ This directory is the dedicated home for NovaX's standards-conformant SLIP-0039 
 ## Acceptance
 
 This module is not accepted until normative conformance vectors, independent cryptographic review, Rust test suite, fuzz campaign, Android JNI and iOS Swift FFI tests, memory/zeroization review, cross-device recovery, and five-chain address comparisons all pass.
+
+## Mandatory NovaX authorization boundary
+
+NovaX requires its three-segment credential for every outbound Vault payment/transfer and every protected user-authorized operation. The native Rust verifier checks the credential. This is an authorization factor, **not** the blockchain signature itself and **not** a private key. After successful verification, the native authorization layer must bind a one-time, short-lived approval to the exact reviewed transaction/operation (chain/network, account, destination, asset/contract, amount, fee limits, nonce/replay context, calldata/message, and operation type as applicable). Any post-authorization mutation invalidates approval and must prevent signing. The Vault native signer then creates the actual cryptographic signature using the Vault key.
+
+Never concatenate the three credential segments and use them directly as a SLIP-0039 passphrase, seed, signing key, or private key. Do not send plaintext credentials or derived secrets to JS, WDK, RPC, analytics, logs, or crash reporting. Read-only actions need not request this authorization factor. Rate limiting and failure handling must not introduce an alternate recovery route.
