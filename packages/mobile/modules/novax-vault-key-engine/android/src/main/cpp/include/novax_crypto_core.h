@@ -68,6 +68,26 @@ nx_status nx_vault_restore_original_nxms_v2_phrases(
   const uint8_t *phrase_records, size_t phrase_records_len,
   nx_session_id *out_session);
 
+/* Fixed-layout native review record. Decimal fields are NUL-terminated ASCII. */
+typedef struct nx_transaction_review {
+  uint32_t chain;
+  uint64_t network_id;
+  uint32_t account_index;
+  uint8_t protocol_digest[32];
+  uint8_t review_digest[32];
+  char sender_address[64];
+  uint8_t recipient[20];
+  char amount_atomic[80];
+  char fee_atomic[80];
+} nx_transaction_review;
+
+/* Unsigned EIP-1559 review only: network_id is protocol chain ID
+ * (Ethereum Sepolia=11155111, BNB testnet=97). Does not authorize or sign. */
+nx_status nx_review_evm_eip1559(
+  nx_session_id session, uint32_t chain, uint64_t network_id,
+  uint32_t account_index, const uint8_t *payload, size_t payload_len,
+  nx_transaction_review *out_review);
+
 /* Public outputs only. Private keys and roots are never returned by this ABI.
  * Chain identifiers are raw uint32_t values and must be validated by Rust.
  */
