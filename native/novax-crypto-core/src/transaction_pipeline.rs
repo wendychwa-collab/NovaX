@@ -144,12 +144,6 @@ impl ShieldAdvisory {
 pub(crate) struct NativeCredentialProof {
     _verified_at: Instant,
 }
-impl NativeCredentialProof {
-    pub(crate) fn after_native_verification() -> Self {
-        Self { _verified_at: Instant::now() }
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuthorizationBinding {
     pub session_id: u64,
@@ -166,7 +160,7 @@ pub struct OneTimeAuthorization {
     consumed: bool,
 }
 impl OneTimeAuthorization {
-    pub(crate) fn issue(
+    pub fn issue(
         session_id: u64,
         parsed: &ParsedTransaction,
         _proof: NativeCredentialProof,
@@ -206,7 +200,7 @@ impl OneTimeAuthorization {
 
     /// Consume exactly once after the caller reparses the original payload and
     /// supplies the same session/chain/network/account/review digest.
-    pub(crate) fn consume(
+    pub fn consume(
         &mut self,
         session_id: u64,
         reparsed: &ParsedTransaction,
@@ -229,7 +223,7 @@ impl OneTimeAuthorization {
         Ok(self.binding.clone())
     }
 
-    pub(crate) fn invalidate(&mut self) { self.consumed = true; }
+    pub fn invalidate(&mut self) { self.consumed = true; }
 }
 impl Drop for OneTimeAuthorization {
     fn drop(&mut self) {
@@ -287,7 +281,7 @@ mod tests {
     #[test]
     fn authorization_is_bound_and_single_use() {
         let tx = parsed();
-        let proof = NativeCredentialProof::after_native_verification();
+        let proof = NativeCredentialProof { _verified_at: Instant::now() };
         let mut auth = OneTimeAuthorization::issue(9, &tx, proof, Duration::from_secs(30)).unwrap();
         let binding = auth.consume(9, &tx).unwrap();
         assert_eq!(binding.chain, TransactionChain::Ethereum);
@@ -298,7 +292,7 @@ mod tests {
     fn authorization_rejects_modified_transaction_and_session() {
         let tx = parsed();
         let mut auth = OneTimeAuthorization::issue(9, &tx,
-            NativeCredentialProof::after_native_verification(), Duration::from_secs(30)).unwrap();
+            NativeCredentialProof { _verified_at: Instant::now() }, Duration::from_secs(30)).unwrap();
         assert_eq!(auth.consume(10, &tx), Err(ReviewError::BindingMismatch));
         assert_eq!(auth.consume(9, &tx), Err(ReviewError::AlreadyConsumed));
     }
