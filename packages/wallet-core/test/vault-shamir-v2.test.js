@@ -71,9 +71,9 @@ test('every threshold subset restores and every below-threshold subset is reject
   }
 })
 
-test('V2 rejects a descriptor whose share index exceeds its original total', async () => {
+test('V2 rejects a descriptor whose share coordinate exceeds GF(256)', async () => {
   const shares = await createVaultShamirV2({ threshold: 2, totalShares: 3 })
-  const invalid = { ...shares[1], descriptor: { ...shares[1].descriptor, shareIndex: 4 } }
+  const invalid = { ...shares[1], descriptor: { ...shares[1].descriptor, shareIndex: 256 } }
   await assert.rejects(() => restoreVaultShamirV2([shares[0], invalid]), /descriptor index/)
 })
 
