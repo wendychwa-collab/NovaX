@@ -31,7 +31,9 @@ jobs:
             sleep 15
           done
           exit 1
-      - name: Verify exact cryptography release tarballs against lockfile SRI\n        run: node scripts/verify-crypto-release-artifacts.mjs\n      - run: npm test
+      - name: Verify exact cryptography release tarballs against lockfile SRI
+        run: node scripts/verify-crypto-release-artifacts.mjs
+      - run: npm test
 
   mobile-core:
     runs-on: ubuntu-latest
