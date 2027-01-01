@@ -1,4 +1,7 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
+
+// Exported C ABI symbols require Rust's explicitly unsafe symbol-name attribute.
+// This crate currently contains no unsafe blocks and never dereferences FFI pointers.
 
 // NovaX shared native cryptographic core ABI contract.
 // This crate intentionally contains no cryptographic implementation yet.
@@ -32,17 +35,17 @@ pub enum NxRootDomain {
     VaultNxmsV2 = 2,
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_core_abi_version() -> u32 {
     ABI_VERSION
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_core_is_available() -> u8 {
     0
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_wallet_import_bip39(
     _mnemonic_utf8: *const u8,
     _mnemonic_len: usize,
@@ -53,7 +56,7 @@ pub extern "C" fn nx_wallet_import_bip39(
     NxStatus::NotImplemented
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_vault_create_shamir_v2(
     _threshold: u8,
     _total_shares: u8,
@@ -62,7 +65,7 @@ pub extern "C" fn nx_vault_create_shamir_v2(
     NxStatus::NotImplemented
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_vault_restore_original_nxms_v2(
     _share_records: *const u8,
     _share_records_len: usize,
@@ -71,7 +74,7 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
     NxStatus::NotImplemented
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_derive_address(
     _session: u64,
     _chain: NxChain,
@@ -83,7 +86,7 @@ pub extern "C" fn nx_derive_address(
     NxStatus::NotImplemented
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_sign_authorized_transaction(
     _session: u64,
     _chain: NxChain,
@@ -98,7 +101,7 @@ pub extern "C" fn nx_sign_authorized_transaction(
     NxStatus::NotImplemented
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "C" fn nx_session_dispose(_session: u64) -> NxStatus {
     NxStatus::NotImplemented
 }
