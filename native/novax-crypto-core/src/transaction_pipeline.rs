@@ -160,6 +160,11 @@ impl ShieldAdvisory {
 pub struct NativeCredentialProof {
     _verified_at: Instant,
 }
+
+#[cfg(test)]
+impl NativeCredentialProof {
+    pub(crate) fn for_test() -> Self { Self { _verified_at: Instant::now() } }
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuthorizationBinding {
     pub session_id: u64,
