@@ -152,6 +152,8 @@ Zellic：
 
 **重要結論：**NovaX lockfile 實際解析的是 Privy `shamir-secret-sharing@0.0.4`，不是 v0.0.3。v0.0.4 的原始碼與 v0.0.3 的最高次係數策略不同，而且其 commit history 明確包含對 PVY-01-002 修復的 revert。因此，不得以「Privy Shamir 經 Cure53／Zellic 審計」一句話，直接宣稱 NovaX lockfile 的 0.0.4 發布 artifact 就是同一份受審計程式碼。必須取得 Zellic 報告的 audited commit，並對 npm 0.0.4 tarball 做 source diff 才能結案。
 
+**Artifact mapping 限制：**NovaX lockfile 已提供 `shamir-secret-sharing-0.0.4.tgz` 的 SRI 值，但本輪尚未取得該 tarball bytes 並以 SHA-512 重算，也尚未將 tarball 內每個發布檔案與 Privy `b59534d...` repository tree 做逐檔比對。因此目前已證明「lockfile 指向 0.0.4 + 上游 0.0.4 版本提交的 source tree 有上述行為」，但尚未完成「registry tarball bytes == 該 source tree build output」的最後供應鏈閉環。此項仍是正式稽核 blocker。
+
 ### 7.5 NovaX 自有 Rust Shamir 的初步原始碼檢查
 
 這是 source review，不是獨立審計或 CI 通過聲明。
