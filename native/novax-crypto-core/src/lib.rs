@@ -673,6 +673,31 @@ mod tests {
     }
 
     #[test]
+    fn native_evm_review_abi_returns_rust_parsed_facts_and_vault_sender() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 2, &mut session), NxStatus::Ok);
+        let mut tx = vec![0x02, 0xea, 0x83, 0xaa, 0x36, 0xa7, 0x80,
+            0x84, 0x3b, 0x9a, 0xca, 0x00, 0x84, 0x77, 0x35, 0x94, 0x00,
+            0x82, 0x52, 0x08, 0x94];
+        tx.extend_from_slice(&[0x11; 20]);
+        tx.extend_from_slice(&[0x01, 0x80, 0xc0]);
+        let mut review = NxTransactionReview::default();
+        assert_eq!(nx_review_evm_eip1559(session, NxChain::Ethereum as u32,
+            11_155_111, 0, tx.as_ptr(), tx.len(), &mut review), NxStatus::Ok);
+        assert_eq!(review.chain, NxChain::Ethereum as u32);
+        assert_eq!(review.network_id, 11_155_111);
+        assert_eq!(review.amount_atomic[0], b'1');
+        assert_eq!(review.fee_atomic[..14], *b"42000000000000");
+        assert_eq!(review.recipient, [0x11; 20]);
+        assert!(review.sender_address[0] == b'0');
+        assert_ne!(review.review_digest, [0; 32]);
+        assert_eq!(nx_review_evm_eip1559(session, NxChain::BnbSmartChain as u32,
+            11_155_111, 0, tx.as_ptr(), tx.len(), &mut review), NxStatus::InvalidArgument);
+        tx.zeroize();
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
+    }
+
+    #[test]
     fn unknown_chain_ids_are_rejected_and_derivation_signing_stay_closed() {
         for chain in [0, 6, u32::MAX] {
             assert_eq!(NxChain::try_from(chain), Err(NxStatus::InvalidArgument));
