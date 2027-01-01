@@ -94,8 +94,8 @@ mod tests {
     fn v3_dictionary_has_2048_unique_fixed_shape_entries() {
         assert!(validate_dictionary());
         assert_eq!(dictionary_words().len(), 2048);
-        assert_eq!(dictionary_words()[0], "TODO_FIRST");
-        assert_eq!(dictionary_words()[2047], "TODO_LAST");
+        assert_eq!(dictionary_words()[0], "miveler");
+        assert_eq!(dictionary_words()[2047], "gopicom");
     }
 
     #[test]
