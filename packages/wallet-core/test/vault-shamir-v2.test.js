@@ -93,7 +93,15 @@ test('V2 rejects a Shamir x-coordinate of zero before calling combine', async ()
   }
   await assert.rejects(
     () => restoreVaultShamirV2([zeroIndexPhrase, shares[1]]),
-    /Phrase share index does not match/
+    /Shamir share coordinate is zero, out of range, or does not match/
+  )
+  const zeroDescriptor = {
+    ...shares[0],
+    descriptor: { ...shares[0].descriptor, shareIndex: 0 }
+  }
+  await assert.rejects(
+    () => restoreVaultShamirV2([zeroDescriptor, shares[1]]),
+    /descriptor index/
   )
 })
 
