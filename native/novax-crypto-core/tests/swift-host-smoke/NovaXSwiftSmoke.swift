@@ -34,7 +34,6 @@ struct NovaXSwiftSmoke {
       $0.initialize(repeating: 0)
     }
     var recoveryPhrases = [recoveryFirstPhrase, sharePhrases[1]]
-    recoveryFirstPhrase.wipe()
     firstBackup.mutableBytes.assumingMemoryBound(to: UInt8.self).initialize(repeating: 0, count: firstBackup.length)
     let restored = try NovaXVaultRustBridge.restoreOriginalShares(&recoveryPhrases)
     let recoveredAddresses = [
