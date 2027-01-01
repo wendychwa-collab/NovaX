@@ -39,6 +39,7 @@ struct WipeJavaByteArrays {
       env->DeleteLocalRef(item);
     }
   }
+};
 }
 
 extern "C" JNIEXPORT jlong JNICALL

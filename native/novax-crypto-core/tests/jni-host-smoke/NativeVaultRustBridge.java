@@ -1,7 +1,6 @@
 package expo.modules.novaxvaultkeyengine;
 public final class NativeVaultRustBridge {
   static {
-    System.loadLibrary("novax_crypto_core");
     System.loadLibrary("novax_vault_jni");
   }
   public native long createShares(int threshold, int totalShares);
