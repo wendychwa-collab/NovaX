@@ -4,7 +4,7 @@
 
 use std::sync::OnceLock;
 
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::nxms_frame::{
     decode_41_words, encode_41_words, NxmsV2ShareFrame,
@@ -73,9 +73,11 @@ pub fn encode_phrase(frame: &[u8; NXMS_V2_FRAME_BYTES])
     if !validate_dictionary() { return Err(DictionaryError::InvalidDictionary); }
     let mut validated = NxmsV2ShareFrame::from_bytes(frame).map_err(|_| DictionaryError::InvalidFrame)?;
     validated.share.zeroize();
-    let indices = encode_41_words(frame);
+    // Word indices encode the secret share just as directly as the frame.
+    // Keep the temporary index array in zeroizing storage on every exit path.
+    let indices = Zeroizing::new(encode_41_words(frame));
     let mut words = [""; NXMS_V2_WORD_COUNT];
-    for (slot, index) in words.iter_mut().zip(indices) {
+    for (slot, index) in words.iter_mut().zip(indices.iter().copied()) {
         *slot = index_to_word(index)?;
     }
     Ok(words)
@@ -85,7 +87,9 @@ pub fn encode_phrase(frame: &[u8; NXMS_V2_FRAME_BYTES])
 pub fn decode_phrase(words: &[&str]) -> Result<[u8; NXMS_V2_FRAME_BYTES], DictionaryError> {
     if words.len() != NXMS_V2_WORD_COUNT { return Err(DictionaryError::WrongWordCount); }
     if !validate_dictionary() { return Err(DictionaryError::InvalidDictionary); }
-    let mut indices = [0u16; NXMS_V2_WORD_COUNT];
+    // The 11-bit indices are secret-bearing encodings of the share frame.
+    // Zeroize them even when a word is invalid or frame decoding fails.
+    let mut indices = Zeroizing::new([0u16; NXMS_V2_WORD_COUNT]);
     for (slot, word) in indices.iter_mut().zip(words.iter()) {
         *slot = word_to_index(word)?;
     }
