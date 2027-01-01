@@ -176,7 +176,7 @@ pub extern "C" fn nx_vault_copy_share_frame(
         unsafe { inout_len.write(NXMS_V2_FRAME_BYTES) };
         return NxStatus::BufferTooSmall;
     }
-    let registry = match sessions().lock() {
+    let mut registry = match sessions().lock() {
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
