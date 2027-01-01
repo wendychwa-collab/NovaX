@@ -62,3 +62,17 @@ It validates canonical address padding, exact calldata lengths and known selecto
 - No WDK stock signer, JS signer, mock signer or private-key export.
 - `nx_sign_authorized_transaction()` remains `NotImplemented` and `nx_core_is_available() == 0` until the full end-to-end gates pass.
 - A green Rust parser test alone is not evidence of testnet signing, broadcast, Android/iOS runtime integration, or a release artifact.
+
+
+## Independent secp256k1 deterministic-signature KAT — added 2027-01-02
+
+Reference provenance:
+- Independent reference implementation: Haskoin secp256k1 RFC6979 ECDSA implementation, `Haskoin/Crypto/ECDSA.hs`.
+- Published fixed vector: Bitcoin Forum, “Deterministic Usage of DSA and ECDSA Digital Signature Algorithms (RFC 6979)”, post #46 (2013-10-08), lines 193–239; original topic author confirms the vectors in post #47.
+- Reference vector tuple: private scalar `1`; message UTF-8 `Everything should be made as simple as possible, but not simpler.`; SHA-256; expected compact R||S:
+  `33a69cd2065432a30f3d1ce4eb0d59b8ab58c74f27c41a7fdb5696ad4e6108c96f807982866f785d3f6418d24163ddae117b7db4d5fdf0071de069fa54342262`.
+- This fixed expected signature is copied as immutable test data. NovaX does not compute the expected value at test time.
+- NovaX test: `external_haskoin_rfc6979_secp256k1_sha256_kat` in `evm_signer.rs`; it recomputes SHA-256(message), signs with the selected k256 API, compares all 64 signature bytes, then verifies using the public-only verifier.
+- Source URL: https://bitcointalk.org/index.php?topic=285142.40 (posts #46–#47); independent implementation link cited in the post: https://github.com/plaprade/haskoin-crypto/blob/master/src/Haskoin/Crypto/ECDSA.hs.
+
+This establishes an external deterministic secp256k1 primitive KAT. It does not by itself establish the EVM raw-transaction parser, authorization integration, sender derivation or cross-platform acceptance; those remain separate gates.
