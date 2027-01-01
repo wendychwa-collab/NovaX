@@ -34,15 +34,26 @@ public final class NovaXJniSmoke {
       throw new AssertionError("Wrong EVM network was accepted");
 
     byte[] first = bridge.copySharePhrase(original, 1);
+    if (first == null || first.length != 327)
+      throw new AssertionError("Rust first phrase export failed");
+    if (!bridge.acknowledgeShareBackup(original, 1))
+      throw new AssertionError("Rust share backup acknowledgement failed");
+    if (bridge.copySharePhrase(original, 1) != null)
+      throw new AssertionError("Acknowledged share phrase was exported again");
     byte[] second = bridge.copySharePhrase(original, 2);
-    if (first == null || second == null || first.length != 327 || second.length != 327)
-      throw new AssertionError("Rust phrase export failed");
+    if (second == null || second.length != 327)
+      throw new AssertionError("Rust second phrase export failed");
     long restored = bridge.restoreOriginalShares(new byte[][] { first, second });
     if (restored == 0) throw new AssertionError("Rust phrase restore failed");
     if (!allZero(first) || !allZero(second))
       throw new AssertionError("JNI did not clear caller-owned phrase arrays");
     if (!bridge.disposeSession(original) || !bridge.disposeSession(restored))
       throw new AssertionError("Rust session dispose failed");
+    long lockProbe = bridge.createShares(2, 2);
+    if (lockProbe == 0 || !bridge.lockAllSessions())
+      throw new AssertionError("Rust background lock-all failed");
+    if (bridge.disposeSession(lockProbe))
+      throw new AssertionError("Locked session remained accessible");
     if (bridge.disposeSession(restored))
       throw new AssertionError("Repeated dispose unexpectedly succeeded");
   }
