@@ -1,37 +1,31 @@
-# NovaX SLIP-0039 Native Module
 
-Status: **architecture scaffold only — not implemented, not accepted, not enabled**.
+## Master Secret confidentiality and Passphrase decryption boundary
 
-This directory is the dedicated home for NovaX's standards-conformant SLIP-0039 module. The intended implementation is a NovaX-owned, security-hardened Rust implementation that follows the normative SLIP-0039 specification exactly for mnemonic encoding, metadata, Shamir sharing, encryption/decryption, checksum, and recovery.
+The recovered Master Secret is a **critical root secret**. It is never a user-displayable value and must never be exposed through any UI, debug surface, export, clipboard, accessibility tree, notification, screenshot-oriented preview, file, backup download, or diagnostic interface. The product must not provide a "show Master Secret" or "copy Master Secret" operation.
 
-## Non-negotiable boundaries
+The Passphrase flow must be redesigned as an internal native operation, not as an API that returns secret bytes:
 
-- Preserve the normative SLIP-0039 wire/mnemonic format. Do not silently add NovaX fields, change the wordlist, reorder words, or alter the checksum.
-- Keep the implementation native Rust. No mnemonic, share, passphrase, pre-master secret, master secret, root secret, private key, or intermediate secret may pass through JavaScript, WDK, RPC, analytics, logs, or crash reporting.
-- Use the official specification and official test vectors as conformance references. An upstream reference implementation is a test oracle/reference, not automatically a production dependency.
-- Keep NovaX's three-segment credential verifier and transaction authorization separate from SLIP-0039 passphrase semantics. Never concatenate credentials or silently use them as a passphrase.
-- The first product profile is a single SLIP-0039 group with ordinary member T-of-N recovery. The format/module must preserve standard multi-group capability for a later Vault Group product, but enterprise orchestration is not in this phase.
-- Composite two-word/three-word/four-word coordinate research must remain a separate experimental project. It must not alter standard SLIP-0039 mnemonics or claim standard interoperability.
-- No production recovery, signing, or mobile release is enabled by the existence of this scaffold.
+1. Collect the SLIP-0039 Passphrase through a protected native input path. Do not route it through JavaScript, WebView, WDK, analytics, telemetry, crash reporting, or application logs. Minimize platform string/buffer copies and clear the input control and temporary input buffers immediately after the native call completes or fails.
+2. Reconstruct the Encrypted Master Secret from the threshold shares inside the native SLIP-0039 implementation.
+3. Decrypt it inside Rust into a non-exportable secret container. The decryption function must not return Vec<u8>, a byte array, a string, a serializable object, or any FFI-visible Master Secret value.
+4. Immediately validate the secret length/profile and pass it directly to the native Vault root/derivation initializer. No intermediate UI, JS, Kotlin, Swift, WDK, RPC, file, database, or network hop is permitted.
+5. Return only a non-secret result (success/failure and a narrowly scoped opaque Vault-session handle). All subsequent address derivation and signing operations use native methods on that handle; no root secret or child private key is returned to the application layer.
+6. On any failure, cancellation, timeout, app backgrounding, session close, or panic boundary, wipe owned secret buffers and invalidate the session. Use explicit zeroization for every owned secret buffer and error path.
 
-## Planned implementation areas
+### Type and API restrictions
 
-1. Normative constants, wordlist provenance, and version/profile validation.
-2. Mnemonic encode/decode and RS1024 checksum.
-3. SLIP-0039 Shamir split/recover, including group/member thresholds and metadata.
-4. Standard secret encryption/decryption and passphrase handling.
-5. Constant-time and memory-hygiene review where applicable, explicit zeroization, and error-path tests.
-6. Independent known-answer tests against official vectors and a separately implemented oracle.
-7. Fuzzing of mnemonic parsing, checksum, metadata, share mixing, thresholds, and recovery.
-8. JNI and Swift FFI boundaries with zero-secret-transit tests.
-9. Vault lifecycle integration and five-chain address continuity checks.
+- Use a dedicated secret wrapper with zeroize-on-drop semantics. It must not implement Debug, Display, Clone, Copy, Serialize, or generic byte-export traits. Keep constructors and accessors private to the native module.
+- Avoid APIs such as get_master_secret, export_master_secret, show_master_secret, copy_master_secret, or FFI functions that return raw secret bytes.
+- The public FFI should expose operation-oriented methods only, such as vault_recover_and_open_session(...) -> opaque_handle/result, vault_get_public_address(handle, chain), and vault_sign_authorized_operation(handle, authorization). Public addresses and signatures are outputs; root secrets and private keys are not.
+- Do not persist the decrypted Master Secret. Persist only encrypted SLIP-0039 backup material and the minimum non-secret metadata required by the product. Do not upload shares, passphrases, EMS, Master Secret, derived private keys, or intermediate secrets.
+- Do not use the three-segment transaction credential as the SLIP-0039 Passphrase. They remain independent factors with separate input, verification, lifecycle, and threat models.
 
-## Acceptance
+### Memory, diagnostics, and platform limits
 
-This module is not accepted until normative conformance vectors, independent cryptographic review, Rust test suite, fuzz campaign, Android JNI and iOS Swift FFI tests, memory/zeroization review, cross-device recovery, and five-chain address comparisons all pass.
+- Minimize secret lifetime and copies; zeroize Rust-owned buffers on success and every failure path, including allocation failure, parser error, wrong passphrase, cancellation, and panic/unwind paths where unwind is enabled.
+- Ensure secret-bearing types cannot be formatted into logs or included in error messages. Errors must be coarse and non-secret; never log user-entered passphrases or secret-derived bytes.
+- Audit JNI/Swift FFI marshalling, temporary native/platform buffers, allocator behavior, background snapshots, crash dumps, backups, and process termination. Clear native input buffers after use and test that no secret bytes cross the FFI response boundary.
+- Where supported, evaluate OS-backed memory protections/locking, but document their platform limitations; do not claim perfect memory erasure or immunity from a compromised/rooted device. Treat zeroization as risk reduction, not proof that every historical memory copy has vanished.
+- Add tests proving no Master Secret getter/export path exists, no secret appears in serialized/debug/error/log output, FFI responses contain no secret bytes, session handles become unusable after close/timeout, and all owned buffers are wiped on injected failure paths.
 
-## Mandatory NovaX authorization boundary
-
-NovaX requires its three-segment credential for every outbound Vault payment/transfer and every protected user-authorized operation. The native Rust verifier checks the credential. This is an authorization factor, **not** the blockchain signature itself and **not** a private key. After successful verification, the native authorization layer must bind a one-time, short-lived approval to the exact reviewed transaction/operation (chain/network, account, destination, asset/contract, amount, fee limits, nonce/replay context, calldata/message, and operation type as applicable). Any post-authorization mutation invalidates approval and must prevent signing. The Vault native signer then creates the actual cryptographic signature using the Vault key.
-
-Never concatenate the three credential segments and use them directly as a SLIP-0039 passphrase, seed, signing key, or private key. Do not send plaintext credentials or derived secrets to JS, WDK, RPC, analytics, logs, or crash reporting. Read-only actions need not request this authorization factor. Rate limiting and failure handling must not introduce an alternate recovery route.
+This section is a mandatory design requirement only. It is **not evidence that the implementation, FFI boundary, or memory-clearing tests already exist or have passed**.
