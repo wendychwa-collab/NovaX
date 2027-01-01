@@ -12,15 +12,19 @@ class NovaXVaultKeyEngineModule : Module() {
   private fun unavailable(): IllegalStateException =
     IllegalStateException("NovaX Vault native cryptographic engine is not implemented or security-approved")
 
+  private fun unavailableMap(): Map<String, Any?> { throw unavailable() }
+  private fun unavailableNullableMap(): Map<String, Any?>? { throw unavailable() }
+  private fun unavailableUnit(): Unit { throw unavailable() }
+
   override fun definition() = ModuleDefinition {
     Name("NovaXVaultKeyEngine")
     Constants("isAvailable" to false)
-    AsyncFunction("beginCreateShares") { _: Map<String, Any?> -> throw unavailable() }
-    AsyncFunction("getNextShare") { _: Map<String, Any?> -> throw unavailable() }
-    AsyncFunction("finalizeCreateShares") { _: Map<String, Any?> -> throw unavailable() }
-    AsyncFunction("beginRestoreFromOriginalShares") { throw unavailable() }
-    AsyncFunction("deriveAddress") { _: Map<String, Any?> -> throw unavailable() }
-    AsyncFunction("authorizeAndSignTransaction") { _: Map<String, Any?> -> throw unavailable() }
-    AsyncFunction("dispose") { _: Map<String, Any?> -> throw unavailable() }
+    AsyncFunction("beginCreateShares") { _: Map<String, Any?> -> unavailableMap() }
+    AsyncFunction("getNextShare") { _: Map<String, Any?> -> unavailableNullableMap() }
+    AsyncFunction("finalizeCreateShares") { _: Map<String, Any?> -> unavailableUnit() }
+    AsyncFunction("beginRestoreFromOriginalShares") { unavailableMap() }
+    AsyncFunction("deriveAddress") { _: Map<String, Any?> -> throw unavailable() as Nothing }
+    AsyncFunction("authorizeAndSignTransaction") { _: Map<String, Any?> -> unavailableMap() }
+    AsyncFunction("dispose") { _: Map<String, Any?> -> unavailableUnit() }
   }
 }
