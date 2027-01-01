@@ -74,7 +74,10 @@ function checksum(payload) {
  * appended for transcription-error detection. Recovery metadata is returned
  * separately and must be stored with the share, never guessed.
  */
-export function encodeWdkShareToNxms(shareHex, wordlist = NXMS_1_WORDLIST) {
+export function encodeWdkShareToNxms(shareHex, wordlist = NXMS_1_WORDLIST, options = {}) {
+  if (options.allowLegacyEncodingForMigrationTest !== true) {
+    throw new Error('NXMS-1 disclosed dictionary is legacy decode-only; new Vault shares must use the reviewed Rust NXMS V2 frame encoder')
+  }
   if (typeof shareHex !== 'string' || !/^(?:[0-9a-f]{2})+$/i.test(shareHex)) {
     throw new Error('A complete byte-aligned WDK share is required')
   }
