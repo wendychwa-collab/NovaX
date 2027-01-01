@@ -1,6 +1,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod nxms_frame;
+mod shamir;
 
 // Exported C ABI symbols require Rust's explicitly unsafe symbol-name attribute.
 // This crate currently contains no unsafe blocks and never dereferences FFI pointers.
