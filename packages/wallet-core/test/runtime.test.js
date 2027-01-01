@@ -22,18 +22,21 @@ test('rejects insecure or wrong-network endpoint settings',async()=>{
  await assert.rejects(createNovaXRuntime({mnemonic:PHRASE,rpc:{...RPC,bnb:'http://bad.invalid'},verifyNetworks:false}),/HTTPS testnet RPC/)
  await assert.rejects(createNovaXRuntime({mnemonic:PHRASE,rpc:{...RPC,bitcoin:'https://bitcoin-mainnet.blockstream.info'},verifyNetworks:false}),/Bitcoin must use testnet Electrum/)
 })
-test('Shield blocks a transfer when the real risk engine is not connected',async()=>{
- let sends=0
- const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum')
- await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),/risk_engine_not_connected/)
- assert.equal(sends,0)
-})
-test('Shield declined confirmation blocks the transfer',async()=>{
+test('Shield risk engine unavailable is advisory-only and does not veto transfer',async()=>{
  let sends=0,warnings=0
- const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async()=>{warnings++;return false},async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
- await assert.rejects(account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),/confirmation/)
+ const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async context=>{warnings++;assert.equal(context.result.blocking,false);return false})
+ assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),'broadcasted')
  assert.equal(warnings,1)
- assert.equal(sends,0)
+ assert.equal(sends,1)
+})
+test('declining or failing the Shield warning UI cannot veto the signer',async()=>{
+ for(const warning of [async()=>false,async()=>{throw new Error('UI unavailable')} ]){
+  let sends=0,warnings=0
+  const account=createShieldedAccount({sendTransaction:async()=>{sends++;return 'broadcasted'}},'ethereum',async context=>{warnings++;assert.equal(context.result.blocking,false);return warning() },async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
+  assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),'broadcasted')
+  assert.equal(warnings,1)
+  assert.equal(sends,1)
+ }
 })
 
 
@@ -72,7 +75,7 @@ test('rejects incorrect Ethereum, BNB and Solana network identities',async()=>{
  await assert.rejects(verifyTestnetEndpoints(RPC,{fetchImpl:badSolana}),/Solana endpoint is not Devnet/)
 })
 
-test('normalizes BigInt native amounts and requires explicit Shield confirmation',async()=>{
+test('normalizes BigInt native amounts and emits a non-blocking Shield advisory',async()=>{
  let warning
  const account=createShieldedAccount({sendTransaction:async()=> 'broadcasted'},'ethereum',async context=>{warning=context;return true},async()=>CLEAR_SHIELD_ASSESSMENT,async()=>true)
  assert.equal(await account.sendTransaction({to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='}),'broadcasted')
@@ -81,7 +84,7 @@ test('normalizes BigInt native amounts and requires explicit Shield confirmation
 })
 
 
-test('the same Shield middleware requires explicit confirmation on all five chains',async()=>{
+test('the same Shield middleware remains advisory-only on all five chains',async()=>{
  const samples={
   ethereum:{to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='},
   bnb:{to:'0x0000000000000000000000000000000000000001',value:1n,unsignedPayloadBase64:'AQIDBA=='},
