@@ -25,7 +25,7 @@ test('Ethereum and BNB Smart Chain deliberately share the EVM coin-type-60 path'
 
 test('native core exposes opaque sessions and public transaction results only',()=>{
  const api=contract.slice(contract.indexOf('export interface NovaXNativeCryptoCore'))
- assert.match(api,/beginWalletBip39Session\(\)/)
+ assert.doesNotMatch(api,/beginWalletBip39Session|wallet-bip39/)
  assert.match(api,/beginVaultNxmsV2Session\(\)/)
  assert.match(api,/deriveAddress\(/)
  assert.match(api,/signAuthorizedTransaction\(/)
