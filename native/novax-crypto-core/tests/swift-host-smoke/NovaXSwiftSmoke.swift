@@ -27,6 +27,16 @@ struct NovaXSwiftSmoke {
       guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
     }
     let restored = try NovaXVaultRustBridge.restoreOriginalShares(&sharePhrases)
+    let recoveredAddresses = [
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 1, networkId: 1, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 2, networkId: 2, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 3, networkId: 3, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 4, networkId: 4, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 5, networkId: 5, accountIndex: 0)
+    ]
+    guard recoveredAddresses == [eth, bnb, tron, bitcoin, solana] else {
+      fatalError("Five-chain addresses changed after Vault recovery")
+    }
     guard sharePhrases.allSatisfy({ $0.allSatisfy({ $0 == 0 }) }) else {
       fatalError("Swift restore phrase buffers were not zeroized")
     }
