@@ -76,3 +76,10 @@ Trail of Bits' November 12, 2026 Aave Family Accounts assessment (TOB-AAVEFAM-7,
 This is an assessment of Aave's integration, not an audit report against the npm package or NovaX. It is nevertheless directly applicable to NovaX's call boundary. NovaX's NXMS V2 decoder binds the phrase's final share-index byte to a validated public descriptor with index in 1..n before calling combine. A new regression test now deliberately encodes a phrase with x=0 and confirms the wrapper rejects it before reconstruction. The native Kotlin and Swift implementations must repeat this validation internally immediately before interpolation; they must not trust the JS descriptor or bridge.
 
 Source: Trail of Bits, *Aave Family Accounts — Security Assessment and Fix Review*, November 12, 2026, finding TOB-AAVEFAM-7, pp. 34–36 and fix review p. 77. This does not change the overall decision: npm 0.0.4 remains test/reference-only and is not approved as the native production Vault engine.
+
+
+## sodium-native follow-up: 5.2.2 exists, but do not silently upgrade
+
+The upstream repository has a later `v5.2.2` release (November 18, 2026), commit `940cd1769d0d17864b93dd7fdcd650dfcc8969d2`. The tag is unsigned. The inspected commit diff from the locked `v5.2.1` source commit `ebf58d62342e651d89974e11ba271c5cfc888284` changes only the package version field in `package.json`; no implementation change was visible in that commit diff. The v5.2.2 GitHub release asset has SHA-256 `4ac7c4652fc9fd5a1c3ed766ff3087d8867ab6d1167dc0816cbc5154bc2d1d43` (7,597,419 bytes).
+
+Decision: keep NovaX's exact 5.2.1 lock unchanged for now. The 5.2.2 source diff alone is not enough to prove the npm archive and GitHub release asset are byte-identical or to establish platform support/security review. The CI archive verifier pins 5.2.1's source commit and checks exact selected files plus registry SRI. A future upgrade requires separate SRI and artifact comparison for 5.2.2, a full changelog/build review, and Android/iOS/Bare runtime validation.
