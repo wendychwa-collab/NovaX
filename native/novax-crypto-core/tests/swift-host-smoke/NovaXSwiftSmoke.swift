@@ -29,7 +29,7 @@ struct NovaXSwiftSmoke {
       guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
     }
     var firstBackupBytes = Array(UnsafeBufferPointer(start: firstBackup.bytes.assumingMemoryBound(to: UInt8.self), count: firstBackup.length))
-    var recoveryFirstPhrase = NovaXSecretPhrase(sessionID: original, firstBackupBytes)
+    var recoveryFirstPhrase = try NovaXSecretPhrase(sessionID: original, firstBackupBytes)
     firstBackupBytes.withUnsafeMutableBufferPointer {
       $0.baseAddress?.update(repeating: 0, count: $0.count)
     }
