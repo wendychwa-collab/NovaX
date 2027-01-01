@@ -112,3 +112,40 @@ WDK reuse is a development strategy, not proof of completion or security. Keep `
 6. Complete chain parsers, token eligibility, fee routing and independent signature verification.
 7. Run security regressions and five-chain testnet end-to-end acceptance.
 8. Only then rebuild Android and iOS release candidates.
+
+
+## 10. WDK source decomposition into a NovaX-owned kernel
+
+This is a mandatory architectural principle in addition to WDK-first reuse: for every WDK capability selected for NovaX, evaluate source-level decomposition and extraction as the preferred long-term integration path. The objective is to build a NovaX-owned, modular kernel from reusable, license-compliant WDK-derived components, rather than making the product permanently dependent on WDK as a monolithic runtime wallet framework.
+
+For each selected WDK module:
+
+1. Map its source tree, public APIs, internal dependencies, protocol logic, cryptographic primitives, platform bindings and tests.
+2. Separate chain/protocol functionality from wallet orchestration, seed management, signer implementations, UI/runtime assumptions and unrelated dependencies.
+3. Extract the smallest coherent reusable units needed by NovaX (for example transaction codecs, serializers, fee/resource estimators, RPC adapters, address utilities and protocol-specific builders).
+4. Replace WDK-owned wallet/seed/private-key flows with NovaX-owned interfaces. No extracted component may gain access to Vault Root, Shamir shares, recovery phrases or payment authorization secrets.
+5. Place extracted code behind stable NovaX interfaces, with explicit ownership, module boundaries and dependency direction.
+6. Add NovaX tests and independent test vectors before treating an extracted component as integrated.
+7. Track upstream WDK changes and security fixes, and periodically reconcile or rebase the extracted components.
+
+## 11. NovaX kernel ownership and source governance
+
+- The target architecture is a NovaX-owned kernel with independently versioned modules for the five chain adapters, transaction parsing/review, fee/resource estimation, serialization, broadcast integration and shared interfaces.
+- WDK is the preferred upstream source and reference implementation; it is not automatically the permanent runtime authority for NovaX wallet lifecycle or signing.
+- Keep a source-provenance register for every copied, forked, stripped or adapted file: upstream repository, exact commit/release, original path, local path, modifications, license and required notices.
+- Preserve all applicable copyright, license and attribution notices. Never copy code whose license is incompatible with NovaX distribution; choose a clean-room reimplementation or another compatible source when necessary.
+- Do not copy cryptographic code blindly. Review its assumptions, algorithms, constant-time properties, memory handling, error paths, platform behavior and audit/version correspondence before adoption.
+- Avoid uncontrolled forks and duplicated implementations. Prefer small, documented modules with clear update procedures and pinned dependencies.
+- The NovaX kernel must be buildable and testable independently of WDK's application-level wallet orchestration. Where a WDK package remains the safest or most maintainable choice, it may remain a pinned dependency behind a NovaX adapter; source extraction is a preferred evaluation, not a reason to discard a secure, license-compliant dependency without evidence.
+- This decomposition principle applies to all NovaX modules and interfaces, not only the five chain engines. NovaX-specific NXMS V2, Shamir, Vault lifecycle, authorization, security policy, Shield and fee business logic remain NovaX-owned implementations.
+
+## 12. Required decision record for each WDK-derived module
+
+Before integration, record one selected disposition:
+- **Extract and own:** source is compatible and a bounded module can be maintained inside the NovaX kernel.
+- **Fork and adapt:** a coherent upstream module requires changes that are best maintained as a tracked fork.
+- **Pinned dependency behind adapter:** retaining the upstream package is safer or more maintainable than extraction.
+- **Reimplement compatible interface:** extraction is blocked by license, architecture or security constraints; document the reason and implement only the necessary gap.
+- **Do not use:** module fails license, security, maintenance or product requirements.
+
+No module is considered complete until provenance, license review, boundary review, tests and update strategy are recorded.
