@@ -37,3 +37,33 @@ No Shamir, HKDF, derivation or signing operation should be enabled until:
 5. Physical Android/iOS and cross-device recovery tests pass.
 
 Vault remains fail-closed. No secret operation is enabled by this candidate review.
+
+
+## Additional candidate review: Privy npm Shamir 0.0.4
+
+- NovaX lockfile pins `shamir-secret-sharing@0.0.4` with SHA-512 SRI:
+  `sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==`.
+- Cure53's 2023 report scope is commit `3383ad927211615f3d70b5ceb5489f8a149be191`, not the later npm 0.0.4 release commit. The report found that zero highest-degree coefficients could reduce the polynomial degree and therefore the effective threshold; it also documents table-lookup side-channel limitations and lack of reconstruction integrity verification.
+- Privy's 2025 release note explains that 0.0.4 permits zero leading coefficients again to preserve the standard perfect-secrecy distribution, after discussing the trade-off with Zellic and a further theoretical concern. This is a material algorithmic change from the original Cure53 remediation, not a simple packaging-only update.
+- The npm README states that reconstruction integrity is the caller's responsibility and JavaScript cannot guarantee true constant-time behavior. Public package-health data also indicates inactive maintenance / no recent release cadence.
+- The lockfile SRI is recorded, but an exact registry tarball download, byte-for-byte SRI verification, archive file inventory comparison, and release-output-to-source comparison have **not** been completed in this review.
+
+Decision: **do not approve 0.0.4 as the production native Vault Shamir engine**. Keep the existing JS implementation as test/reference-only; do not route production Vault secrets through JavaScript. Before reconsideration, obtain the Zellic report's exact source revision and feature scope, verify the registry tarball against the lockfile SRI, inspect all published ESM/CJS/type outputs, and independently review the zero-coefficient/perfect-secrecy trade-off for NovaX's threat model.
+
+## Additional candidate review: sodium-native 5.2.1
+
+- Lockfile candidate: `sodium-native@5.2.1`; upstream release tag commit `ebf58d62342e651d89974e11ba271c5cfc888284`.
+- The release asset reviewed has SHA-256 `be040ba988d74c962f868e9654e35ba35945d74af3aa09ba6a3083bd21e15ed4`.
+- Its build configuration pins libsodium to `79a59b7a0ace344ccf02e82e8609c88974e76a3b` and libjstl to `1890183`.
+- This is a native binding candidate, not an audit of NovaX's exact binding binaries or mobile integration. Platform build-matrix declarations alone do not prove NovaX loads the expected native binary on Android/iOS.
+- Exact npm registry archive/SRI comparison and platform-specific runtime verification remain outstanding. The WDK dependency graph also includes `sodium-universal` with a JavaScript fallback path; Bare Worklet / mobile resolution must be demonstrated to use the intended native implementation.
+
+Decision: **candidate only; not approved as the Vault key engine or as proof of mobile constant-time/zeroization behavior**.
+
+## WDK integration boundary and version skew
+
+- Current NovaX WDK lock pins beta releases across the five chain managers. Bitcoin manager `1.0.0-beta.17` depends on Base Wallet beta.17 and `bare-node-runtime`, while EVM/TRON/Solana use Base Wallet beta.28 and a different Bare runtime family.
+- This skew requires explicit API/runtime compatibility tests, especially Bitcoin derivation paths, network handling and signing. A newer Bitcoin beta release contains derivation/network fixes; do not upgrade automatically without reviewing its exact source and lockfile impact.
+- WDK signer APIs can accept seed/mnemonic/private-key material. The Vault boundary must therefore never pass NXMS phrases, Vault roots, share bytes or derived private keys into WDK constructors or signer APIs. WDK is limited to public chain data, fee/unsigned-transaction construction and broadcasting an already authorized signed artifact.
+
+Decision: **WDK remains the public-chain gateway only; no Vault secret custody or signing via WDK**.
