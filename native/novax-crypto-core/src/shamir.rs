@@ -27,7 +27,7 @@ pub enum ShamirError {
     RandomnessFailure,
 }
 
-pub(crate) struct RootSecret([u8; ROOT_BYTES]);
+pub struct RootSecret([u8; ROOT_BYTES]);
 
 impl RootSecret {
     fn generate() -> Result<Self, ShamirError> {
@@ -51,7 +51,7 @@ impl Drop for RootSecret {
     }
 }
 
-pub(crate) struct VaultShare {
+pub struct VaultShare {
     threshold: u8,
     total_shares: u8,
     coordinate: u8,
@@ -60,11 +60,11 @@ pub(crate) struct VaultShare {
 }
 
 impl VaultShare {
-    pub(crate) fn threshold(&self) -> u8 { self.threshold }
-    pub(crate) fn total_shares(&self) -> u8 { self.total_shares }
-    pub(crate) fn coordinate(&self) -> u8 { self.coordinate }
-    pub(crate) fn value(&self) -> &[u8; SHARE_BYTES] { &self.value }
-    pub(crate) fn commitment(&self) -> &[u8; COMMITMENT_BYTES] { &self.commitment }
+    pub fn threshold(&self) -> u8 { self.threshold }
+    pub fn total_shares(&self) -> u8 { self.total_shares }
+    pub fn coordinate(&self) -> u8 { self.coordinate }
+    pub fn value(&self) -> &[u8; SHARE_BYTES] { &self.value }
+    pub fn commitment(&self) -> &[u8; COMMITMENT_BYTES] { &self.commitment }
 }
 
 impl Drop for VaultShare {
@@ -75,7 +75,7 @@ impl Drop for VaultShare {
 
 /// Generate a fresh random 256-bit Vault root and a k-of-n share set.
 /// RNG failure aborts and wipes all temporary secret buffers.
-pub(crate) fn create_share_set(
+pub fn create_share_set(
     threshold: u8,
     total_shares: u8,
 ) -> Result<(RootSecret, Vec<VaultShare>), ShamirError> {
@@ -136,7 +136,7 @@ fn create_share_set_with_coefficients(
 /// Restore only from shares carrying identical k/n and commitment metadata.
 /// Every supplied share is checked against the polynomial; the full canonical
 /// x=1..n set is regenerated before its commitment is accepted.
-pub(crate) fn restore_share_set(
+pub fn restore_share_set(
     supplied: &[&VaultShare],
 ) -> Result<RootSecret, ShamirError> {
     if supplied.is_empty() {
