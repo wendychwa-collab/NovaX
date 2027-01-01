@@ -141,7 +141,7 @@ impl ShieldAdvisory {
 /// Its constructor is crate-private so JS/WDK cannot manufacture a proof.
 /// The platform adapter must validate all three segments natively before
 /// creating this value; no segment or verifier material belongs in this type.
-pub(crate) struct NativeCredentialProof {
+pub struct NativeCredentialProof {
     _verified_at: Instant,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
