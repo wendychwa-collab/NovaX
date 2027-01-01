@@ -1,7 +1,7 @@
 # NovaX public NXMS wordlist exposure — containment and rotation plan
 
 Date: 2027-01-01
-Status: **mandatory security migration plan; no new NXMS production issuance authorized**
+Status: **mandatory security migration plan; legacy encoders now default to decode-only; no new NXMS production issuance authorized**
 
 ## 1. Exposure finding
 
@@ -62,3 +62,10 @@ No production shares may be issued until:
 - all Rust/native/KAT gates pass.
 
 This plan does not itself rotate a dictionary or remove exposed history. Those are coordinated changes requiring recovery-compatible implementation and review.
+
+
+## 7. Code-level issuance freeze progress
+
+The default encoder paths in both `nxms-1.js` and `nxms-2.js` now reject new share issuance. Their old encoders require an explicit `allowLegacyEncodingForMigrationTest: true` option for controlled migration tests only. Legacy decoders remain available for recovery compatibility. This is a code-level default-off guard, not a complete release/build policy: production callers, native code and release packaging still need a CI assertion that the opt-in flag cannot enter production bundles.
+
+The Rust fixed 56-byte frame codec is separate from the disclosed legacy dictionary encoders. It currently maps bytes to numeric 11-bit indices; a new dictionary ID/version and private source/build-input delivery have not yet been created. The dictionary itself is not a cryptographic secret.
