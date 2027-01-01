@@ -4,6 +4,9 @@ mod nxms_frame;
 mod nxms_dictionary;
 mod shamir;
 mod key_derivation;
+// This private pipeline is intentionally staged and not exposed through the C ABI yet.
+// Keep its implementation private while native authorization wiring is incomplete.
+#[allow(dead_code)]
 mod transaction_pipeline;
 mod evm_parser;
 
