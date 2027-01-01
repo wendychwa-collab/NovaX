@@ -10,6 +10,8 @@ mod key_derivation;
 mod transaction_pipeline;
 mod evm_parser;
 #[allow(dead_code)]
+mod evm_builder;
+#[allow(dead_code)]
 mod evm_abi;
 
 use core::ptr;
