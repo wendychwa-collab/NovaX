@@ -13,16 +13,28 @@ struct NovaXSwiftSmoke {
       fatalError("Scheme A five-chain address derivation mismatch")
     }
     let first = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
+    guard first.count == 327 else { fatalError("Rust first phrase export returned an invalid size") }
+    try NovaXVaultRustBridge.acknowledgeShareBackup(session: original, coordinate: 1)
+    do {
+      _ = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
+      fatalError("Acknowledged share phrase was exported again")
+    } catch { }
     let second = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 2)
-    guard first.count == 327, second.count == 327 else {
-      fatalError("Rust phrase export returned an invalid size")
-    }
+    guard second.count == 327 else { fatalError("Rust second phrase export returned an invalid size") }
     let restored = try NovaXVaultRustBridge.restoreOriginalShares([first, second])
     try NovaXVaultRustBridge.dispose(session: original)
     try NovaXVaultRustBridge.dispose(session: restored)
     do {
       try NovaXVaultRustBridge.dispose(session: restored)
       fatalError("Repeated dispose unexpectedly succeeded")
+    } catch let error as NSError {
+      guard error.code == Int(NX_STATUS_SESSION_NOT_FOUND.rawValue) else { throw error }
+    }
+    let lockProbe = try NovaXVaultRustBridge.createShares(threshold: 2, totalShares: 2)
+    try NovaXVaultRustBridge.lockAllSessions()
+    do {
+      try NovaXVaultRustBridge.dispose(session: lockProbe)
+      fatalError("Background lock-all left a session active")
     } catch let error as NSError {
       guard error.code == Int(NX_STATUS_SESSION_NOT_FOUND.rawValue) else { throw error }
     }
