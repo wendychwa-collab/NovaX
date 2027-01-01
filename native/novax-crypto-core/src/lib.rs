@@ -9,6 +9,8 @@ mod key_derivation;
 #[allow(dead_code)]
 mod transaction_pipeline;
 mod evm_parser;
+#[allow(dead_code)]
+mod evm_abi;
 
 use core::ptr;
 use std::collections::{HashMap, HashSet};
