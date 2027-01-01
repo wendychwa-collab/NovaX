@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { NXMS_1_WORDLIST } from '../src/nxms-1-wordlist.js'
+import { NXMS_2_WORDLIST } from '../src/nxms-2-wordlist.js'
 import { NXMS_2_WORDLIST_SHA256, NXMS_2_WORDLIST_ID } from '../src/nxms-2.js'
 
 function hex(bytes) {
@@ -31,13 +31,13 @@ function levenshteinAtMostTwo(a, b) {
 
 test('NXMS V2 candidate dictionary has exactly 2048 stable, normalized entries', () => {
   assert.equal(NXMS_2_WORDLIST_ID, 'novax-nxms2-en-2048-v2')
-  assert.equal(NXMS_1_WORDLIST.length, 2048)
-  assert.equal(new Set(NXMS_1_WORDLIST).size, 2048)
-  for (const word of NXMS_1_WORDLIST) {
+  assert.equal(NXMS_2_WORDLIST.length, 2048)
+  assert.equal(new Set(NXMS_2_WORDLIST).size, 2048)
+  for (const word of NXMS_2_WORDLIST) {
     assert.match(word, /^[a-z]{7}$/)
     assert.equal(word, word.normalize('NFKD').toLowerCase())
   }
-  const digest = sha256(new TextEncoder().encode(NXMS_1_WORDLIST.join('\\n') + '\\n'))
+  const digest = sha256(new TextEncoder().encode(NXMS_2_WORDLIST.join('\\n') + '\\n'))
   assert.equal(hex(digest), NXMS_2_WORDLIST_SHA256)
   digest.fill(0)
 })
@@ -45,11 +45,11 @@ test('NXMS V2 candidate dictionary has exactly 2048 stable, normalized entries',
 test('NXMS V2 candidate dictionary has no pair at edit distance 1 or 2', () => {
   // This is a mechanical spelling-distance gate, not a substitute for human
   // phonetic, dialect, handwriting, or accessibility review.
-  for (let i = 0; i < NXMS_1_WORDLIST.length; i += 1) {
-    for (let j = i + 1; j < NXMS_1_WORDLIST.length; j += 1) {
+  for (let i = 0; i < NXMS_2_WORDLIST.length; i += 1) {
+    for (let j = i + 1; j < NXMS_2_WORDLIST.length; j += 1) {
       assert.ok(
-        levenshteinAtMostTwo(NXMS_1_WORDLIST[i], NXMS_1_WORDLIST[j]) > 2,
-        `Confusable spelling pair: ${NXMS_1_WORDLIST[i]} / ${NXMS_1_WORDLIST[j]}`
+        levenshteinAtMostTwo(NXMS_2_WORDLIST[i], NXMS_2_WORDLIST[j]) > 2,
+        `Confusable spelling pair: ${NXMS_2_WORDLIST[i]} / ${NXMS_2_WORDLIST[j]}`
       )
     }
   }
