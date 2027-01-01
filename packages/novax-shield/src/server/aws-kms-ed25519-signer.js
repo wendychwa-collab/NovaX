@@ -4,7 +4,7 @@ const KEY_ARN=/^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:[0-9]{12}:key\/[0-9a-
  * AWS KMS Ed25519 adapter. Inject the AWS SDK v3 KMSClient and SignCommand
  * from the deployment package; this module never accepts or stores key bytes.
  * Configure an immutable KMS key ARN (not an alias), with KeySpec
- * ECC_EDWARDS_25519 and KeyUsage SIGN_VERIFY. IAM must grant kms:Sign only.
+ * ECC_NIST_EDWARDS25519 and KeyUsage SIGN_VERIFY. IAM must grant kms:Sign only.
  */
 export function createAwsKmsEd25519Signer({ kmsClient, SignCommand, keyArn }) {
   if (!kmsClient || typeof kmsClient.send !== 'function' ||
