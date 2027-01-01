@@ -85,11 +85,42 @@ jobs:
             test -n "$package"
             adb install -r "$apk"
             adb shell monkey -p "$package" 1
+      - name: Record Android build provenance and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          mkdir -p build-trace/android
+          sha256sum "$apk" | tee build-trace/android/SHA256SUMS.txt
+          stat -c 'APK_SIZE_BYTES=%s' "$apk" | tee build-trace/android/file-sizes.txt
+          unzip -l "$apk" > build-trace/android/apk-structure.txt
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "job=android-debug-build"
+            echo "artifact=novax-android-debug-apk"
+            echo "apk_path=$apk"
+            echo "apk_sha256=$(sha256sum "$apk" | awk '{print $1}')"
+            echo "apk_size_bytes=$(stat -c '%s' "$apk")"
+            echo "built_at_utc=$(date -u +%FT%TZ)"
+          } | tee build-trace/android/build-metadata.txt
+          {
+            echo "## Android build trace"
+            cat build-trace/android/build-metadata.txt
+            echo ""
+            cat build-trace/android/SHA256SUMS.txt
+            cat build-trace/android/file-sizes.txt
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: novax-android-debug-apk
-          path: packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            packages/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            build-trace/android/
           if-no-files-found: error
+          retention-days: 30
 
   ios-simulator-build:
     runs-on: macos-latest
@@ -139,11 +170,47 @@ jobs:
           bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           xcrun simctl install "$device_id" "$app"
           xcrun simctl launch "$device_id" "$bundle_id"
+      - name: Record iOS build provenance and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          products="packages/mobile/ios/build/Build/Products/Debug-iphonesimulator"
+          app=$(find "$products" -maxdepth 2 -name '*.app' -type d -print -quit)
+          test -n "$app"
+          test -d "$app"
+          mkdir -p build-trace/ios
+          ditto -c -k --sequesterRsrc --keepParent "$app" build-trace/ios/NovaX-iOS-Simulator.app.zip
+          shasum -a 256 build-trace/ios/NovaX-iOS-Simulator.app.zip | tee build-trace/ios/SHA256SUMS.txt
+          stat -f 'APP_ZIP_SIZE_BYTES=%z' build-trace/ios/NovaX-iOS-Simulator.app.zip | tee build-trace/ios/file-sizes.txt
+          find "$app" -maxdepth 3 -print | sort > build-trace/ios/app-structure.txt
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "job=ios-simulator-build"
+            echo "artifact=novax-ios-simulator-app"
+            echo "app_path=$app"
+            echo "bundle_id=$bundle_id"
+            echo "app_zip_sha256=$(shasum -a 256 build-trace/ios/NovaX-iOS-Simulator.app.zip | awk '{print $1}')"
+            echo "app_zip_size_bytes=$(stat -f '%z' build-trace/ios/NovaX-iOS-Simulator.app.zip)"
+            echo "built_at_utc=$(date -u +%FT%TZ)"
+          } | tee build-trace/ios/build-metadata.txt
+          {
+            echo "## iOS Simulator build trace"
+            cat build-trace/ios/build-metadata.txt
+            echo ""
+            cat build-trace/ios/SHA256SUMS.txt
+            cat build-trace/ios/file-sizes.txt
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: novax-ios-simulator-app
-          path: packages/mobile/ios/build/Build/Products/Debug-iphonesimulator/*.app
+          path: |
+            packages/mobile/ios/build/Build/Products/Debug-iphonesimulator/*.app
+            build-trace/ios/
           if-no-files-found: error
+          retention-days: 30
 
   vault-release-remains-closed:
     runs-on: ubuntu-latest
