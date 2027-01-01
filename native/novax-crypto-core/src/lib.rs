@@ -50,7 +50,7 @@ impl Default for NxTransactionReview {
     }
 }
 
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -597,17 +597,16 @@ pub extern "C" fn nx_sign_authorized_transaction(
     _network_id: u32,
     _unsigned_payload: *const u8,
     _unsigned_payload_len: usize,
-    _shield_receipt: *const u8,
-    _shield_receipt_len: usize,
     _out_signed_payload: *mut u8,
     _inout_signed_payload_len: *mut usize,
 ) -> NxStatus {
     if NxChain::try_from(chain).is_err() || _session == 0 || _network_id == 0 ||
         _unsigned_payload.is_null() || _unsigned_payload_len == 0 ||
-        _shield_receipt.is_null() || _shield_receipt_len == 0 ||
         _out_signed_payload.is_null() || _inout_signed_payload_len.is_null() {
         return NxStatus::InvalidArgument;
     }
+    // Signing remains disabled until native transaction parsing and one-time
+    // authorization are integrated. Shield data is not a signer prerequisite.
     NxStatus::NotImplemented
 }
 
@@ -653,7 +652,7 @@ mod tests {
 
     #[test]
     fn abi_version_is_stable_and_complete_runtime_remains_fail_closed() {
-        assert_eq!(nx_core_abi_version(), 4);
+        assert_eq!(nx_core_abi_version(), 5);
         assert_eq!(nx_core_is_available(), 0);
     }
 
@@ -895,13 +894,12 @@ mod tests {
         // The transaction signer must remain fail-closed until parsing,
         // authorization, signing and verification are implemented end-to-end.
         let payload = [1u8];
-        let receipt = [2u8];
         let mut signed = [0u8; 256];
         let mut signed_len = signed.len();
         assert_eq!(
             nx_sign_authorized_transaction(session, NxChain::Ethereum as u32,
                 NX_NETWORK_ETHEREUM_SEPOLIA, payload.as_ptr(), payload.len(),
-                receipt.as_ptr(), receipt.len(), signed.as_mut_ptr(), &mut signed_len),
+                signed.as_mut_ptr(), &mut signed_len),
             NxStatus::NotImplemented
         );
         signed.zeroize();
