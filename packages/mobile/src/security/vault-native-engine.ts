@@ -16,12 +16,11 @@ function assertSessionId(value:string):void{
  if(typeof value!=='string'||value.length<16||value.length>256)throw new Error('Invalid native Vault session identifier')
 }
 function assertDescriptor(d:VaultPublicDescriptor):void{
- if(!d||d.scheme!=='NOVAX-NXMS-2'||d.version!==2||d.wordlistId!=='novax-nxms2-en-2048-v2'||
+ if(!d||d.scheme!=='NOVAX-NXMS-2'||d.version!==2||d.wordlistId!=='novax-nxms2-en-2048-v3'||
   !/^[a-f0-9]{32}$/.test(d.shareSetId)||!/^[a-f0-9]{64}$/.test(d.rootCommitment)||
   !Number.isSafeInteger(d.threshold)||!Number.isSafeInteger(d.totalShares)||d.threshold<2||
   d.totalShares<d.threshold||d.totalShares>255||!Number.isSafeInteger(d.shareIndex)||
-  d.shareIndex<1||d.shareIndex>255||d.byteLength!==33||
-  !Number.isSafeInteger(d.wordCount)||d.wordCount<8||d.wordCount>41){
+  d.shareIndex<1||d.shareIndex>255||d.byteLength!==56||d.wordCount!==41){
   throw new Error('Native Vault returned an invalid public share descriptor')
  }
 }
