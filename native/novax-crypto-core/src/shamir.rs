@@ -56,6 +56,17 @@ pub struct VaultShare {
 }
 
 impl VaultShare {
+    /// Construct a share only after a validated NXMS frame has been decoded.
+    pub fn from_frame(frame: &crate::nxms_frame::NxmsV2ShareFrame) -> Self {
+        Self {
+            threshold: frame.threshold,
+            total_shares: frame.total_shares,
+            coordinate: frame.coordinate,
+            value: frame.share,
+            commitment: frame.commitment,
+        }
+    }
+
     pub fn threshold(&self) -> u8 { self.threshold }
     pub fn total_shares(&self) -> u8 { self.total_shares }
     pub fn coordinate(&self) -> u8 { self.coordinate }
