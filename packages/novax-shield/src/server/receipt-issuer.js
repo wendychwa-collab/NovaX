@@ -48,10 +48,14 @@ export function canonicalReceiptBytes(receipt) {
  * private key. nonceStore.consume must be atomic and durable in production.
  */
 export async function issueShieldReceipt({ assessment, transaction, issuer, keyId, signer, nonceStore, clock = () => Date.now() }) {
-  if (!assessment || assessment.status !== 'complete' || assessment.decision === 'block' ||
+  if (!assessment || assessment.status !== 'complete' || !['allow', 'warn'].includes(assessment.decision) ||
+      !['info', 'low', 'medium'].includes(assessment.severity) ||
       assessment.networkStatus !== 'verified' || assessment.recipientRisk !== 'clear' ||
       assessment.simulationStatus !== 'success' ||
-      !['verified', 'not-applicable'].includes(assessment.contractStatus)) {
+      !['verified', 'not-applicable'].includes(assessment.contractStatus) ||
+      !HEX_32.test(String(assessment.transactionDigest ?? '')) ||
+      assessment.chain !== transaction?.chain || assessment.networkId !== transaction?.networkId ||
+      assessment.account !== transaction?.account) {
     throw new Error('assessment_not_signable')
   }
   if (!signer || typeof signer.sign !== 'function' || signer.algorithm !== 'Ed25519') {
@@ -67,9 +71,9 @@ export async function issueShieldReceipt({ assessment, transaction, issuer, keyI
     keyId: requiredString(keyId, 'key_id'),
     assessmentId: requiredString(assessment.assessmentId, 'assessment_id'),
     nonce: requiredString(transaction.nonce, 'nonce', 128),
-    chain: requiredString(transaction.chain, 'chain', 32),
-    networkId: requiredString(transaction.networkId, 'network_id', 128),
-    account: requiredString(transaction.account, 'account', 128),
+    chain: requiredString(assessment.chain, 'chain', 32),
+    networkId: requiredString(assessment.networkId, 'network_id', 128),
+    account: requiredString(assessment.account, 'account', 128),
     transactionDigest: requiredString(assessment.transactionDigest, 'transaction_digest', 64).toLowerCase(),
     decision: assessment.decision,
     severity: assessment.severity,
