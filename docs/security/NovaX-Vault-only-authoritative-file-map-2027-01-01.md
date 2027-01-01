@@ -28,8 +28,7 @@ The duplicate standalone `docs/security/NXMS-1-wordlist.csv` copy has been remov
 
 ## Historical/superseded design notes
 
-- `NovaX-NXMS-V2-self-contained-share-frame-proposal-2027-01-01.md` is superseded by the authoritative 41-word baseline.
-- `NovaX-NXMS-V2-share-phrase-capacity-decision-2027-01-01.md` is superseded for the final product decision; its bit-budget analysis is historical.
+- The superseded `NovaX-NXMS-V2-self-contained-share-frame-proposal-2027-01-01.md` and `NovaX-NXMS-V2-share-phrase-capacity-decision-2027-01-01.md` files were removed after their useful constraints were consolidated into the authoritative baseline.
 - `NXMS-1.md`, `NXMS-1-cross-device-recovery.md`, and `NXMS-1-dictionary-quality-audit.md` describe legacy NXMS-1, not the current issuance format.
 - Older dated Vault execution/status plans are historical evidence only. If a statement conflicts with Issue #15 or the authoritative baseline, the newer authority wins.
 
