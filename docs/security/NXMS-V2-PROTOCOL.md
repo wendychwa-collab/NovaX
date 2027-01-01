@@ -58,6 +58,14 @@ The commitment is the first 16 bytes of SHA-256(preimage). Comparison must be co
 
 The currently checked-in candidate list must pass all dictionary invariants and its committed index KATs before this ID is considered release-approved: exactly 2048 unique entries, fixed seven-character shape, required pairwise confusion-distance test, and full index round-trip.
 
+### 4.1 Non-secret dictionary descriptor
+
+The 41-word payload does not contain enough spare bits to identify an arbitrary dictionary generation. Therefore every backup/display record MUST carry a separate, non-secret format descriptor immediately adjacent to the 41 words:
+
+`NXMS2/novax-nxms2-en-2048-v3`
+
+This descriptor is metadata, not an additional recovery secret and not one of the 41 mnemonic words. Native UI must display it with every share and include it in backup instructions. Recovery must require the exact descriptor or an explicit user selection of a supported legacy dictionary ID. It must never guess, silently fall back, or try multiple dictionaries and accept the first parse. A backup containing only 41 words without its descriptor requires the user to select the original dictionary version before decoding.
+
 ## 5. Share creation and recovery
 
 - Generate a fresh 32-byte root using the operating-system CSPRNG. Any RNG failure aborts and wipes temporary buffers.
