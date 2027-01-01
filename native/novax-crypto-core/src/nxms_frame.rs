@@ -6,6 +6,9 @@
 //! platform packaging layer and MUST be selected by an explicit version ID.
 //! No secret operation is enabled by this codec alone.
 
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
+
 pub const NXMS_V2_FRAME_BYTES: usize = 56;
 pub const NXMS_V2_WORD_BITS: usize = 11;
 pub const NXMS_V2_WORD_COUNT: usize = 41;
