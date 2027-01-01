@@ -8,7 +8,12 @@ export type VaultUnsignedTransactionBuildRequest=
  |(BuildBase&Readonly<{chain:'bitcoin';inputs:readonly Readonly<{txid:string;vout:number;valueSats:string;address:string}>[];outputs:readonly Readonly<{address:string;valueSats:string}>[];feeRateSatPerVbyte:string;changeAddress?:string}>)
  |(BuildBase&Readonly<{chain:'solana';toAddress:string;lamports:string;recentBlockhash:string}>)
 export type VaultPublicAccount=Readonly<{chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;address:string}>
-export type VaultUnsignedTransaction=Readonly<{chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;payloadKind:'evm-transaction'|'tron-transaction'|'bitcoin-psbt'|'solana-transaction';unsignedPayloadBase64:string}>
+type VaultUnsignedTransactionBase=Readonly<{network:VaultNetwork;networkId:VaultNetworkId;unsignedPayloadBase64:string}>
+export type VaultUnsignedTransaction=
+ |(VaultUnsignedTransactionBase&Readonly<{chain:'ethereum'|'bnb';payloadKind:'evm-transaction'}>)
+ |(VaultUnsignedTransactionBase&Readonly<{chain:'tron';payloadKind:'tron-transaction'}>)
+ |(VaultUnsignedTransactionBase&Readonly<{chain:'bitcoin';payloadKind:'bitcoin-psbt'}>)
+ |(VaultUnsignedTransactionBase&Readonly<{chain:'solana';payloadKind:'solana-transaction'}>)
 const allowedKeys:Readonly<Record<VaultChain,readonly string[]>>=Object.freeze({
  ethereum:['chain','network','networkId','fromAddress','toAddress','valueAtomicUnits','dataHex'],
  bnb:['chain','network','networkId','fromAddress','toAddress','valueAtomicUnits','dataHex'],
