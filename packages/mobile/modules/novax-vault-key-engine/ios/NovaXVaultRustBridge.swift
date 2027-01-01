@@ -1,9 +1,32 @@
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Private Swift bridge to the shared Rust C ABI. Never expose phrase bytes to
 /// React Native/JavaScript. Native Vault UI owns display, masking and disposal.
 enum NovaXVaultRustBridge {
+  // Register once when the native Vault bridge is first used. Losing app
+  // activity locks every in-memory Vault session; re-entry requires original shares.
+  private static let lifecycleObserver: NSObjectProtocol? = {
+    #if canImport(UIKit)
+    return NotificationCenter.default.addObserver(
+      forName: UIApplication.willResignActiveNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      _ = nx_sessions_lock_all()
+    }
+    #else
+    return nil
+    #endif
+  }()
+
+  private static func installLifecycleObserver() {
+    _ = lifecycleObserver
+  }
   static func createShares(threshold: UInt8, totalShares: UInt8) throws -> UInt64 {
+    installLifecycleObserver()
     var session: UInt64 = 0
     let status = nx_vault_create_shamir_v2(threshold, totalShares, &session)
     guard status == NX_STATUS_OK, session != 0 else {
@@ -26,6 +49,7 @@ enum NovaXVaultRustBridge {
   }
 
   static func restoreOriginalShares(_ phrases: [Data]) throws -> UInt64 {
+    installLifecycleObserver()
     guard phrases.count >= 2, phrases.count <= 255,
           phrases.allSatisfy({ $0.count == 327 }) else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(NX_STATUS_INVALID_ARGUMENT.rawValue))
