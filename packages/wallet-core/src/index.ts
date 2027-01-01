@@ -1,6 +1,7 @@
 /**
- * NovaX WDK integration boundary.
- * Never pass a production recovery phrase through server-side code.
+ * NovaX Vault-only public-chain boundary.
+ * This interface carries public chain data and unsigned/signed transaction
+ * artifacts only. It never accepts mnemonic, seed, root or private-key input.
  */
 export type NovaXChain = "ethereum" | "bnb" | "tron" | "bitcoin" | "solana";
 export type RuntimeNetwork = "testnet";
@@ -10,21 +11,23 @@ export interface ChainRuntimeConfig {
   rpcUrl: string;
 }
 
-export interface WalletRuntimeConfig {
+export interface PublicChainRuntimeConfig {
   chains: Partial<Record<NovaXChain, ChainRuntimeConfig>>;
 }
 
-export interface WalletRuntime {
+export interface NovaXPublicChainRuntime {
   readonly configuredChains: readonly NovaXChain[];
-  dispose(): void;
+  getBalance(chain: NovaXChain, address: string): Promise<bigint>;
+  getTokenBalance(chain: NovaXChain, address: string, tokenAddress: string): Promise<bigint>;
+  quoteTransaction(chain: NovaXChain, unsignedTransaction: unknown): Promise<{ fee: bigint; [key: string]: unknown }>;
+  buildUnsignedTransaction(chain: NovaXChain, intent: unknown): Promise<Uint8Array>;
+  broadcastAuthorizedArtifact(chain: NovaXChain, signedTransaction: Uint8Array): Promise<{ hash: string }>;
+  getTransaction(chain: NovaXChain, hash: string): Promise<unknown>;
+  waitForTransaction(chain: NovaXChain, hash: string, options?: unknown): Promise<unknown>;
+  getTransfers(chain: NovaXChain, address: string, options?: unknown): Promise<unknown>;
 }
 
-/**
- * This deliberately remains an adapter contract until WDK runtime behaviour
- * is exercised in each supported client. It prevents accidental claims that
- * browser/mobile key storage has already been implemented.
- */
-export function validateRuntimeConfig(config: WalletRuntimeConfig): void {
+export function validatePublicChainRuntimeConfig(config: PublicChainRuntimeConfig): void {
   for (const [chain, value] of Object.entries(config.chains)) {
     if (!value) continue;
     if (value.network !== "testnet") {
@@ -34,21 +37,4 @@ export function validateRuntimeConfig(config: WalletRuntimeConfig): void {
       throw new Error(`RPC URL must use HTTPS: ${chain}`);
     }
   }
-}
-
-
-/** Chain-neutral operations exposed by the WDK runtime. Monetary values stay bigint. */
-export interface NovaXWalletRuntime {
-  readonly configuredChains: readonly NovaXChain[];
-  getAddress(chain: NovaXChain, index?: number): Promise<string>;
-  getBalance(chain: NovaXChain, index?: number): Promise<bigint>;
-  getTokenBalance(chain: NovaXChain, tokenAddress: string, index?: number): Promise<bigint>;
-  quoteSendTransaction(chain: NovaXChain, transaction: unknown, index?: number): Promise<{ fee: bigint; [key: string]: unknown }>;
-  quoteTokenTransfer(chain: NovaXChain, options: unknown, index?: number): Promise<{ fee: bigint; [key: string]: unknown }>;
-  sendTransaction(chain: NovaXChain, transaction: unknown, index?: number): Promise<{ hash: string; fee: bigint; [key: string]: unknown }>;
-  sendTokenTransfer(chain: NovaXChain, options: unknown, index?: number): Promise<{ hash: string; fee: bigint; [key: string]: unknown }>;
-  getTransaction(chain: NovaXChain, hash: string, index?: number): Promise<unknown>;
-  waitForTransaction(chain: NovaXChain, hash: string, options?: unknown, index?: number): Promise<unknown>;
-  getTransfers(chain: NovaXChain, options?: unknown, index?: number): Promise<unknown>;
-  dispose(): void;
 }
