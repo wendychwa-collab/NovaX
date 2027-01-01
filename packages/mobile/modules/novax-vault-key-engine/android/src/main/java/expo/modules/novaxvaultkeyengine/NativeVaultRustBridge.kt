@@ -1,0 +1,19 @@
+package expo.modules.novaxvaultkeyengine
+
+/**
+ * Private Android-native bridge to the shared Rust C ABI.
+ *
+ * This object is intentionally not exported through Expo AsyncFunction or the
+ * React Native bridge. Only native Vault UI code may call it. The public Expo
+ * module remains fail-closed until all cross-platform release gates pass.
+ */
+internal object NativeVaultRustBridge {
+  init {
+    System.loadLibrary("novax_vault_jni")
+  }
+
+  external fun createShares(threshold: Int, totalShares: Int): Long
+  external fun copySharePhrase(session: Long, coordinate: Int): ByteArray
+  external fun restoreOriginalShares(phrases: Array<String>): Long
+  external fun disposeSession(session: Long): Boolean
+}
