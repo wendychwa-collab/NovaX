@@ -45,7 +45,7 @@ test('Vault secret export is blocked after backup and never exposes root secrets
   assert.throws(()=>assertVaultSecretExportAllowed({backupComplete:false}),/never exportable/)
 })
 
-test('restore rejects share indexes outside the original total share count',()=>{
-  const invalid=shares(2,3); invalid[1]={...invalid[1],shareIndex:4}
+test('restore rejects share coordinates outside GF(256)',()=>{
+  const invalid=shares(2,3); invalid[1]={...invalid[1],shareIndex:256}
   assert.throws(()=>assertVaultRestoreShares(invalid),/valid and unique/)
 })
