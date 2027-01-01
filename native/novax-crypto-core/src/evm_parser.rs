@@ -347,7 +347,7 @@ pub(crate) fn parse_signed_eip1559(
     compact[32 - r.len()..32].copy_from_slice(r);
     compact[64 - s.len()..].copy_from_slice(s);
     let signature_value = Signature::from_slice(&compact).map_err(|_| EvmParseError::InvalidField)?;
-    let digest = *parsed.facts().protocol_digest.as_ref();
+    let digest = parsed.facts().protocol_digest;
     let recovery_id = RecoveryId::new(parity == 1, false);
     let recovered = VerifyingKey::recover_from_prehash(&digest, &signature_value, recovery_id)
         .map_err(|_| EvmParseError::InvalidField)?;
