@@ -58,3 +58,19 @@ The Master Secret is a critical root secret. It is never displayed, copied, expo
 - Tests must prove no Master Secret getter/export/display path exists, no secret appears in debug/serialization/error/log output, FFI responses contain no secret bytes, handles expire/invalidate correctly, and owned buffers are wiped on injected failure paths.
 
 These are design requirements only. They are **not evidence that the implementation, FFI boundary, or memory-clearing tests already exist or have passed**.
+
+
+## Mandatory offline secret-domain / no-network rule
+
+The SLIP-0039 secret domain is **network-isolated by design**. The Master Secret, mnemonic-generation/recovery engine, and local mnemonic/share vault must never be connected to the network or exposed to network-capable components.
+
+- SLIP-0039 share generation, mnemonic encoding/decoding, share validation, threshold recovery, EMS decryption, Master Secret handling, Vault-root initialization, and private-key derivation must execute locally inside the native Rust security boundary without network access.
+- The secret domain must not open or use sockets, DNS, HTTP(S), WebSocket, RPC, remote procedure calls, cloud APIs, remote storage, network file systems, telemetry, analytics, crash-upload, or any other network transport. No secret-domain module may import or call a network client.
+- Do not transmit Master Secret, EMS, shares, mnemonic words, share metadata that could identify a backup, Passphrase material, Vault root, private keys, or intermediate secret values to any server, peer, remote service, or network-connected process.
+- Keep public-chain networking in a separate, least-privilege subsystem. It may receive only the minimum public information needed for chain queries/broadcast (for example public addresses and already-authorized signed transactions); it must never receive secrets or call into secret memory to extract them.
+- Displaying or entering share mnemonics is permitted only through a local trusted UI boundary with explicit, narrow native interfaces. This local UI handoff is not permission to log, persist in general app storage, copy to clipboard by default, synchronize, back up to cloud, or send the words over a network.
+- Enforce the boundary technically, not only by policy: separate module/process capability where feasible, deny network permissions/capabilities to the secret component, prohibit network dependencies in its dependency graph, and add static dependency checks plus runtime tests that fail if network APIs are reached.
+- Verify with instrumentation that creation, backup display, recovery, Master Secret reconstruction, and key derivation succeed with networking disabled and produce zero outbound network events. Include negative tests for attempted socket, DNS, RPC, telemetry, crash-report, and cloud-sync access.
+- This rule does not require the entire NovaX application to be offline: public blockchain data and broadcasting may use a separate network-enabled component under the transaction authorization boundary. The secret domain itself remains offline and cannot be bridged to that network component with secret material.
+
+This is a mandatory architecture and acceptance requirement, not a claim that the current scaffold already enforces it.
