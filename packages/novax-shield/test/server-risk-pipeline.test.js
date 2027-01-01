@@ -24,35 +24,41 @@ test('server Shield pipeline hashes exact bytes and returns a digest-bound asses
   assert.equal(result.networkStatus, 'verified')
 })
 
-test('missing provider and mismatched network fail closed', async () => {
-  assert.equal((await assessShieldTransaction(input, {})).decision, 'block')
+test('missing provider and mismatched network return digest-bound critical advisories', async () => {
+  assert.equal((await assessShieldTransaction(input, {})).decision, 'warn')
   const mismatch = await assessShieldTransaction(input, providers({
     verifyNetwork: async () => ({ status: 'verified', networkId: 'eip155:1' })
   }))
-  assert.equal(mismatch.decision, 'block')
+  assert.equal(mismatch.decision, 'warn')
+  assert.equal(mismatch.networkStatus, 'mismatch')
+  assert.equal(mismatch.transactionDigest, digest)
 })
 
-test('parser digest mismatch and flagged recipient fail closed', async () => {
+test('parser digest mismatch and flagged recipient remain advisory-only', async () => {
   const parseMismatch = await assessShieldTransaction(input, providers({
     parseTransaction: async () => ({ chain: input.chain, networkId: input.networkId, transactionDigest: 'f'.repeat(64), decoded: true, operation: 'ethereum_transfer', to: '0x1' })
   }))
-  assert.equal(parseMismatch.decision, 'block')
+  assert.equal(parseMismatch.decision, 'warn')
+  assert.equal(parseMismatch.transactionDigest, digest)
   const flagged = await assessShieldTransaction(input, providers({
     assessRecipient: async () => ({ status: 'flagged' })
   }))
-  assert.equal(flagged.decision, 'block')
+  assert.equal(flagged.decision, 'warn')
+  assert.equal(flagged.recipientRisk, 'flagged')
 })
 
-test('unknown contracts and failed simulations fail closed', async () => {
+test('unknown contracts and failed simulations remain advisory-only', async () => {
   const contract = await assessShieldTransaction(input, providers({
     parseTransaction: async context => ({ chain: input.chain, networkId: input.networkId, transactionDigest: context.transactionDigest, decoded: true, operation: 'approval', to: '0x2' }),
     resolveContract: async () => ({ status: 'unknown' })
   }))
-  assert.equal(contract.decision, 'block')
+  assert.equal(contract.decision, 'warn')
+  assert.equal(contract.contractStatus, 'unknown')
   const simulation = await assessShieldTransaction(input, providers({
     simulateTransaction: async () => ({ status: 'reverted', transactionDigest: digest })
   }))
-  assert.equal(simulation.decision, 'block')
+  assert.equal(simulation.decision, 'warn')
+  assert.equal(simulation.simulationStatus, 'reverted')
 })
 
 test('malformed payload is rejected before any provider is called', async () => {
