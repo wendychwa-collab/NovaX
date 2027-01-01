@@ -83,29 +83,57 @@ function assessmentAdvisory(assessment){
  * signer/broadcaster. Cryptographic integrity, account authorization, chain validation and
  * signer policy must be enforced independently by that trusted execution boundary.
  */
+const ADVISORY_TIMEOUT_MS=1200
+async function settleAdvisoryWithin(promise){
+ let timer
+ const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve({timedOut:true}),ADVISORY_TIMEOUT_MS)})
+ try{
+  return await Promise.race([
+   Promise.resolve(promise).then(value=>({value}),error=>({error})),
+   timeout
+  ])
+ }finally{clearTimeout(timer)}
+}
+/**
+ * Risk analysis and its UI are best-effort only. A stalled risk service or warning
+ * callback must never hold up a user-authorized transfer. The trusted signer remains
+ * responsible for cryptographic integrity, account authorization and chain validity.
+ */
 export async function executeWithShield({intent,assessRisk,verifyReceipt,onWarning,confirm,execute}){
  if(typeof execute!=='function')throw new Error('A transaction execution callback is required')
  const structural=evaluateTransaction(intent)
  let assessment=null
  let result=structural
  if(typeof assessRisk==='function'){
-  try{
-   assessment=await assessRisk({intent,structural})
-   result=assessmentAdvisory(assessment)
-   if(validAssessment(assessment)&&typeof verifyReceipt==='function'){
-    let receiptValid=false
-    try{receiptValid=await verifyReceipt({assessment,intent})===true}catch{}
-    if(!receiptValid)result=warn('shield_receipt_signature_invalid_or_unverified',ShieldSeverity.HIGH)
-   }else if(validAssessment(assessment)){
-    result=warn('shield_receipt_verifier_not_connected',ShieldSeverity.HIGH)
+  const check=settleAdvisoryWithin((async()=>{
+   const candidate=await assessRisk({intent,structural})
+   let advisory=assessmentAdvisory(candidate)
+   if(validAssessment(candidate)){
+    if(typeof verifyReceipt!=='function'){
+     advisory=warn('shield_receipt_verifier_not_connected',ShieldSeverity.HIGH)
+    }else{
+     let receiptValid=false
+     try{receiptValid=await verifyReceipt({assessment:candidate,intent})===true}catch{}
+     if(!receiptValid)advisory=warn('shield_receipt_signature_invalid_or_unverified',ShieldSeverity.HIGH)
+    }
    }
-  }catch{result=warn('risk_assessment_failed',ShieldSeverity.HIGH)}
+   return {assessment:candidate,result:advisory}
+  })())
+  const settled=await check
+  if(settled.timedOut){
+   result=warn('risk_assessment_timed_out',ShieldSeverity.HIGH)
+  }else if(settled.error){
+   result=warn('risk_assessment_failed',ShieldSeverity.HIGH)
+  }else{
+   assessment=settled.value.assessment
+   result=settled.value.result
+  }
  }else{
   result=warn('risk_engine_not_connected',ShieldSeverity.HIGH)
  }
  const notify=onWarning||confirm
  if(typeof notify==='function'){
-  try{await notify({intent,result,assessment})}catch{/* advisory UI failure must not veto execution */}
+  try{Promise.resolve(notify({intent,result,assessment})).catch(()=>{})}catch{}
  }
  return execute({assessment,result})
 }
