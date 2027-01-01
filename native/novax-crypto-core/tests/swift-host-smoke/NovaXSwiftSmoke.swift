@@ -12,8 +12,13 @@ struct NovaXSwiftSmoke {
           bitcoin.hasPrefix("tb1q"), solana.count >= 32, solana.count <= 44 else {
       fatalError("Scheme A five-chain address derivation mismatch")
     }
-    let first = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
-    guard first.count == 327 else { fatalError("Rust first phrase export returned an invalid size") }
+    var sharePhrases = [
+      try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1),
+      try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 2)
+    ]
+    guard sharePhrases.allSatisfy({ $0.count == 327 }) else {
+      fatalError("Rust phrase export returned an invalid size")
+    }
     try NovaXVaultRustBridge.acknowledgeShareBackup(session: original, coordinate: 1)
     do {
       _ = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
@@ -21,9 +26,10 @@ struct NovaXSwiftSmoke {
     } catch let error as NSError {
       guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
     }
-    let second = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 2)
-    guard second.count == 327 else { fatalError("Rust second phrase export returned an invalid size") }
-    let restored = try NovaXVaultRustBridge.restoreOriginalShares([first, second])
+    let restored = try NovaXVaultRustBridge.restoreOriginalShares(&sharePhrases)
+    guard sharePhrases.allSatisfy({ $0.allSatisfy({ $0 == 0 }) }) else {
+      fatalError("Swift restore phrase buffers were not zeroized")
+    }
     try NovaXVaultRustBridge.dispose(session: original)
     try NovaXVaultRustBridge.dispose(session: restored)
     do {
