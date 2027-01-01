@@ -333,7 +333,7 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
-    let words = match nxms_dictionary::encode_phrase(&bytes) {
+    let mut words = match nxms_dictionary::encode_phrase(&bytes) {
         Ok(value) => value,
         Err(_) => { bytes.zeroize(); return NxStatus::InternalError; },
     };
@@ -349,6 +349,9 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         phrase[offset..offset + bytes.len()].copy_from_slice(bytes);
         offset += bytes.len();
     }
+    // Clear the temporary dictionary-reference sequence: its pointer pattern
+    // encodes the share even though the dictionary strings themselves are public.
+    words.fill("");
     if offset != REQUIRED { phrase.zeroize(); return NxStatus::InternalError; }
     // SAFETY: caller provides a writable buffer of at least REQUIRED bytes.
     unsafe {
