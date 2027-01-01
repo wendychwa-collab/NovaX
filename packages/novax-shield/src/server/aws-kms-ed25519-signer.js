@@ -18,7 +18,7 @@ export function createAwsKmsEd25519Signer({ kmsClient, SignCommand, keyArn }) {
     async sign({ keyId, algorithm, message }) {
       if (keyId !== keyArn || algorithm !== 'Ed25519' ||
           !(message instanceof Uint8Array) || message.length < 1 ||
-          message.length > 65_536) {
+          message.length > 4_096) {
         throw new Error('aws_kms_sign_request_invalid')
       }
       const result = await kmsClient.send(new SignCommand({
