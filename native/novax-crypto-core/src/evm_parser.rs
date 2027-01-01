@@ -138,15 +138,6 @@ fn encode_rlp_bytes(value: &[u8], out: &mut Vec<u8>) {
     if value.len()==1 && value[0]<0x80 { out.push(value[0]); }
     else { encode_length(0x80,0xb7,value.len(),out); out.extend_from_slice(value); }
 }
-fn encode_rlp_list(items: &[&[u8]]) -> Vec<u8> {
-    let mut payload=Vec::new();
-    for item in items { encode_rlp_bytes(item,&mut payload); }
-    let mut out=Vec::new();
-    encode_length(0xc0,0xf7,payload.len(),&mut out);
-    out.extend_from_slice(&payload);
-    out
-}
-
 /// Parse a canonical unsigned type-2 EIP-1559 transaction. `expected_chain_id`
 /// is 11155111 for Sepolia or 97 for BNB testnet. Signed and unsupported
 /// transaction envelopes are rejected rather than guessed.
