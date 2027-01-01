@@ -8,6 +8,7 @@
 
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+use zeroize::Zeroize;
 
 pub const NXMS_V2_FRAME_BYTES: usize = 56;
 pub const NXMS_V2_WORD_BITS: usize = 11;
@@ -40,7 +41,7 @@ pub enum FrameError {
 }
 
 impl NxmsV2ShareFrame {
-    pub fn to_bytes(self) -> Result<[u8; NXMS_V2_FRAME_BYTES], FrameError> {
+    pub fn to_bytes(mut self) -> Result<[u8; NXMS_V2_FRAME_BYTES], FrameError> {
         self.validate()?;
         let mut out = [0u8; NXMS_V2_FRAME_BYTES];
         out[0] = self.revision;
@@ -51,6 +52,7 @@ impl NxmsV2ShareFrame {
         out[36..52].copy_from_slice(&self.commitment);
         let digest = Sha256::digest(&out[..52]);
         out[52..56].copy_from_slice(&digest[..4]);
+        self.share.zeroize();
         Ok(out)
     }
 
@@ -67,6 +69,7 @@ impl NxmsV2ShareFrame {
             share,
             commitment,
         };
+        share.zeroize();
         frame.validate()?;
         let digest = Sha256::digest(&bytes[..52]);
         if !bool::from(digest[..4].ct_eq(&bytes[52..56])) {
