@@ -14,6 +14,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  independent-five-chain-kat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install independent Ed25519 reference backend
+        run: python -m pip install --disable-pip-version-check cryptography==44.0.2
+      - name: Recompute fixed-root five-chain addresses independently
+        run: python tools/independent-kat/novax_scheme_a_reference.py
+
   android-rust:
     runs-on: ubuntu-latest
     steps:
