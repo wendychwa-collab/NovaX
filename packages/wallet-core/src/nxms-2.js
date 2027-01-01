@@ -9,6 +9,8 @@ export const NXMS_2_WORDLIST_ID = 'novax-nxms2-en-2048-v2'
 export const NXMS_2_WORDLIST_SHA256 = '8e85da62a38e85585b0b5e674036709f90c7db788243686d7ed8a074c54eb954'
 const CHECKSUM_BYTES = 4
 const WORDS = NXMS_1_WORDLIST
+const actualWordlistFingerprint = bytesToHex(sha256(new TextEncoder().encode(WORDS.join('\n') + '\n')))
+if (actualWordlistFingerprint !== NXMS_2_WORDLIST_SHA256) throw new Error('NXMS-2 dictionary fingerprint mismatch')
 const indexByWord = new Map(WORDS.map((word, index) => [word, index]))
 
 function bytesToIndices(bytes) {
