@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { MobileScreen } from '../../src/components/MobileScreen'
 import { MobileNavigation } from '../../src/components/MobileNavigation'
 import { NovaXTheme as T } from '../../src/theme/tokens'
@@ -93,7 +93,7 @@ const s = StyleSheet.create({
   addressBlock: { borderTopWidth: 1, borderTopColor: T.color.border, marginTop: 14, paddingTop: 13 },
   addressLabel: { color: T.color.textMuted, fontSize: 11, marginBottom: 6 },
   chainId: { color: T.color.textMuted, fontSize: 10, marginTop: 12 },
-  actionRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
+  tokenCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.color.surface, borderColor: T.color.border, borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 9 },\n  tokenMeta: { flex: 1 },\n  tokenName: { color: T.color.text, fontSize: 13, fontWeight: '800', marginBottom: 4 },\n  tokenSub: { color: T.color.textMuted, fontSize: 10, lineHeight: 15 },\n  contractAddress: { color: T.color.brandStrong, fontSize: 10, lineHeight: 16, marginTop: 6 },\n  mainnetWarning: { color: T.color.warning, fontSize: 10, lineHeight: 15, marginTop: 5 },\n  tokenArrow: { color: T.color.brandStrong, fontSize: 24, paddingLeft: 8 },\n  actionRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
   actionButton: { flex: 1, minHeight: 94, borderRadius: 17, backgroundColor: T.color.surface, borderWidth: 1, borderColor: T.color.border, padding: 14, alignItems: 'center', justifyContent: 'center' },
   actionSelected: { backgroundColor: '#1b2b3d', borderColor: T.color.brand },
   actionIcon: { color: T.color.brandStrong, fontSize: 24, fontWeight: '700', marginBottom: 3 },
