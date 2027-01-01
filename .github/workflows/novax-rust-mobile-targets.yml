@@ -55,6 +55,23 @@ jobs:
           test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
       - name: Build Rust core for Android arm64 and x86_64
         run: bash scripts/build-novax-android-rust.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.0"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked mobile workspace dependencies
+        run: npm ci
+      - name: Generate the Android native project without building an app
+        working-directory: packages/mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Compile the real Expo Kotlin module
+        working-directory: packages/mobile/android
+        run: ./gradlew :novax-vault-key-engine:compileDebugKotlin --no-daemon
       - name: Run Vault protocol, Shamir, lifecycle and derivation tests
         run: cargo test --locked --manifest-path native/novax-crypto-core/Cargo.toml
       - name: Build host Rust C ABI for JNI runtime smoke test
