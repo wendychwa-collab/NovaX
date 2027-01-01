@@ -45,6 +45,12 @@ public final class NovaXJniSmoke {
       throw new AssertionError("Rust second phrase export failed");
     long restored = bridge.restoreOriginalShares(new byte[][] { first, second });
     if (restored == 0) throw new AssertionError("Rust phrase restore failed");
+    if (!eth.equals(bridge.deriveAddress(restored, 1, 1, 0)) ||
+        !bnb.equals(bridge.deriveAddress(restored, 2, 2, 0)) ||
+        !tron.equals(bridge.deriveAddress(restored, 3, 3, 0)) ||
+        !bitcoin.equals(bridge.deriveAddress(restored, 4, 4, 0)) ||
+        !solana.equals(bridge.deriveAddress(restored, 5, 5, 0)))
+      throw new AssertionError("Five-chain addresses changed after Vault recovery");
     if (!allZero(first) || !allZero(second))
       throw new AssertionError("JNI did not clear caller-owned phrase arrays");
     if (!bridge.disposeSession(original) || !bridge.disposeSession(restored))
