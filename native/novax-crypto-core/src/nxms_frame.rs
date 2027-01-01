@@ -133,6 +133,12 @@ mod tests {
         let frame = sample_frame();
         let words = encode_41_words(&frame);
         assert_eq!(words.len(), 41);
+        assert_eq!(words, [
+            16, 128, 1538, 179, 42, 1514, 1016, 1257, 113, 1238,
+            251, 556, 1014, 68, 1739, 896, 1326, 699, 1576, 917,
+            1857, 1699, 446, 535, 483, 97, 1367, 1295, 653, 253,
+            1169, 430, 1695, 1543, 644, 1656, 1624, 1883, 1892, 69, 848
+        ]);
         assert_eq!(decode_41_words(&words).unwrap(), frame);
         assert_eq!(words[40] & 0b111, 0);
     }
