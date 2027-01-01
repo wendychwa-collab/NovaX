@@ -1,7 +1,7 @@
 # NXMS V2 fixed-frame word-count constraint
 
 Date: 2027-01-01
-Status: engineering constraint documented; product rule reconciliation remains a release blocker
+Status: fixed-frame 41-word profile selected; product rule is now authoritative
 
 ## Fixed frame arithmetic
 
@@ -25,12 +25,13 @@ A requirement that each complete share phrase may contain anywhere from 8 throug
 
 No implementation may silently truncate the frame, omit commitment bytes, weaken the commitment, or pad a shorter phrase and claim it is equivalent.
 
-## Safe options requiring an explicit product decision
+## Product decision — fixed 41-word profile selected
 
-1. **Fixed-frame profile:** exactly 41 words per share. This preserves the current Rust frame and simple one-share-per-page flow.
-2. **Variable-length profile:** redesign the frame/encoding so each phrase can be 8–41 words, with a precisely specified minimum payload and share metadata. This will likely require a versioned protocol and additional frames for information that does not fit in one phrase.
+The selected product profile is **exactly 41 words per complete share**. The 56-byte frame remains unchanged. The earlier 8–30-word legacy phrase format is decode-only and must never issue new shares. No variable-length 8–41-word profile is part of NXMS V2 fixed-frame issuance.
 
-Until the choice is explicit, the Rust codec remains a low-level 41-word fixed-frame codec only. No production NXMS V2 phrase issuance is enabled. Legacy NXMS decoders remain separate for recovery compatibility.
+This decision resolves the word-count ambiguity only. It does not by itself enable production phrase issuance: the NXMS V2 dictionary, dictionary/version identifiers, canonical word-index mapping, cross-platform codec tests, and native Vault release gates must still pass before issuance is enabled.
+
+Legacy NXMS decoders remain separate and read-only for recovery compatibility.
 
 ## Required tests after decision
 
