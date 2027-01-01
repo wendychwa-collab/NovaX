@@ -50,7 +50,7 @@ export type VaultSignedArtifact=Readonly<{
 export interface NativeVaultKeyEngine {
  beginCreateShares(input:Readonly<{threshold:number;totalShares:number}>):Promise<Readonly<{sessionId:string;shareSetId:string}>>
  getNextShare(input:Readonly<{sessionId:string}>):Promise<NativeVaultShareView|null>
- finalizeCreateShares(input:Readonly<{sessionId:string;confirmedShareIndexes:readonly number[]}>):Promise<void>
+ finalizeCreateShares(input:Readonly<{sessionId:string;totalShares:number;confirmedShareIndexes:readonly number[]}>):Promise<void>
  beginRestoreFromOriginalShares():Promise<Readonly<{sessionId:string}>>
  deriveAddress(input:Readonly<{sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;accountIndex:number}>):Promise<string>
  authorizeAndSignTransaction(input:VaultTransactionRequest):Promise<VaultSignedArtifact>
