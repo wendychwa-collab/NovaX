@@ -18,7 +18,9 @@ struct NovaXSwiftSmoke {
     do {
       _ = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
       fatalError("Acknowledged share phrase was exported again")
-    } catch { }
+    } catch let error as NSError {
+      guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
+    }
     let second = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 2)
     guard second.count == 327 else { fatalError("Rust second phrase export returned an invalid size") }
     let restored = try NovaXVaultRustBridge.restoreOriginalShares([first, second])
