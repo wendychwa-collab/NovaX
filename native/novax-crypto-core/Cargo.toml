@@ -28,3 +28,4 @@ k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
 
 [features]
 default = []
+fuzzing = []
