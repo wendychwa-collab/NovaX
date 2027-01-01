@@ -1,0 +1,244 @@
+//! NovaX Vault Derivation Profile v1 (Scheme A).
+//!
+//! This module derives public addresses from the 32-byte NXMS Vault root.
+//! Secret keys never leave this module. The C ABI remains fail-closed until
+//! independent KATs, transaction signing, native authorization and platform
+//! parity gates are complete.
+
+use bip32::{DerivationPath, XPrv};
+use bip32::secp256k1::elliptic_curve::sec1::ToEncodedPoint;
+use bech32::{ToBase32, Variant};
+use ed25519_dalek::SigningKey as Ed25519SigningKey;
+use hmac::{Hmac, Mac};
+use ripemd::Ripemd160;
+use sha2::{Digest, Sha256, Sha512};
+use sha3::Keccak256;
+use zeroize::{Zeroize, Zeroizing};
+
+type HmacSha512 = Hmac<Sha512>;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DerivationChain {
+    Ethereum,
+    BnbSmartChain,
+    Tron,
+    Bitcoin,
+    Solana,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DerivationNetwork {
+    EthereumSepolia,
+    BnbTestnet,
+    TronShasta,
+    BitcoinTestnet,
+    SolanaDevnet,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum DerivationError {
+    InvalidAccountIndex,
+    WrongNetwork,
+    InvalidChildKey,
+    EncodingFailure,
+    InvalidRoot,
+}
+
+const HARDENED: u32 = 1 << 31;
+
+fn secp_path(chain: DerivationChain, account: u32) -> Result<String, DerivationError> {
+    if account >= HARDENED { return Err(DerivationError::InvalidAccountIndex); }
+    let path = match chain {
+        DerivationChain::Ethereum | DerivationChain::BnbSmartChain =>
+            format!("m/44'/60'/{account}'/0/0"),
+        DerivationChain::Tron => format!("m/44'/195'/{account}'/0/0"),
+        DerivationChain::Bitcoin => format!("m/84'/1'/{account}'/0/0"),
+        DerivationChain::Solana => return Err(DerivationError::InvalidChildKey),
+    };
+    Ok(path)
+}
+
+fn check_network(chain: DerivationChain, network: DerivationNetwork) -> Result<(), DerivationError> {
+    let valid = matches!(
+        (chain, network),
+        (DerivationChain::Ethereum, DerivationNetwork::EthereumSepolia)
+            | (DerivationChain::BnbSmartChain, DerivationNetwork::BnbTestnet)
+            | (DerivationChain::Tron, DerivationNetwork::TronShasta)
+            | (DerivationChain::Bitcoin, DerivationNetwork::BitcoinTestnet)
+            | (DerivationChain::Solana, DerivationNetwork::SolanaDevnet)
+    );
+    if valid { Ok(()) } else { Err(DerivationError::WrongNetwork) }
+}
+
+fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
+    -> Result<([u8; 33], [u8; 65]), DerivationError>
+{
+    let path_text = secp_path(chain, account)?;
+    let path: DerivationPath = path_text.parse().map_err(|_| DerivationError::InvalidChildKey)?;
+    // Scheme A: the 32-byte Vault root is supplied directly as the BIP-32 seed.
+    // XPrv::derive_from_path applies the standard "Bitcoin seed" master HMAC.
+    let xprv = XPrv::derive_from_path(root, &path).map_err(|_| DerivationError::InvalidChildKey)?;
+    let point = xprv.private_key().verifying_key().to_encoded_point(false);
+    let compressed = xprv.private_key().verifying_key().to_encoded_point(true);
+    let mut compressed_out = [0u8; 33];
+    let mut uncompressed_out = [0u8; 65];
+    compressed_out.copy_from_slice(compressed.as_bytes());
+    uncompressed_out.copy_from_slice(point.as_bytes());
+    Ok((compressed_out, uncompressed_out))
+}
+
+fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], DerivationError> {
+    if account >= HARDENED { return Err(DerivationError::InvalidAccountIndex); }
+    // SLIP-0010 Ed25519 master key: HMAC-SHA512("ed25519 seed", VaultRoot).
+    let mut mac = HmacSha512::new_from_slice(b"ed25519 seed")
+        .map_err(|_| DerivationError::InvalidRoot)?;
+    mac.update(root);
+    let mut master = mac.finalize().into_bytes();
+    let mut key = Zeroizing::new([0u8; 32]);
+    let mut chain_code = Zeroizing::new([0u8; 32]);
+    key.copy_from_slice(&master[..32]);
+    chain_code.copy_from_slice(&master[32..]);
+    master.as_mut_slice().zeroize();
+
+    // All children in the frozen Solana path are hardened:
+    // m/44'/501'/accountIndex'/0'.
+    for index in [44u32, 501u32, account, 0u32] {
+        let mut data = [0u8; 37];
+        data[0] = 0;
+        data[1..33].copy_from_slice(key.as_ref());
+        data[33..37].copy_from_slice(&(index | HARDENED).to_be_bytes());
+        let mut child_mac = HmacSha512::new_from_slice(chain_code.as_ref())
+            .map_err(|_| DerivationError::InvalidChildKey)?;
+        child_mac.update(&data);
+        let mut child = child_mac.finalize().into_bytes();
+        key.copy_from_slice(&child[..32]);
+        chain_code.copy_from_slice(&child[32..]);
+        data.zeroize();
+        child.as_mut_slice().zeroize();
+    }
+    let signing = Ed25519SigningKey::from_bytes(key.as_ref());
+    Ok(signing.verifying_key().to_bytes())
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn eip55_address(uncompressed: &[u8; 65]) -> String {
+    let hash = Keccak256::digest(&uncompressed[1..]);
+    let mut address = hex_lower(&hash[12..]);
+    let casing_hash = Keccak256::digest(address.as_bytes());
+    let mut bytes = address.as_bytes().to_vec();
+    for (i, ch) in bytes.iter_mut().enumerate() {
+        if ch.is_ascii_alphabetic() {
+            let nibble = if i % 2 == 0 { casing_hash[i / 2] >> 4 } else { casing_hash[i / 2] & 0x0f };
+            if nibble >= 8 { *ch = ch.to_ascii_uppercase(); }
+        }
+    }
+    address.zeroize();
+    format!("0x{}", String::from_utf8(bytes).expect("ASCII hex"))
+}
+
+fn tron_address(uncompressed: &[u8; 65]) -> Result<String, DerivationError> {
+    let hash = Keccak256::digest(&uncompressed[1..]);
+    let mut payload = [0u8; 21];
+    payload[0] = 0x41;
+    payload[1..].copy_from_slice(&hash[12..]);
+    bs58::encode(payload).with_check().into_string()
+        .map_err(|_| DerivationError::EncodingFailure)
+}
+
+fn bitcoin_testnet_address(compressed: &[u8; 33]) -> Result<String, DerivationError> {
+    let sha = Sha256::digest(compressed);
+    let witness_program = Ripemd160::digest(sha);
+    let mut data = Vec::with_capacity(21);
+    data.push(0u8); // SegWit v0 witness version.
+    data.extend_from_slice(&witness_program);
+    bech32::encode("tb", data.to_base32(), Variant::Bech32)
+        .map_err(|_| DerivationError::EncodingFailure)
+}
+
+pub fn derive_public_address(
+    root: &[u8; 32],
+    chain: DerivationChain,
+    network: DerivationNetwork,
+    account_index: u32,
+) -> Result<String, DerivationError> {
+    check_network(chain, network)?;
+    if chain == DerivationChain::Solana {
+        let public = derive_solana_public(root, account_index)?;
+        return Ok(bs58::encode(public).into_string());
+    }
+    let (compressed, uncompressed) = derive_secp_public(root, chain, account_index)?;
+    match chain {
+        DerivationChain::Ethereum | DerivationChain::BnbSmartChain =>
+            Ok(eip55_address(&uncompressed)),
+        DerivationChain::Tron => tron_address(&uncompressed),
+        DerivationChain::Bitcoin => bitcoin_testnet_address(&compressed),
+        DerivationChain::Solana => unreachable!(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture_root() -> [u8; 32] {
+        core::array::from_fn(|i| (i as u8).wrapping_mul(17).wrapping_add(3))
+    }
+
+    #[test]
+    fn eth_and_bnb_share_scheme_a_address_for_same_root_and_account() {
+        let root = fixture_root();
+        let eth = derive_public_address(&root, DerivationChain::Ethereum,
+            DerivationNetwork::EthereumSepolia, 0).unwrap();
+        let bnb = derive_public_address(&root, DerivationChain::BnbSmartChain,
+            DerivationNetwork::BnbTestnet, 0).unwrap();
+        assert_eq!(eth, bnb);
+        assert!(eth.starts_with("0x"));
+        assert_eq!(eth.len(), 42);
+    }
+
+    #[test]
+    fn five_chain_addresses_have_expected_encoding_shapes() {
+        let root = fixture_root();
+        let eth = derive_public_address(&root, DerivationChain::Ethereum, DerivationNetwork::EthereumSepolia, 7).unwrap();
+        let tron = derive_public_address(&root, DerivationChain::Tron, DerivationNetwork::TronShasta, 7).unwrap();
+        let btc = derive_public_address(&root, DerivationChain::Bitcoin, DerivationNetwork::BitcoinTestnet, 7).unwrap();
+        let sol = derive_public_address(&root, DerivationChain::Solana, DerivationNetwork::SolanaDevnet, 7).unwrap();
+        assert_eq!(eth.len(), 42);
+        assert!(tron.starts_with('T'));
+        assert!(btc.starts_with("tb1q"));
+        assert_eq!(sol.len(), 44);
+        assert_ne!(eth, tron);
+        assert_ne!(eth, btc);
+        assert_ne!(eth, sol);
+    }
+
+    #[test]
+    fn wrong_network_and_hardened_account_overflow_are_rejected() {
+        let root = fixture_root();
+        assert_eq!(
+            derive_public_address(&root, DerivationChain::Bitcoin, DerivationNetwork::EthereumSepolia, 0),
+            Err(DerivationError::WrongNetwork)
+        );
+        assert_eq!(
+            derive_public_address(&root, DerivationChain::Ethereum, DerivationNetwork::EthereumSepolia, HARDENED),
+            Err(DerivationError::InvalidAccountIndex)
+        );
+    }
+
+    #[test]
+    fn account_index_changes_addresses() {
+        let root = fixture_root();
+        let first = derive_public_address(&root, DerivationChain::Ethereum, DerivationNetwork::EthereumSepolia, 0).unwrap();
+        let second = derive_public_address(&root, DerivationChain::Ethereum, DerivationNetwork::EthereumSepolia, 1).unwrap();
+        assert_ne!(first, second);
+    }
+}
