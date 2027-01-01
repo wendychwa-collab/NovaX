@@ -486,7 +486,7 @@ mod signed_roundtrip_tests {
     }
 
     #[test]
-    fn signed_type2_parser_rejects_wrong_chain_and_mutated_signature() {
+    fn signed_type2_parser_rejects_wrong_chain_and_sender_mutation() {
         let tx = fixture();
         let (signature, sender) = signed_fixture(&tx);
         let encoded = serialize_signed_eip1559(&tx, &signature, &sender).unwrap();
@@ -497,6 +497,16 @@ mod signed_roundtrip_tests {
         let mut changed = encoded.raw.clone();
         let last = changed.len() - 1;
         changed[last] ^= 1;
-        assert!(parse_signed_eip1559(&changed, 11155111, 0).is_err());
+
+        // ECDSA public-key recovery can produce a different valid signer for a
+        // modified (r,s) pair. Parsing therefore recovers that signer; the
+        // Vault boundary must reject it when bound to the original account.
+        let changed_signed = parse_signed_eip1559(&changed, 11155111, 0).unwrap();
+        assert_ne!(changed_signed.sender, sender);
+        assert!(serialize_signed_eip1559(
+            &changed_signed.transaction,
+            &changed_signed.signature,
+            &sender,
+        ).is_err());
     }
 }
