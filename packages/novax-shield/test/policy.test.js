@@ -32,7 +32,7 @@ test('missing payload, missing risk engine and assessment exceptions do not veto
   const result=await executeWithShield({...options,execute:async({result})=>{sent++;return result}})
   assert.equal(sent,1)
   assert.equal(result.blocking,false)
- })
+  }
 })
 test('flagged recipient, failed simulation and risk-engine block are advisory only',async()=>{
  const assessments=[
