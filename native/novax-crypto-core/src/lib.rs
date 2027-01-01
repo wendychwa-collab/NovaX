@@ -388,8 +388,8 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
     phrase_records_len: usize,
     out_session: *mut u64,
 ) -> NxStatus {
-    const EXPECTED_DESCRIPTOR: &[u8] = b"NXMS2/novax-nxms2-en-2048-v3";
-    if dictionary_descriptor.is_null() || dictionary_descriptor_len != EXPECTED_DESCRIPTOR.len() ||
+    let expected_descriptor = nxms_dictionary::NXMS_V3_DICTIONARY_DESCRIPTOR.as_bytes();
+    if dictionary_descriptor.is_null() || dictionary_descriptor_len != expected_descriptor.len() ||
         phrase_records.is_null() || out_session.is_null() || phrase_records_len == 0 ||
         phrase_records_len > 255 * (41 * 8) {
         return NxStatus::InvalidArgument;
@@ -398,7 +398,7 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
     // selected descriptor; never guess or silently decode with the current list.
     // SAFETY: caller provides a readable descriptor buffer of the supplied length.
     let descriptor = unsafe { core::slice::from_raw_parts(dictionary_descriptor, dictionary_descriptor_len) };
-    if descriptor != EXPECTED_DESCRIPTOR { return NxStatus::InvalidArgument; }
+    if descriptor != expected_descriptor { return NxStatus::InvalidArgument; }
     // SAFETY: caller provides a readable buffer of phrase_records_len bytes.
     let input = unsafe { core::slice::from_raw_parts(phrase_records, phrase_records_len) };
     let text = match core::str::from_utf8(input) {
