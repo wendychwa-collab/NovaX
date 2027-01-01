@@ -15,7 +15,4 @@ android {
     versionName = project.version.toString()
   }
 
-  publishing {
-    singleVariant('release')
-  }
 }
