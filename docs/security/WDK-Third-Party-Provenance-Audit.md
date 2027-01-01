@@ -76,3 +76,105 @@
 - 無未知 license、無未審核 native binary、無浮動版本。
 - SBOM 可由乾淨 checkout 重建並與提交的 SBOM 比對。
 - 目前狀態：流程與欄位已定義；實際 WDK SHA、依賴樹、license、Shamir artifact/audit mapping 尚未完成取證。
+
+---
+
+## 7. 2027-01-02 實際來源取證結果（NovaX EVM 工作分支）
+
+取證基準：NovaX branch `fix/vault-secret-boundary-kat`，commit `657e4dd077067c59cabb544b99eec16be7427174`。以下是 repository manifest／lockfile／source 的靜態取證，不代表已完成乾淨安裝、bundle 分析或平台 runtime 驗證。
+
+### 7.1 NovaX 實際 Vault Shamir 執行路徑
+
+| 證據 | 精確位置／版本 | 取證結果 |
+|---|---|---|
+| Rust Shamir source | `native/novax-crypto-core/src/shamir.rs`；blob `fe1fb89065cae62e961a56d1f57a922b35ff6c6b` | NovaX 自有 Rust 實作；GF(256) 多項式為 0x11B；固定非零座標 1..=n；32-byte root／share；commitment；不依賴 Privy Shamir crate |
+| Rust dependency manifest | `native/novax-crypto-core/Cargo.toml`；blob `63c9ceba4a1d051e2ab561af949c57fda6330e10` | 使用 `getrandom = 0.4.4`、`sha2 = 0.10.9`、`subtle = 2.6.1`、`zeroize = 1.9.2` 等；沒有宣告 `shamir-secret-sharing` 或 `vsss-rs` |
+| Rust lockfile | `native/novax-crypto-core/Cargo.lock`；blob `db7637c071115c36e62df7715c30d0958fb0b147` | 無 Shamir／VSSS crate；上述 crates 有 registry checksum |
+| JS Vault Shamir boundary | `packages/wallet-core/src/vault-shamir-v2.js` | 明確 fail-closed stub；建立／恢復／metadata 操作均拒絕，並註明 JS／WDK 不可作 Vault fallback |
+| JS fallback regression test | `packages/wallet-core/test/vault-shamir-v2.test.js` | 測試要求 JS Shamir 路徑拒絕，並禁止引入 Privy／WDK Shamir package |
+| Mobile manifest | `packages/mobile/package.json` | 未直接宣告 `@tetherto/wdk-utils` |
+| Wallet core manifest | `packages/wallet-core/package.json` | 直接依賴只有 `@noble/hashes`；未宣告 WDK Utils／Privy Shamir |
+
+**結論：**目前能證明的 Vault Shamir 實作是 NovaX 自有 Rust 程式；沒有證據顯示 Vault 建立／恢復會呼叫 WDK 的 JavaScript Shamir。這也代表 Privy／Cure53／Zellic 的審計不能直接算作 NovaX Rust Shamir 的審計。
+
+### 7.2 WDK Utils 與 Privy Shamir 的安裝來源
+
+NovaX 根目錄 `package-lock.json`（lockfileVersion 3）仍含以下項目：
+
+| 套件 | 鎖定版本 | Registry artifact | SRI integrity | License |
+|---|---:|---|---|---|
+| `@tetherto/wdk-utils` | `1.0.0-beta.19` | `https://registry.npmjs.org/@tetherto/wdk-utils/-/wdk-utils-1.0.0-beta.19.tgz` | `sha512-Gy1BzKRTebV4UfrUOtjYF7Nq5bClMxJtZymEebU/1UF8XurJGuD0pzMyuuCgtT83hDvnVl0Gq6jzDjzZMQyxRA==` | Apache-2.0 |
+| `shamir-secret-sharing` | `0.0.4` | `https://registry.npmjs.org/shamir-secret-sharing/-/shamir-secret-sharing-0.0.4.tgz` | `sha512-ui8u/cIg2j16b9on/LH3V/glL6wHdwiTo/Iajzqx0STniBvuOzl6VYUxhrow3waF0dggovJfYiBZSWfTAN4XLQ==` | Apache-2.0 |
+
+WDK Utils 上游：
+- Repository：`https://github.com/tetherto/wdk-utils`
+- 取證 HEAD commit：`8b3f7b6656b8c7810722075b2153ea4b23537a2a`
+- 該 commit 的 `package.json`：`1.0.0-beta.19`，Apache-2.0。
+- Shamir wrapper：`src/shamir/index.js`，blob `13bbb5f51fdcc764c497ca8c059eb10d27fcb49e`。
+- wrapper import：`split`／`combine` from `shamir-secret-sharing`；另使用 `@scure/bip39` 英文 BIP39 wordlist。
+
+**Lock graph 注意事項：**目前 lockfile 中存在 WDK Utils 與 Privy Shamir 的 package entries，但逐項檢查 package dependency metadata，沒有找到其他 package 對 `@tetherto/wdk-utils` 的 incoming dependency edge；mobile manifest 亦沒有直接宣告它。因此先標為「lockfile 殘留／孤立 entry，待乾淨安裝與 Worklet bundle 證明」，不能僅因 lockfile 有 entry 就說 Vault 正在使用它。下一步應在乾淨 checkout 執行 `npm ls @tetherto/wdk-utils shamir-secret-sharing --all`，並掃描實際 Android／iOS Worklet bundle 的 import graph。
+
+### 7.3 WDK Shamir helper 與 NovaX NXMS V2 不相容
+
+WDK Utils 的 `splitMnemonic()`：
+- 只接受英文 BIP39 12／15／18／21／24 words。
+- 先將 BIP39 phrase 解碼為 entropy，再加 4-byte SHA-256 checksum。
+- 使用 Privy Shamir 將 entropy bytes 分片。
+- 輸出 package-specific hex strings，不是 41-word mnemonic shares，也不是 NXMS V2 frame。
+- WDK 官方文件明確指出它不涵蓋 BIP39 passphrase、derivation path、network、account index 等 metadata；hex shares 沒有格式版本標記，亦沒有跨版本相容保證。
+- 官方文件並指出 decoded share arrays 未被清除，JavaScript strings 無法可靠 zeroize。
+
+因此，這個 helper **不得**用於 NovaX Vault 的 root、NXMS V2 share 或恢復流程；它是 BIP39 wallet helper，與 NovaX Vault-only 規格不相容。
+
+### 7.4 Privy Shamir 審計版本與實際 npm 發布版本差異
+
+Privy repository 的可追溯版本證據：
+
+| 版本／commit | 日期／證據 | leading coefficient 行為 |
+|---|---|---|
+| Cure53 報告引用 source commit `3383ad927211615f3d70b5ceb5489f8a149be191` | Cure53 report dated 2023-04-24；scope 指向 `src/index.ts` | 公開該 commit 的 source blob `dbcb85cde2e5bd70585905799416a9afb72b4b7c` 顯示 `newCoefficients` 使用一般隨機 bytes；與報告 finding section 所述「PVY-01-002 已修復並由 Cure53 驗證」存在需要釐清的 revision 對應問題 |
+| 修復 commit `d02a027333aa1d62eab294b5def2bdee21e975b7` | commit message：`Ensure coefficient at t-1 is non-zero` | 強制最高次係數非零 |
+| Privy v0.0.3 release commit `ba50fa75758f753459280a98c19e690626317bd8` | package version bump；2023-08 release period | source blob `8323d4ea067a63282296cc9e64da56028e8548d8` 使用 `getNonZeroRandomByte()` 產生最高次係數 |
+| Privy v0.0.4 release commit `b59534d03e66d44ae36fc074aaf0684aa39c7505` | 2025-01-10；package version 0.0.4 | source blob `e9bbbd6bc016efd76ca18195f0a90c9ab271d48e` 改回一般隨機係數 |
+| v0.0.4 的 parent commit `3333451987485785aa500b07e73f4b2972ff68b2` | commit message：`Revert '8d6d39d: Merge pull request #2 from privy-io/PVY-01-002'` | 明確回退 PVY-01-002 非零最高係數修復 |
+
+Cure53 報告記錄：
+- 2023-04-24 報告，範圍是 Privy TypeScript Shamir library。
+- finding：`PVY-01-002`，High，polynomial degree may be less than t-1；報告 finding 段落註明該問題已修復並由 Cure53 驗證。
+- 報告亦指出實作使用 lookup tables；JavaScript JIT 無法保證 true constant-time，lookup tables 有 cache side-channel 弱點。
+- 報告提醒 combine 本身不驗證重建結果，需由上層做 integrity verification。
+
+Zellic：
+- Zellic 公開報告清單列出「Privy Shamir Secret Sharing」，日期 2023-08-15。
+- Privy 2024-08-07 的技術文章描述：Cure53 發現最高次係數為零會使多項式 degree 降低；Privy 曾改為強制非零，並討論重複使用同一 secret 時可能產生的理論偏差。
+- 目前尚未從 Zellic PDF 中完成 audited source commit／scope 的逐項抽取；不能自行假設其審計 commit 就是 v0.0.3 release commit。
+
+**重要結論：**NovaX lockfile 實際解析的是 Privy `shamir-secret-sharing@0.0.4`，不是 v0.0.3。v0.0.4 的原始碼與 v0.0.3 的最高次係數策略不同，而且其 commit history 明確包含對 PVY-01-002 修復的 revert。因此，不得以「Privy Shamir 經 Cure53／Zellic 審計」一句話，直接宣稱 NovaX lockfile 的 0.0.4 發布 artifact 就是同一份受審計程式碼。必須取得 Zellic 報告的 audited commit，並對 npm 0.0.4 tarball 做 source diff 才能結案。
+
+### 7.5 NovaX 自有 Rust Shamir 的初步原始碼檢查
+
+這是 source review，不是獨立審計或 CI 通過聲明。
+
+正向設計證據：
+- GF(256) 使用 0x11B，程式採 table-free multiplication。
+- OS CSPRNG 透過 `getrandom::fill` 取得 root 與多項式係數；RNG failure 會中止。
+- `RootSecret` Drop 清零 root；`VaultShare` Drop 清零 share value；係數 buffer 與 commitment preimage 有明確 zeroize。
+- 恢復會檢查 k/n、非零且唯一 coordinate、share-set commitment、所有輸入 shares 的 polynomial consistency，並重新產生完整 canonical share set。
+- 測試源碼包含小 n 的所有 k-subsets、n=255 邊界、重複 coordinate、混合 ceremony、額外 share 被修改、threshold 錯誤與 RNG failure。
+
+待修／待獨立驗證項目：
+1. **Zeroization error path：**`restore_share_set()` 已建立 `root_bytes` 後，`canonical.try_reserve_exact(...)?` 若 allocation failure，會直接返回；該路徑沒有明確 `root_bytes.zeroize()`。應改為顯式錯誤分支並清零，再加入可注入 allocation failure 的測試。
+2. **最高次係數策略：**NovaX 目前每個 byte polynomial 的係數由 CSPRNG 任意產生，最高次係數可能為零。需由密碼學審查明確決定採用標準均勻係數，還是非零最高係數／其他方案；記錄對 perfect secrecy、重複分片同一 root、門檻保證與威脅模型的取捨。不可未經分析直接複製 Privy v0.0.3 或 v0.0.4 的策略。
+3. **獨立 KAT：**目前 GF256 有內部乘法測試，但仍需與至少一個獨立實作做 byte-for-byte share/recovery KAT；需確認 field polynomial、座標、係數順序、share serialization 與 NXMS commitment profile。
+4. **Commitment 語義：**16-byte truncated SHA-256 commitment 與 4-byte frame checksum 是完整性／錯誤偵測機制，不是來源身份認證或 MAC；必須在文件與攻擊模型中清楚區分。
+5. **記憶體／FFI：**Drop zeroization 不等於整個 process 的所有副本都清除；仍需覆蓋 JNI／Swift／caller buffers、panic／allocation failure、allocator copies、背景快照與 crash dump。
+6. **獨立安全審計：**NovaX Rust 實作不是 Privy TypeScript 程式碼，不能沿用 Privy 的審計聲明；在獨立審計與平台零洩漏驗收前不得視為 production-approved。
+
+### 7.6 本輪結論與 gate
+
+- WDK source pin：已有 NovaX submodule commit 記錄 `d173d89020f8c0a46e096f79c89fd7487a9ce816`；但需把 submodule commit、npm package tarball 與每個 wallet module 的 source revision 分開記錄，不可互相替代。
+- WDK Utils／Privy Shamir：lockfile artifact 與 SRI 已取證；目前是 lockfile 孤立 entry 的跡象，尚未證明它進入 app／Worklet runtime。
+- Privy Shamir 0.0.4：**不批准作為 NovaX Vault Shamir**；一方面其 BIP39/hex-share 介面與 NXMS V2 不相容，另一方面發布版本與 v0.0.3 審計前後的最高係數實作不同。
+- NovaX Rust Shamir：**保留為 NovaX 自有候選核心，但尚未通過獨立審計**；先修復 zeroization error path、決定係數策略、補獨立 KAT／fuzz/property tests，再進行 Rust/native 與 Android/iOS FFI 安全驗收。
+- 不新增 WDK Utils／Privy Shamir 作為 Vault runtime dependency；不把秘密送入 WDK／JavaScript；不啟用生產 Vault 建立、恢復或簽名能力。
