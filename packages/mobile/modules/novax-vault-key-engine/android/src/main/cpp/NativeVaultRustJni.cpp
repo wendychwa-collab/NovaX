@@ -107,6 +107,27 @@ Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_restoreOriginalShare
     return 0;
   }
 }
+extern "C" JNIEXPORT jstring JNICALL
+Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_deriveAddress(
+    JNIEnv* env, jobject, jlong session, jint chain, jint networkId, jint accountIndex) {
+  if (session == 0 || chain < 1 || chain > 5 || networkId < 1 || networkId > 5 ||
+      accountIndex < 0) return nullptr;
+  std::array<uint8_t, 128> address{};
+  size_t length = address.size();
+  const auto status = nx_derive_address(
+      static_cast<nx_session_id>(session), static_cast<uint32_t>(chain),
+      static_cast<uint32_t>(networkId), static_cast<uint32_t>(accountIndex),
+      address.data(), &length);
+  if (status != NX_STATUS_OK || length == 0 || length >= address.size()) {
+    secure_wipe(address.data(), address.size());
+    return nullptr;
+  }
+  address[length] = 0;
+  jstring result = env->NewStringUTF(reinterpret_cast<const char*>(address.data()));
+  secure_wipe(address.data(), address.size());
+  return result;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_disposeSession(
     JNIEnv*, jobject, jlong session) {
