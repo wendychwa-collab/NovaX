@@ -37,7 +37,7 @@ test('NXMS V2 candidate dictionary has exactly 2048 stable, normalized entries',
     assert.match(word, /^[a-z]{7}$/)
     assert.equal(word, word.normalize('NFKD').toLowerCase())
   }
-  const digest = sha256(new TextEncoder().encode(NXMS_2_WORDLIST.join('\\n') + '\\n'))
+  const digest = sha256(new TextEncoder().encode(NXMS_2_WORDLIST.join('\n') + '\n'))
   assert.equal(hex(digest), NXMS_2_WORDLIST_SHA256)
   digest.fill(0)
 })
