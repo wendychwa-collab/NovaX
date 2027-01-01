@@ -92,9 +92,13 @@ jobs:
         shell: bash
         run: |
           cd packages/mobile/ios
-          project=$(find . -maxdepth 1 -name '*.xcodeproj' -print -quit)
-          scheme=$(xcodebuild -list -json -project "$project" | python3 -c 'import json,sys; print(json.load(sys.stdin)["project"]["schemes"][0])')
-          xcodebuild -project "$project" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          if [[ -z "$workspace" ]]; then
+            echo "CocoaPods workspace not found; refusing to build the bare Xcode project."
+            exit 1
+          fi
+          scheme=$(xcodebuild -list -json -workspace "$workspace" | python3 -c 'import json,sys; print(json.load(sys.stdin)["workspace"]["schemes"][0])')
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - uses: actions/upload-artifact@v4
         with:
           name: novax-ios-simulator-app
