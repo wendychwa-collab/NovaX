@@ -1,3 +1,4 @@
+# Vault security hardening validation revision: private Rust modules, zeroizing derivation and independent fixed-root KAT.
 name: NovaX Rust mobile native targets
 
 on:
