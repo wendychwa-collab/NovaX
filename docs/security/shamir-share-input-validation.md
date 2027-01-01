@@ -4,11 +4,13 @@ NovaX treats every recovered share as hostile input. Before a share is passed to
 `shamir-secret-sharing.combine`, the caller must validate all of the following:
 
 - The decoded payload has the exact expected byte length.
-- Its Shamir x-coordinate is in the inclusive range 1..n; zero is forbidden.
+- Its Shamir x-coordinate is in the inclusive range 1..255 (GF(256)); zero is forbidden.
+  The coordinate is a field element selected by the Shamir implementation and is
+  not required to equal an ordinal in 1..n.
 - The x-coordinate equals the share index in the authenticated descriptor.
 - Every supplied share belongs to the same original Vault share set, scheme,
   version, threshold, and total-share count.
-- Share indexes are unique, and the original threshold is met.
+- Share coordinates are unique, and the original threshold is met.
 - A failed check aborts the whole recovery operation; no partial root or fallback
   to ordinary BIP-39 recovery is permitted.
 
