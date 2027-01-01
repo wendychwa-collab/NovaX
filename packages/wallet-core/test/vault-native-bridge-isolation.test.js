@@ -11,7 +11,7 @@ test('Vault bridge contract exposes only ceremony metadata and public transactio
   for (const method of ['beginCreateShares(', 'getNextShare(', 'beginRestoreFromOriginalShares(', 'deriveAddress(', 'authorizeAndSignTransaction(', 'dispose(']) assert.ok(api.includes(method), `missing public native method ${method}`)
   assert.doesNotMatch(api, /mnemonic|phrase|shareWords|rootKey|privateKey|seed|password|secret|Uint8Array/i)
   assert.doesNotMatch(api, /mnemonic|phrase|shareWords|rootKey|privateKey|seed|password|secret|Uint8Array/i)
-  const transaction = contract.slice(contract.indexOf('export type VaultTransactionRequest'), contract.indexOf('export type VaultSignedArtifact'))
+  const transaction = contract.slice(contract.indexOf('type VaultTransactionRequestBase'), contract.indexOf('export type VaultSignedArtifact'))
   assert.match(transaction, /unsignedPayloadBase64:string/)
   assert.match(transaction, /shieldReceiptBase64:string/)
   assert.doesNotMatch(transaction, /mnemonic|phrase|shareWords|rootKey|privateKey|seed|password|secret|Uint8Array/i)
