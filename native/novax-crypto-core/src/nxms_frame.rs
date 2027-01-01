@@ -42,7 +42,10 @@ pub enum FrameError {
 
 impl NxmsV2ShareFrame {
     pub fn to_bytes(mut self) -> Result<[u8; NXMS_V2_FRAME_BYTES], FrameError> {
-        self.validate()?;
+        if let Err(error) = self.validate() {
+            self.share.zeroize();
+            return Err(error);
+        }
         let mut out = [0u8; NXMS_V2_FRAME_BYTES];
         out[0] = self.revision;
         out[1] = self.threshold;
@@ -70,9 +73,15 @@ impl NxmsV2ShareFrame {
             commitment,
         };
         share.zeroize();
-        frame.validate()?;
+        if let Err(error) = frame.validate() {
+            let mut frame = frame;
+            frame.share.zeroize();
+            return Err(error);
+        }
         let digest = Sha256::digest(&bytes[..52]);
         if !bool::from(digest[..4].ct_eq(&bytes[52..56])) {
+            let mut frame = frame;
+            frame.share.zeroize();
             return Err(FrameError::InvalidChecksum);
         }
         Ok(frame)
