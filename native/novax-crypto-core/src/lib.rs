@@ -142,7 +142,6 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
             Err(_) => return NxStatus::InvalidArgument,
         };
         shares.push(VaultShare::from_frame(&frame));
-        frame.share.zeroize();
     }
     let refs: Vec<&VaultShare> = shares.iter().collect();
     let root = match restore_share_set(&refs) {
@@ -197,9 +196,8 @@ pub extern "C" fn nx_vault_copy_share_frame(
     };
     let mut bytes = match frame.to_bytes() {
         Ok(value) => value,
-        Err(_) => { frame.share.zeroize(); return NxStatus::InternalError; },
+        Err(_) => return NxStatus::InternalError,
     };
-    frame.share.zeroize();
     // SAFETY: caller must provide a writable buffer of at least 56 bytes per the C ABI contract.
     unsafe {
         ptr::copy_nonoverlapping(bytes.as_ptr(), out_frame, NXMS_V2_FRAME_BYTES);
@@ -231,7 +229,7 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         unsafe { inout_len.write(REQUIRED) };
         return NxStatus::BufferTooSmall;
     }
-    let registry = match sessions().lock() {
+    let mut registry = match sessions().lock() {
         Ok(value) => value,
         Err(_) => return NxStatus::InternalError,
     };
@@ -315,7 +313,6 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
             Err(_) => { frame_bytes.zeroize(); return NxStatus::InvalidArgument; },
         };
         shares.push(VaultShare::from_frame(&frame));
-        frame.share.zeroize();
         frame_bytes.zeroize();
     }
     let refs: Vec<&VaultShare> = shares.iter().collect();
