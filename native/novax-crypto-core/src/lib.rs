@@ -921,3 +921,32 @@ mod tests {
         assert_eq!(nx_session_dispose(session), NxStatus::Ok);
     }
 }
+
+
+/// Fuzz-only, side-effect-free NXMS V2 frame parser entry point.
+/// This is compiled only by the dedicated cargo-fuzz package.
+#[cfg(feature = "fuzzing")]
+pub fn fuzz_nxms_v2_frame(input: &[u8]) {
+    if input.len() != NXMS_V2_FRAME_BYTES { return; }
+    let Ok(bytes) = <&[u8; NXMS_V2_FRAME_BYTES]>::try_from(input) else { return; };
+    let _ = NxmsV2ShareFrame::from_bytes(bytes);
+}
+
+/// Fuzz-only share-set validator. It creates no Vault session and returns no
+/// secret material; any reconstructed root is immediately dropped/zeroized.
+#[cfg(feature = "fuzzing")]
+pub fn fuzz_nxms_v2_share_records(input: &[u8]) {
+    if input.is_empty() || input.len() % NXMS_V2_FRAME_BYTES != 0 ||
+        input.len() / NXMS_V2_FRAME_BYTES > 255 { return; }
+    let mut shares = Vec::new();
+    if shares.try_reserve_exact(input.len() / NXMS_V2_FRAME_BYTES).is_err() { return; }
+    for chunk in input.chunks_exact(NXMS_V2_FRAME_BYTES) {
+        let Ok(bytes) = <&[u8; NXMS_V2_FRAME_BYTES]>::try_from(chunk) else { return; };
+        let Ok(frame) = NxmsV2ShareFrame::from_bytes(bytes) else { return; };
+        shares.push(VaultShare::from_frame(&frame));
+    }
+    let mut refs = Vec::new();
+    if refs.try_reserve_exact(shares.len()).is_err() { return; }
+    refs.extend(shares.iter());
+    let _ = restore_share_set(&refs);
+}
