@@ -25,6 +25,7 @@ The implementation baseline is exactly 56 bytes (448 bits):
 | 3 | 1 | share coordinate x |
 | 4–35 | 32 | Shamir share value |
 | 36–51 | 16 | full-share-set commitment |
+| 52–55 | 4 | frame checksum: first 4 bytes of SHA-256 over bytes 0–51 |
 
 Validation:
 - revision must equal 2;
@@ -32,7 +33,7 @@ Validation:
 - 1 <= x <= n;
 - share value is exactly 32 bytes;
 - commitment is exactly 16 bytes;
-- no standalone checksum is present in this frame.
+- the 4-byte checksum detects frame transcription corruption; it is not an authenticity mechanism.
 
 The 16-byte commitment is the first 16 bytes of SHA-256 over this exact canonical preimage:
 
