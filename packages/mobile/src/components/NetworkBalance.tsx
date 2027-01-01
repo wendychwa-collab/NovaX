@@ -1,6 +1,6 @@
 import React from 'react'
 import { Text, View, StyleSheet } from 'react-native'
-import type { NovaXChain } from '@novax/wallet-core/mobile-contract'
+import type { VaultChain as NovaXChain } from '../security/vault-native-key-engine.contract'
 
 /** Balance reads are deferred until the public-only chain gateway is integrated. */
 export function NetworkBalance({network}:{network:NovaXChain}) {
