@@ -39,10 +39,6 @@ impl RootSecret {
         Ok(Self(bytes))
     }
 
-    #[cfg(test)]
-    fn from_test_bytes(bytes: [u8; ROOT_BYTES]) -> Self {
-        Self(bytes)
-    }
 }
 
 impl Drop for RootSecret {
