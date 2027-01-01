@@ -109,15 +109,14 @@ jobs:
         shell: bash
         run: |
           cd packages/mobile/ios
-          project=$(find . -maxdepth 1 -name '*.xcodeproj' -print -quit)
-          if [[ -z "$project" ]]; then
-            echo "Expo application Xcode project not found."
-            find . -maxdepth 2 -name '*.xcodeproj' -print
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          if [[ -z "$workspace" ]]; then
+            echo "CocoaPods workspace not found."
             exit 1
           fi
-          target="NovaXWallet"
-          echo "Building application target: $target from $project"
-          xcodebuild -project "$project" -target "$target" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          scheme="NovaXWallet"
+          echo "Building iOS application scheme: $scheme from $workspace"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Install and launch app in iOS Simulator
         shell: bash
         run: |
