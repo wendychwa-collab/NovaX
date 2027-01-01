@@ -65,7 +65,7 @@ test('all five chain transfer intent types pass structural classification only',
   {...valid,chain:'ethereum',operation:'ethereum_transfer'},
   {...valid,chain:'bnb',operation:'bnb_transfer'},
   {chain:'tron',operation:'tron_transfer',canonicalPayloadBase64:'AQIDBA==',to:'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8',amount:'1',decoded:true},
-  {chain:'bitcoin',operation:'bitcoin_transfer',canonicalPayloadBase64:'AQIDBA==',to:'tb1qfm9h8s7j6p5r4w3x2z2c9v8n7m6k5j4h3g2f1q',amount:'1',decoded:true},
+  {chain:'bitcoin',operation:'bitcoin_transfer',canonicalPayloadBase64:'AQIDBA==',to:'tb1qfm9h8s7j6p5r4w3x2z2c9v8n7m6k5j4h3gfq',amount:'1',decoded:true},
   {chain:'solana',operation:'solana_transfer',canonicalPayloadBase64:'AQIDBA==',to:'11111111111111111111111111111111',amount:'1',decoded:true}
  ]
  for(const intent of intents)assert.equal(evaluateTransaction(intent).decision,ShieldDecision.WARN,`${intent.chain} ${intent.operation}: ${evaluateTransaction(intent).reason}`)
