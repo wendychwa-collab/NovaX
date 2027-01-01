@@ -116,3 +116,16 @@ This section is the controlling clarification for all earlier references to a fi
 - Read-only queries do not require this credential. Do not silently classify an asset-affecting authorization as read-only. Protected operations must be included in the operation policy and tested on the relevant chain.
 
 This rule supersedes any earlier wording that implied NovaX supports only three segments or that the credential applies only to ordinary outbound transfers. It is a product requirement; implementation and five-chain acceptance remain pending.
+
+
+## Controlling SLIP-0039 Vault threshold tiers and Pro entitlement
+
+NovaX exposes exactly these six supported single-group SLIP-0039 member-threshold profiles, written as threshold/total shares: **2/3, 3/3, 3/5, 5/5, 5/8, and 8/8**. No other threshold/total combination is available in the product UI or creation API unless a future version explicitly changes this policy. The SLIP-0039 core must still preserve normative standard interoperability; this product allowlist is a NovaX policy layer, not a change to the SLIP-0039 format.
+
+- **2/3** is the only listed profile available without NovaX Pro.
+- **3/3, 3/5, 5/5, 5/8, and 8/8** require an active NovaX Pro entitlement to create or configure.
+- Entitlement must be checked by the trusted native/product authorization boundary at Vault creation or security-profile change. Do not rely solely on hiding UI controls. Define offline entitlement behavior, expiry, restore, and downgrade handling so an existing user's backup is never invalidated or made unrecoverable because a subscription lapses. Subscription status must never be required to perform standards-compliant recovery of an already-created Vault.
+- The threshold means the minimum number of valid shares required for recovery; the total is the number of shares generated. Explain this distinction clearly to users before they create a backup.
+- These six choices are a NovaX product allowlist; do not silently map other SLIP-0039 threshold combinations to them or alter standard share encoding.
+
+This policy is approved as a product requirement. UI, entitlement enforcement, migration compatibility, and tests are pending.
