@@ -132,6 +132,7 @@ fn create_share_set_with_coefficients(
             value,
             commitment: [0u8; COMMITMENT_BYTES],
         });
+        value.zeroize();
     }
     let commitment = compute_full_share_set_commitment(root, threshold, total_shares, &shares);
     for share in &mut shares {
