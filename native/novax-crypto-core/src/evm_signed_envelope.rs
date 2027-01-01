@@ -165,7 +165,9 @@ mod tests {
     fn signature_for(tx: &EvmUnsignedTransaction) -> EvmSignature {
         let unsigned = build_unsigned_eip1559(tx).unwrap();
         let digest: [u8; 32] = Keccak256::digest(&unsigned).into();
-        let key = SigningKey::from_bytes((&[1u8; 32]).into()).unwrap();
+        let mut secret = [0u8; 32];
+        secret[31] = 1;
+        let key = SigningKey::from_bytes((&secret).into()).unwrap();
         let signature: Signature = key.sign_prehash(&digest).unwrap();
         let public_key = key.verifying_key().to_encoded_point(true);
         let mut public = [0u8; 33];
