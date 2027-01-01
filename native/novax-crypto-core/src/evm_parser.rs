@@ -167,7 +167,7 @@ pub fn parse_unsigned_eip1559(
     let data=bytes(&fields[7])?;
     let access_list=list(&fields[8])?;
     validate_access_list(&fields[8])?;
-    if !access_list.is_empty() || gas.is_empty() {
+    if access_list.len() > 4096 || gas.is_empty() {
         return Err(EvmParseError::UnsupportedType);
     }
     let priority_dec=decimal_from_be(priority);
