@@ -137,7 +137,7 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
             Ok(value) => value,
             Err(_) => return NxStatus::InvalidArgument,
         };
-        let mut frame = match NxmsV2ShareFrame::from_bytes(frame_bytes) {
+        let frame = match NxmsV2ShareFrame::from_bytes(frame_bytes) {
             Ok(value) => value,
             Err(_) => return NxStatus::InvalidArgument,
         };
@@ -186,7 +186,7 @@ pub extern "C" fn nx_vault_copy_share_frame(
     let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
         return NxStatus::InvalidArgument;
     };
-    let mut frame = NxmsV2ShareFrame {
+    let frame = NxmsV2ShareFrame {
         revision: 2,
         threshold: share.threshold(),
         total_shares: share.total_shares(),
@@ -307,7 +307,7 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
             Ok(value) => value,
             Err(_) => return NxStatus::InvalidArgument,
         };
-        let mut frame = match NxmsV2ShareFrame::from_bytes(&frame_bytes) {
+        let frame = match NxmsV2ShareFrame::from_bytes(&frame_bytes) {
             Ok(value) => value,
             Err(_) => { frame_bytes.zeroize(); return NxStatus::InvalidArgument; },
         };
