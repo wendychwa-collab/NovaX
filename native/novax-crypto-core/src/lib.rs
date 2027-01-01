@@ -1,14 +1,15 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod nxms_frame;
-mod shamir;
+pub mod shamir;
 
 // Exported C ABI symbols require Rust's explicitly unsafe symbol-name attribute.
 // This crate currently contains no unsafe blocks and never dereferences FFI pointers.
 
-// NovaX shared native cryptographic core ABI contract.
-// This crate intentionally contains no cryptographic implementation yet.
-// All operations fail closed until the dependency/audit gates and native vectors pass.
+// NovaX shared native cryptographic core.
+// The Rust Shamir and NXMS frame modules are available to Rust consumers;
+// mobile C ABI operations remain fail-closed until opaque sessions and safe
+// JNI/Swift integration have been implemented and verified.
 
 pub const ABI_VERSION: u32 = 2;
 
