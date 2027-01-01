@@ -592,10 +592,34 @@ mod tests {
             assert_eq!(nx_derive_address(1, chain, 1, 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
             assert_eq!(nx_sign_authorized_transaction(1, chain, 1, core::ptr::null(), 0, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
         }
-        let input = core::ptr::NonNull::<u8>::dangling().as_ptr();
-        let output = core::ptr::NonNull::<u8>::dangling().as_ptr();
-        let length = core::ptr::NonNull::<usize>::dangling().as_ptr();
-        assert_eq!(nx_derive_address(1, 1, 1, 0, output, length), NxStatus::NotImplemented);
-        assert_eq!(nx_sign_authorized_transaction(1, 1, 1, input, 1, input, 1, output, length), NxStatus::NotImplemented);
+
+        // Exercise the implemented address ABI with valid caller-owned buffers.
+        // Never use dangling pointers for a function that may now dereference them.
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 2, &mut session), NxStatus::Ok);
+        let mut address = [0u8; 128];
+        let mut address_len = address.len();
+        assert_eq!(
+            nx_derive_address(session, NxChain::Ethereum as u32,
+                NX_NETWORK_ETHEREUM_SEPOLIA, 0, address.as_mut_ptr(), &mut address_len),
+            NxStatus::Ok
+        );
+        assert!(address_len > 0 && address_len < address.len());
+        address.zeroize();
+
+        // The transaction signer must remain fail-closed until parsing,
+        // authorization, signing and verification are implemented end-to-end.
+        let payload = [1u8];
+        let receipt = [2u8];
+        let mut signed = [0u8; 256];
+        let mut signed_len = signed.len();
+        assert_eq!(
+            nx_sign_authorized_transaction(session, NxChain::Ethereum as u32,
+                NX_NETWORK_ETHEREUM_SEPOLIA, payload.as_ptr(), payload.len(),
+                receipt.as_ptr(), receipt.len(), signed.as_mut_ptr(), &mut signed_len),
+            NxStatus::NotImplemented
+        );
+        signed.zeroize();
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
     }
 }
