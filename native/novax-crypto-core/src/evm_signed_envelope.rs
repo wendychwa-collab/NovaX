@@ -87,6 +87,7 @@ fn encode_access_list(entries: &[AccessListEntry], out: &mut Vec<u8>) {
 pub(crate) fn serialize_signed_eip1559(
     tx: &EvmUnsignedTransaction,
     signature: &EvmSignature,
+    expected_sender: &[u8; 20],
 ) -> Result<SignedEvmEnvelope, SignedEnvelopeError> {
     if signature.y_parity > 1 {
         return Err(SignedEnvelopeError::InvalidParity);
@@ -107,6 +108,15 @@ pub(crate) fn serialize_signed_eip1559(
         RecoveryId::new(signature.y_parity == 1, false),
     ).map_err(|_| SignedEnvelopeError::RecoveryMismatch)?;
     if recovered != verifying_key {
+        return Err(SignedEnvelopeError::RecoveryMismatch);
+    }
+    // Bind the signature to the sender address already established by the
+    // Vault derivation layer. A self-consistent signature from an arbitrary
+    // public key must never be accepted as the Vault account's transaction.
+    let uncompressed = verifying_key.to_encoded_point(false);
+    let public_bytes = uncompressed.as_bytes();
+    let derived_address = Keccak256::digest(&public_bytes[1..]);
+    if &derived_address[12..] != expected_sender {
         return Err(SignedEnvelopeError::RecoveryMismatch);
     }
 
@@ -175,10 +185,18 @@ mod tests {
     fn serializes_complete_signed_type2_envelope_and_hashes_exact_bytes() {
         let tx = tx();
         let signature = signature_for(&tx);
-        let signed = serialize_signed_eip1559(&tx, &signature).unwrap();
+        let signed = serialize_signed_eip1559(&tx, &signature, &[0x7e,0x5f,0x45,0x52,0x09,0x1a,0x69,0x12,0x5d,0x5d,0xfc,0xb7,0xb8,0xc2,0x65,0x90,0x29,0x39,0x5b,0xdf]).unwrap();
         assert_eq!(signed.raw[0], 0x02);
         assert!(signed.raw.len() > 100);
         assert_eq!(signed.transaction_hash, Keccak256::digest(&signed.raw).into());
+    }
+
+    #[test]
+    fn rejects_valid_signature_from_unexpected_sender() {
+        let tx = tx();
+        let signature = signature_for(&tx);
+        assert_eq!(serialize_signed_eip1559(&tx, &signature, &[0x11; 20]),
+            Err(SignedEnvelopeError::RecoveryMismatch));
     }
 
     #[test]
@@ -186,9 +204,9 @@ mod tests {
         let tx = tx();
         let mut signature = signature_for(&tx);
         signature.compact[10] ^= 1;
-        assert_eq!(serialize_signed_eip1559(&tx, &signature), Err(SignedEnvelopeError::InvalidSignature));
+        assert_eq!(serialize_signed_eip1559(&tx, &signature, &[0x7e,0x5f,0x45,0x52,0x09,0x1a,0x69,0x12,0x5d,0x5d,0xfc,0xb7,0xb8,0xc2,0x65,0x90,0x29,0x39,0x5b,0xdf]), Err(SignedEnvelopeError::InvalidSignature));
         let mut signature = signature_for(&tx);
         signature.y_parity = 2;
-        assert_eq!(serialize_signed_eip1559(&tx, &signature), Err(SignedEnvelopeError::InvalidParity));
+        assert_eq!(serialize_signed_eip1559(&tx, &signature, &[0x7e,0x5f,0x45,0x52,0x09,0x1a,0x69,0x12,0x5d,0x5d,0xfc,0xb7,0xb8,0xc2,0x65,0x90,0x29,0x39,0x5b,0xdf]), Err(SignedEnvelopeError::InvalidParity));
     }
 }
