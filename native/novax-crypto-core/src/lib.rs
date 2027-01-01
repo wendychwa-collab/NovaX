@@ -1,11 +1,11 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
-pub mod nxms_frame;
-pub mod nxms_dictionary;
-pub mod shamir;
-pub mod key_derivation;
-pub mod transaction_pipeline;
-pub mod evm_parser;
+mod nxms_frame;
+mod nxms_dictionary;
+mod shamir;
+mod key_derivation;
+mod transaction_pipeline;
+mod evm_parser;
 
 use core::ptr;
 use std::collections::{HashMap, HashSet};
