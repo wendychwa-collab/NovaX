@@ -19,13 +19,13 @@
 
 | 欄位 | 要求 | 狀態 |
 |---|---|---|
-| WDK 官方 repository URL | 以官方組織／文件確認 | 待核實 |
-| 使用的 tag／release | 精確 tag，不使用浮動 latest | 待核實 |
-| 完整 commit SHA | 40 字元 SHA，從 checkout／Git metadata 取證 | 待核實 |
-| 來源子模組／package | 記錄各 chain adapter 與共用模組 | 待核實 |
-| 實際模組路徑 | 記錄被複製、改寫、依賴或未採用的路徑 | 待核實 |
-| License／NOTICE | 逐檔核對，不以 repo 主授權推斷子目錄 | 待核實 |
-| NovaX 衍生 commit | 指向 NovaX commit 與對應來源行 | 待核實 |
+| WDK 官方 repository URL | `https://github.com/tetherto/wdk` | 已確認 |
+| 使用的 tag／release | `@tetherto/wdk@1.0.0-beta.24`；需再將 npm tarball 與 submodule source revision 做逐檔對應 | 部分確認 |
+| 完整 commit SHA | `vendor/tetherto-wdk` gitlink：`d173d89020f8c0a46e096f79c89fd7487a9ce816` | submodule pin 已確認；tag／artifact 對應待核 |
+| 來源子模組／package | WDK core、EVM beta.29、BTC beta.17、TRON beta.21、Solana beta.24、Worklet bundler beta.9 | package pins 已確認；完整依賴樹待核 |
+| 實際模組路徑 | WDK submodule `vendor/tetherto-wdk`；EVM extraction ledger 已記錄上游檔案路徑；WDK Utils Shamir wrapper 為 `src/shamir/index.js` | 部分確認；逐鏈 source path review 待完成 |
+| License／NOTICE | WDK core／wallet package manifest 與 lockfile 標示 Apache-2.0；NovaX `THIRD_PARTY_NOTICES.md` 已記錄 Tether attribution | 主套件已確認；全部 transitive license／NOTICE 待核 |
+| NovaX 衍生 commit | EVM native ABI decoder與登記 commit 已在 extraction ledger 記錄；其餘鏈需逐模組補齊 | 部分確認 |
 
 不得以「使用 WDK」作為來源資訊。每個 NovaX 自有模組必須可追溯至：上游 repository + commit + path + license + 變更摘要 + NovaX commit。
 
