@@ -20,6 +20,10 @@ class NovaXVaultKeyEngineModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NovaXVaultKeyEngine")
     Constants("isAvailable" to false)
+    OnActivityEntersBackground {
+      // Drop all in-memory roots and shares before the app is backgrounded.
+      NovaXVaultNativeAccess.lockAllSessions()
+    }
     AsyncFunction("beginCreateShares") { _: Map<String, Any?> -> unavailableMap() }
     AsyncFunction("getNextShare") { _: Map<String, Any?> -> unavailableNullableMap() }
     AsyncFunction("finalizeCreateShares") { _: Map<String, Any?> -> unavailableUnit() }

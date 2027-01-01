@@ -12,17 +12,51 @@ struct NovaXSwiftSmoke {
           bitcoin.hasPrefix("tb1q"), solana.count >= 32, solana.count <= 44 else {
       fatalError("Scheme A five-chain address derivation mismatch")
     }
-    let first = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
-    let second = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 2)
-    guard first.count == 327, second.count == 327 else {
+    var sharePhrases = [
+      try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1),
+      try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 2)
+    ]
+    guard sharePhrases.allSatisfy({ $0.count == 327 }) else {
       fatalError("Rust phrase export returned an invalid size")
     }
-    let restored = try NovaXVaultRustBridge.restoreOriginalShares([first, second])
+    var firstBackup = Data()
+    sharePhrases[0].appendTo(&firstBackup)
+    try NovaXVaultRustBridge.acknowledgeShareBackup(session: original, coordinate: 1, phrase: sharePhrases[0])
+    do {
+      _ = try NovaXVaultRustBridge.copySharePhrase(session: original, coordinate: 1)
+      fatalError("Acknowledged share phrase was exported again")
+    } catch let error as NSError {
+      guard error.code == Int(NX_STATUS_INVALID_ARGUMENT.rawValue) else { throw error }
+    }
+    var recoveryPhrases = [NovaXSecretPhrase(sessionID: original, firstBackup), sharePhrases[1]]
+    firstBackup.resetBytes(in: 0..<firstBackup.count)
+    let restored = try NovaXVaultRustBridge.restoreOriginalShares(&recoveryPhrases)
+    let recoveredAddresses = [
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 1, networkId: 1, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 2, networkId: 2, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 3, networkId: 3, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 4, networkId: 4, accountIndex: 0),
+      try NovaXVaultRustBridge.deriveAddress(session: restored, chain: 5, networkId: 5, accountIndex: 0)
+    ]
+    guard recoveredAddresses == [eth, bnb, tron, bitcoin, solana] else {
+      fatalError("Five-chain addresses changed after Vault recovery")
+    }
+    guard sharePhrases.allSatisfy({ $0.isZeroized }) && recoveryPhrases.allSatisfy({ $0.isZeroized }) else {
+      fatalError("Swift restore phrase buffers were not zeroized")
+    }
     try NovaXVaultRustBridge.dispose(session: original)
     try NovaXVaultRustBridge.dispose(session: restored)
     do {
       try NovaXVaultRustBridge.dispose(session: restored)
       fatalError("Repeated dispose unexpectedly succeeded")
+    } catch let error as NSError {
+      guard error.code == Int(NX_STATUS_SESSION_NOT_FOUND.rawValue) else { throw error }
+    }
+    let lockProbe = try NovaXVaultRustBridge.createShares(threshold: 2, totalShares: 2)
+    try NovaXVaultRustBridge.lockAllSessions()
+    do {
+      try NovaXVaultRustBridge.dispose(session: lockProbe)
+      fatalError("Background lock-all left a session active")
     } catch let error as NSError {
       guard error.code == Int(NX_STATUS_SESSION_NOT_FOUND.rawValue) else { throw error }
     }
