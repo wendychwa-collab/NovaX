@@ -8,7 +8,7 @@ pub mod transaction_pipeline;
 pub mod evm_parser;
 
 use core::ptr;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use getrandom::fill as random_fill;
@@ -88,6 +88,7 @@ struct VaultSession {
     // Root and share bytes are held only in this native registry.
     _root: RootSecret,
     shares: Vec<VaultShare>,
+    backup_confirmed: HashSet<u8>,
     last_activity: Instant,
 }
 
@@ -111,7 +112,7 @@ fn insert_session(root: RootSecret, shares: Vec<VaultShare>) -> Result<u64, NxSt
         if random_fill(&mut random).is_err() { return Err(NxStatus::InternalError); }
         let id = u64::from_ne_bytes(random);
         if id != 0 && !registry.contains_key(&id) {
-            registry.insert(id, VaultSession { _root: root, shares, last_activity: Instant::now() });
+            registry.insert(id, VaultSession { _root: root, shares, backup_confirmed: HashSet::new(), last_activity: Instant::now() });
             return Ok(id);
         }
     }
@@ -216,6 +217,8 @@ pub extern "C" fn nx_vault_copy_share_frame(
     purge_expired_sessions(&mut registry);
     let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
     vault.last_activity = Instant::now();
+    if vault.backup_confirmed.contains(&coordinate) { return NxStatus::InvalidArgument; }
+    if vault.backup_confirmed.contains(&coordinate) { return NxStatus::InvalidArgument; }
     let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
         return NxStatus::InvalidArgument;
     };
@@ -307,6 +310,25 @@ pub extern "C" fn nx_vault_copy_share_phrase(
         inout_len.write(REQUIRED);
     }
     phrase.zeroize();
+    NxStatus::Ok
+}
+
+/// Marks one share as independently backed up. After acknowledgement, neither
+/// the phrase nor raw frame for that coordinate can be exported again in this session.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_vault_acknowledge_share_backup(session: u64, coordinate: u8) -> NxStatus {
+    if session == 0 || coordinate == 0 { return NxStatus::InvalidArgument; }
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    purge_expired_sessions(&mut registry);
+    let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
+    if !vault.shares.iter().any(|share| share.coordinate() == coordinate) {
+        return NxStatus::InvalidArgument;
+    }
+    vault.backup_confirmed.insert(coordinate);
+    vault.last_activity = Instant::now();
     NxStatus::Ok
 }
 
@@ -527,6 +549,29 @@ pub extern "C" fn nx_sign_authorized_transaction(
     NxStatus::NotImplemented
 }
 
+/// Immediate lock: removes the session from the native registry. Root and
+/// shares are zeroized by their Drop implementations. Unlock requires original shares.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_session_lock(session: u64) -> NxStatus {
+    if session == 0 { return NxStatus::InvalidArgument; }
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    if registry.remove(&session).is_some() { NxStatus::Ok } else { NxStatus::SessionNotFound }
+}
+
+/// App lifecycle hook: lock every active Vault session on background or app lock.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_sessions_lock_all() -> NxStatus {
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    registry.clear();
+    NxStatus::Ok
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_session_dispose(session: u64) -> NxStatus {
     if session == 0 { return NxStatus::InvalidArgument; }
@@ -593,6 +638,39 @@ mod tests {
         assert_ne!(restored, 0);
         assert_eq!(nx_session_dispose(session), NxStatus::Ok);
         assert_eq!(nx_session_dispose(restored), NxStatus::Ok);
+    }
+
+    #[test]
+    fn backup_acknowledgement_permanently_locks_export_for_that_share() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, &mut session), NxStatus::Ok);
+        let mut phrase = [0u8; 327];
+        let mut length = phrase.len();
+        assert_eq!(nx_vault_copy_share_phrase(session, 1, phrase.as_mut_ptr(), &mut length), NxStatus::Ok);
+        phrase.zeroize();
+        assert_eq!(nx_vault_acknowledge_share_backup(session, 1), NxStatus::Ok);
+        length = phrase.len();
+        assert_eq!(nx_vault_copy_share_phrase(session, 1, phrase.as_mut_ptr(), &mut length), NxStatus::InvalidArgument);
+        let mut frame = [0u8; NXMS_V2_FRAME_BYTES];
+        length = frame.len();
+        assert_eq!(nx_vault_copy_share_frame(session, 1, frame.as_mut_ptr(), &mut length), NxStatus::InvalidArgument);
+        length = phrase.len();
+        assert_eq!(nx_vault_copy_share_phrase(session, 2, phrase.as_mut_ptr(), &mut length), NxStatus::Ok);
+        phrase.zeroize();
+        frame.zeroize();
+        assert_eq!(nx_session_lock(session), NxStatus::Ok);
+        assert_eq!(nx_vault_copy_share_phrase(session, 2, phrase.as_mut_ptr(), &mut length), NxStatus::SessionNotFound);
+    }
+
+    #[test]
+    fn app_background_lock_all_invalidates_every_session() {
+        let mut first = 0u64;
+        let mut second = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 2, &mut first), NxStatus::Ok);
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, &mut second), NxStatus::Ok);
+        assert_eq!(nx_sessions_lock_all(), NxStatus::Ok);
+        assert_eq!(nx_session_dispose(first), NxStatus::SessionNotFound);
+        assert_eq!(nx_session_dispose(second), NxStatus::SessionNotFound);
     }
 
     #[test]
