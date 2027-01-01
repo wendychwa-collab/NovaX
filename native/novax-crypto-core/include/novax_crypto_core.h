@@ -29,7 +29,7 @@ typedef enum nx_chain {
   NX_CHAIN_SOLANA = 5
 } nx_chain;
 
-/* Capability remains false until the full audited implementation is linked. */
+/* Capability remains false until all internal release gates and both native integrations pass. */
 uint32_t nx_core_abi_version(void);
 uint8_t nx_core_is_available(void);
 
