@@ -26,7 +26,7 @@ test('Android and iOS native bridge implementations remain fail-closed and have 
     read('modules/novax-vault-key-engine/ios/NovaXVaultKeyEngineModule.swift')
   ])
   for (const source of [kotlin, swift]) {
-    assert.match(source, /isAvailable[" ]*(?::|to)\\s*false/)
+    assert.match(source, /isAvailable[" ]*(?::|to)\s*false/)
     assert.match(source, /beginCreateShares/)
     assert.match(source, /beginRestoreFromOriginalShares/)
     assert.match(source, /deriveAddress/)
