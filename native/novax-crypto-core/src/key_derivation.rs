@@ -69,8 +69,8 @@ fn check_network(chain: DerivationChain, network: DerivationNetwork) -> Result<(
     if valid { Ok(()) } else { Err(DerivationError::WrongNetwork) }
 }
 
-fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
-    -> Result<([u8; 33], [u8; 65]), DerivationError>
+fn derive_secp_secret(root: &[u8; 32], chain: DerivationChain, account: u32)
+    -> Result<Zeroizing<[u8; 32]>, DerivationError>
 {
     let path_text = secp_path(chain, account)?;
     // Parse the fixed BIP-44 path into child indices without retaining an
@@ -145,15 +145,35 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
 
     let final_key = SecretKey::from_slice(key.as_ref())
         .map_err(|_| DerivationError::InvalidChildKey)?;
-    let public = final_key.public_key();
+    drop(final_key);
+    Ok(Zeroizing::new(*key))
+}
+
+fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
+    -> Result<([u8; 33], [u8; 65]), DerivationError>
+{
+    let secret = derive_secp_secret(root, chain, account)?;
+    let key = SecretKey::from_slice(secret.as_ref())
+        .map_err(|_| DerivationError::InvalidChildKey)?;
+    let public = key.public_key();
     let compressed = public.to_encoded_point(true);
     let uncompressed = public.to_encoded_point(false);
     let mut compressed_out = [0u8; 33];
     let mut uncompressed_out = [0u8; 65];
     compressed_out.copy_from_slice(compressed.as_bytes());
     uncompressed_out.copy_from_slice(uncompressed.as_bytes());
-    drop(final_key);
     Ok((compressed_out, uncompressed_out))
+}
+
+/// Derive an EVM child key inside the Rust Vault boundary. The returned
+/// Zeroizing buffer is crate-private and must never cross FFI/JS/WDK.
+pub(crate) fn derive_evm_child_secret(
+    root: &[u8; 32], chain: DerivationChain, account: u32,
+) -> Result<Zeroizing<[u8; 32]>, DerivationError> {
+    if !matches!(chain, DerivationChain::Ethereum | DerivationChain::BnbSmartChain) {
+        return Err(DerivationError::InvalidChildKey);
+    }
+    derive_secp_secret(root, chain, account)
 }
 
 fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], DerivationError> {
