@@ -18,7 +18,7 @@ use shamir::{create_share_set, restore_share_set, RootSecret, VaultShare};
 use zeroize::Zeroize;
 
 #[repr(C)]
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct NxTransactionReview {
     pub chain: u32,
     pub network_id: u64,
@@ -29,6 +29,22 @@ pub struct NxTransactionReview {
     pub recipient: [u8; 20],
     pub amount_atomic: [u8; 80],
     pub fee_atomic: [u8; 80],
+}
+
+impl Default for NxTransactionReview {
+    fn default() -> Self {
+        Self {
+            chain: 0,
+            network_id: 0,
+            account_index: 0,
+            protocol_digest: [0; 32],
+            review_digest: [0; 32],
+            sender_address: [0; 64],
+            recipient: [0; 20],
+            amount_atomic: [0; 80],
+            fee_atomic: [0; 80],
+        }
+    }
 }
 
 pub const ABI_VERSION: u32 = 3;
