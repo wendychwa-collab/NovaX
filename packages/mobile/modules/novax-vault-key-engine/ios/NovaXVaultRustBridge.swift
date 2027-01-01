@@ -6,6 +6,7 @@ import UIKit
 /// Private Swift bridge to the shared Rust C ABI. Never expose phrase bytes to
 /// React Native/JavaScript. Native Vault UI owns display, masking and disposal.
 enum NovaXVaultRustBridge {
+  static let dictionaryDescriptor = "NXMS2/novax-nxms2-en-2048-v3"
   // Register once when the native Vault bridge is first used. Losing app
   // activity locks every in-memory Vault session; re-entry requires original shares.
   private static let lifecycleObserver: NSObjectProtocol? = {
@@ -48,8 +49,13 @@ enum NovaXVaultRustBridge {
     return Data(phrase)
   }
 
-  static func restoreOriginalShares(_ phrases: [Data]) throws -> UInt64 {
+  static func restoreOriginalShares(_ phrases: inout [Data]) throws -> UInt64 {
     installLifecycleObserver()
+    defer {
+      for index in phrases.indices {
+        phrases[index].resetBytes(in: 0..<phrases[index].count)
+      }
+    }
     guard phrases.count >= 2, phrases.count <= 255,
           phrases.allSatisfy({ $0.count == 327 }) else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(NX_STATUS_INVALID_ARGUMENT.rawValue))
