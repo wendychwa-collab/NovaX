@@ -5,6 +5,7 @@ pub mod nxms_dictionary;
 pub mod shamir;
 pub mod key_derivation;
 pub mod transaction_pipeline;
+pub mod evm_parser;
 
 use core::ptr;
 use std::collections::HashMap;
