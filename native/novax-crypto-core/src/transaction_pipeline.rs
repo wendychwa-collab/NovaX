@@ -154,6 +154,13 @@ pub struct AuthorizationBinding {
     pub nonce: [u8; 32],
 }
 
+impl Drop for AuthorizationBinding {
+    fn drop(&mut self) {
+        self.nonce.zeroize();
+        self.review_digest.zeroize();
+    }
+}
+
 pub struct OneTimeAuthorization {
     binding: AuthorizationBinding,
     expires_at: Instant,
@@ -252,10 +259,19 @@ mod tests {
     #[test]
     fn canonical_digest_binds_every_review_field() {
         let original = parsed();
-        let mut changed = original.facts().clone();
-        changed.fee_atomic = "21000000001".into();
-        let changed = ParsedTransaction::from_validated_facts(changed).unwrap();
-        assert!(!original.matches_reparsed(&changed));
+        let mut variants = Vec::new();
+        let mut f = original.facts().clone(); f.chain = TransactionChain::BnbSmartChain; variants.push(f);
+        let mut f = original.facts().clone(); f.network_id = 97; variants.push(f);
+        let mut f = original.facts().clone(); f.account_index = 1; variants.push(f);
+        let mut f = original.facts().clone(); f.protocol_digest[0] ^= 1; variants.push(f);
+        let mut f = original.facts().clone(); f.recipient[0] ^= 1; variants.push(f);
+        let mut f = original.facts().clone(); f.amount_atomic = "1000000000000001".into(); variants.push(f);
+        let mut f = original.facts().clone(); f.fee_atomic = "21000000001".into(); variants.push(f);
+        let mut f = original.facts().clone(); f.replay_context.push(4); variants.push(f);
+        for facts in variants {
+            let changed = ParsedTransaction::from_validated_facts(facts).unwrap();
+            assert!(!original.matches_reparsed(&changed));
+        }
     }
 
     #[test]
@@ -286,6 +302,25 @@ mod tests {
         let binding = auth.consume(9, &tx).unwrap();
         assert_eq!(binding.chain, TransactionChain::Ethereum);
         assert_eq!(auth.consume(9, &tx), Err(ReviewError::AlreadyConsumed));
+    }
+
+    #[test]
+    fn authorization_expires_and_cannot_be_reused_after_expiry_or_invalidation() {
+        let tx = parsed();
+        let mut expired = OneTimeAuthorization::issue(
+            9, &tx, NativeCredentialProof { _verified_at: Instant::now() },
+            Duration::from_secs(1)
+        ).unwrap();
+        expired.expires_at = Instant::now() - Duration::from_millis(1);
+        assert_eq!(expired.consume(9, &tx), Err(ReviewError::Expired));
+        assert_eq!(expired.consume(9, &tx), Err(ReviewError::AlreadyConsumed));
+
+        let mut invalidated = OneTimeAuthorization::issue(
+            9, &tx, NativeCredentialProof { _verified_at: Instant::now() },
+            Duration::from_secs(30)
+        ).unwrap();
+        invalidated.invalidate();
+        assert_eq!(invalidated.consume(9, &tx), Err(ReviewError::AlreadyConsumed));
     }
 
     #[test]
