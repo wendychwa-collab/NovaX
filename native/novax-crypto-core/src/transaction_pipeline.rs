@@ -194,7 +194,7 @@ impl OneTimeAuthorization {
         let mut h = Sha256::new();
         h.update(AUTH_DOMAIN);
         h.update(binding.session_id.to_be_bytes());
-        h.update(binding.chain as u32 .to_be_bytes());
+        h.update((binding.chain as u32).to_be_bytes());
         h.update(binding.network_id.to_be_bytes());
         h.update(binding.account_index.to_be_bytes());
         h.update(binding.review_digest);
