@@ -55,7 +55,7 @@ test('native signing requests correlate each chain with its own payload parser',
  assert.match(request,/chain:'tron';payloadKind:'tron-transaction'/)
  assert.match(request,/chain:'bitcoin';payloadKind:'bitcoin-psbt'/)
  assert.match(request,/chain:'solana';payloadKind:'solana-transaction'/)
- assert.doesNotMatch(request,/chain:VaultChain;[\\s\\S]*payloadKind:VaultTransactionPayloadKind/)
+ assert.doesNotMatch(request,/chain:VaultChain/)
  assert.match(gateway,/chain:'ethereum'\|'bnb';payloadKind:'evm-transaction'/)
  assert.match(gateway,/chain:'bitcoin';payloadKind:'bitcoin-psbt'/)
 })
