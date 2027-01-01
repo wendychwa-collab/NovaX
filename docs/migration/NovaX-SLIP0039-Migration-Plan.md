@@ -48,3 +48,13 @@ For a 256-bit secret, use the standard SLIP-0039 mnemonic representation (33 wor
 ## Release gates
 
 No production signing, real-asset transfer, Vault activation, or new Android/iOS installation packages until standard conformance, independent security review, native FFI, zero-leak, cross-device recovery, and five-chain address continuity gates pass. Existing mobile packages are not reusable acceptance artifacts.
+
+## Mandatory NovaX three-segment credential authorization
+
+- NovaX's three-segment credential is a mandatory native authorization factor for every outbound Vault payment/transfer and every protected operation that requires user authorization. It is not optional for these actions and is not replaced by possession of SLIP-0039 shares or by a SLIP-0039 passphrase.
+- The three segments are verified only by the NovaX native Rust credential verifier. Plaintext credential material must never enter JavaScript, WDK, RPC, analytics, logs, or crash reporting.
+- Successful credential verification is an authorization prerequisite, not a cryptographic transaction signature and not a private key. The actual blockchain signature must still be produced by the Vault's native signer using the Vault key after authorization succeeds.
+- Bind the authorization to the exact reviewed operation: chain/network and chain ID, account, destination, asset/contract, amount/value, fee limits, nonce or equivalent replay context, calldata/message, and operation type as applicable. Any mutation after authorization must invalidate authorization and prevent signing.
+- Use one-time, short-lived, operation-bound authorization state; reject replay, stale authorization, partial credentials, wrong ordering, malformed input, and failed verification. Define rate limiting and secure failure handling without creating a recovery bypass.
+- Do not concatenate the three segments and pass them directly as an SLIP-0039 passphrase, signing key, seed, or private key. Any future cryptographic KDF use requires a separate threat model, entropy analysis, domain separation, versioning, and explicit security review.
+- This requirement applies to external payments and other protected authorizations. Read-only operations that do not authorize a protected action need not prompt for the credential.
