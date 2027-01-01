@@ -39,7 +39,7 @@ test('issuer rejects replay, digest mismatch, and incomplete assessments', async
   const args = { assessment, transaction, issuer: 'novax-shield-test', keyId: 'test-key-1', signer, nonceStore }
   await issueShieldReceipt(args)
   await assert.rejects(issueShieldReceipt(args), /nonce_replayed/)
-  await assert.rejects(issueShieldReceipt({ ...args, transaction: { ...transaction, nonce: 'nonce-2', transactionDigest: 'b'.repeat(64) } }), /assessment_not_signable/)
+  await assert.rejects(issueShieldReceipt({ ...args, transaction: { ...transaction, nonce: 'nonce-2', transactionDigest: 'b'.repeat(64) } }), /transaction_digest_mismatch/)
   await assert.rejects(issueShieldReceipt({ ...args, assessment: { ...assessment, networkId: 'eip155:1' }, transaction: { ...transaction, nonce: 'nonce-4' } }), /assessment_not_signable/)
   await assert.rejects(issueShieldReceipt({ ...args, assessment: { ...assessment, recipientRisk: 'flagged' }, transaction: { ...transaction, nonce: 'nonce-3' } }), /assessment_not_signable/)
 })
