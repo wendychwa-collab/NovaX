@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use zeroize::Zeroize;
 
 use crate::nxms_frame::{
-    decode_41_words, encode_41_words, FrameError, NxmsV2ShareFrame,
+    decode_41_words, encode_41_words, NxmsV2ShareFrame,
     NXMS_V2_FRAME_BYTES, NXMS_V2_WORD_COUNT,
 };
 
