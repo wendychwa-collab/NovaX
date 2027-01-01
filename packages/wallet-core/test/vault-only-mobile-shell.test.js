@@ -29,7 +29,7 @@ test('native Vault bridge stays fail-closed on both platforms', async () => {
   assert.match(kotlin, /Constants\("isAvailable" to false\)/)
   assert.match(swift, /"isAvailable": false/)
   assert.match(rust, /fn nx_core_is_available\(\) -> u8\s*\{\s*0\s*\}/)
-  assert.match(rust, /ABI_VERSION: u32 = 2/)
+  assert.match(rust, /ABI_VERSION: u32 = 3/)
   assert.doesNotMatch(rust, /WalletBip39|nx_wallet_import_bip39/)
   assert.match(rust, /NxStatus::NotImplemented/)
   assert.doesNotMatch(jsShamir, /shamir-secret-sharing/)
