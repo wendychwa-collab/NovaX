@@ -13,7 +13,7 @@ test('native shared crypto core defines the five chain-specific derivation and s
   "bitcoin:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:\"m/84'/{coinType}'/{accountIndex}'/0/0\",addressEncoding:'p2wpkh-bech32',signing:'bitcoin-bip143-ecdsa'})",
   "solana:Object.freeze({curve:'ed25519',derivation:'slip10-ed25519',path:\"m/44'/501'/{accountIndex}'/0'\",addressEncoding:'solana-base58',signing:'solana-ed25519'})"
  ]) assert.ok(profiles.includes(token),token)
- assert.equal((profiles.match(/Object\.freeze\(/g)||[]).length,5)
+ assert.equal((profiles.match(/Object\.freeze\(/g)||[]).length,6)
  assert.doesNotMatch(profiles,/independentDomain/)
 })
 
