@@ -92,3 +92,12 @@ Reviewer must independently implement the exact byte encoding and verify:
 - constant-time comparison and zeroization boundaries are acceptable.
 
 No production secret operation may adopt this proposal until the internal security owner freezes the exact byte layout and Shamir profile, two independently written implementations agree on the commitment preimage, adversarial mixed-ceremony tests pass, and Android/iOS KATs match. Internal review is not an external audit and must be recorded with reviewer identities, source commit, test logs and unresolved findings.
+
+
+## Internal implementation progress
+
+The Rust core now contains:
+- `src/nxms_frame.rs`: 56-byte frame validation and 41 x 11-bit index packing, with 3 zero padding bits.
+- `src/shamir.rs`: GF(256) byte-wise Shamir split/recovery using polynomial 0x11b, OS random root/coefficient generation, full-set SHA-256 commitment, duplicate-coordinate checks, all-supplied-share polynomial consistency checks, constant-time commitment comparisons and zeroization of temporary secret buffers.
+
+The Shamir module is internal Rust code and is not yet exposed through the FFI/session API. Its unit tests are committed but have not yet been confirmed green by the current CI run. The profile is an internal engineering choice pending source-level review, test-vector validation and mobile target builds; do not treat it as production approved.
