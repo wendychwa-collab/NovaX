@@ -1,7 +1,7 @@
 # NovaX native cryptography dependency candidate review
 
 Date: 2027-01-01
-Status: **candidate reconnaissance only — no dependency approved or added**
+Status: **internal candidate reconnaissance only — no dependency approved or added**
 
 ## Shamir candidate: vsss-rs
 
@@ -29,7 +29,7 @@ Candidate observed: `ed25519-dalek 3.0.0`. The crate documentation describes Ed2
 4. Review transitive dependencies, feature flags, build scripts, unsafe blocks, target-specific code and MSRV.
 5. Run crate tests, fuzz/property tests, KATs and cross-platform builds on Android/iOS targets.
 6. Review zeroization, RNG provenance, side-channel assumptions and error handling in NovaX's actual integration.
-7. Obtain independent reviewer sign-off before enabling any native secret operation.
+7. Complete internal source review, exact archive/checksum verification, dependency graph review, cross-target builds, KATs and recorded security-owner approval before enabling any native secret operation. No external audit is assumed.
 
 ## Current implementation state
 
@@ -74,4 +74,4 @@ This update records public upstream evidence located during the current review. 
 4. Review unsafe code, build scripts, target cfg, compiler assumptions, RNG source and zeroization behavior.
 5. Produce reproducible Android and iOS builds and independent KAT evidence.
 
-No third-party crate has been added to `Cargo.toml`; `Cargo.lock` remains dependency-free. The current Rust implementation still returns NotImplemented for valid secret operations. Do not change this status based on candidate documentation alone.
+No third-party crate has been added to `Cargo.toml`; `Cargo.lock` remains dependency-free. The product owner has directed that the work proceed through internal review only; external audit engagement is not a release prerequisite. This does not lower the technical evidence requirements above. The current Rust implementation still returns NotImplemented for valid secret operations. Do not change this status based on candidate documentation alone.
