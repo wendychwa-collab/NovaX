@@ -43,7 +43,5 @@ test('Vault runtime is isolated from BIP-39 and remains disabled', async () => {
   assert.doesNotMatch(source, /from\s+['"]bip39['"]/)
   assert.doesNotMatch(source, /from\s+['"]\.\/runtime\.js['"]/)
   assert.equal(NOVAX_VAULT_SIGNING_RELEASE_ENABLED, false)
-  const root = new Uint8Array(32).fill(1)
-  await assert.rejects(createVaultSigningRuntime({ root, signerAdapters: {} }), /Dedicated local Vault signer adapters are required/)
-  root.fill(0)
+  await assert.rejects(createVaultSigningRuntime(), /release-disabled/)
 })
