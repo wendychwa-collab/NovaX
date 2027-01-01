@@ -74,7 +74,8 @@ export const NOVAX_VAULT_DERIVATION_PROFILES:Readonly<Record<VaultChain,VaultDer
  // BNB here means BNB Smart Chain (EVM). It intentionally shares the standard coin-type-60 key path with Ethereum.
  bnb:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:"m/44'/60'/{accountIndex}'/0/0",addressEncoding:'eip55',signing:'evm-eip1559-ecdsa'}),
  tron:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:"m/44'/195'/{accountIndex}'/0/0",addressEncoding:'tron-base58check',signing:'tron-txid-sha256-ecdsa'}),
- bitcoin:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:"m/84'/{coinType}'/{accountIndex}'/0/0",addressEncoding:'p2wpkh-bech32',signing:'bitcoin-bip143-ecdsa'}),
+ // Testnet-only Vault v1 uses BIP-84 coin type 1; mainnet is not enabled.
+ bitcoin:Object.freeze({curve:'secp256k1',derivation:'bip32-secp256k1',path:"m/84'/1'/{accountIndex}'/0/0",addressEncoding:'p2wpkh-bech32',signing:'bitcoin-bip143-ecdsa'}),
  solana:Object.freeze({curve:'ed25519',derivation:'slip10-ed25519',path:"m/44'/501'/{accountIndex}'/0'",addressEncoding:'solana-base58',signing:'solana-ed25519'})
 })
 /** Public-only native core request contract. All mnemonic parsing, roots, shares, child private keys,
