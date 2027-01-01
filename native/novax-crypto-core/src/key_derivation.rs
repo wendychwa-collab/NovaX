@@ -6,7 +6,6 @@
 //! parity gates are complete.
 
 use bip32::{DerivationPath, XPrv};
-use bip32::secp256k1::elliptic_curve::sec1::ToEncodedPoint;
 use bech32::{ToBase32, Variant};
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
 use hmac::{Hmac, Mac};
@@ -98,7 +97,7 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
     let mut chain_code = Zeroizing::new([0u8; 32]);
     key.copy_from_slice(&master[..32]);
     chain_code.copy_from_slice(&master[32..]);
-    master.as_mut_slice().zeroize();
+    master.zeroize();
 
     // All children in the frozen Solana path are hardened:
     // m/44'/501'/accountIndex'/0'.
@@ -114,9 +113,9 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
         key.copy_from_slice(&child[..32]);
         chain_code.copy_from_slice(&child[32..]);
         data.zeroize();
-        child.as_mut_slice().zeroize();
+        child.zeroize();
     }
-    let signing = Ed25519SigningKey::from_bytes(key.as_ref());
+    let signing = Ed25519SigningKey::from_bytes(&*key);
     Ok(signing.verifying_key().to_bytes())
 }
 
