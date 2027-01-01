@@ -7,25 +7,26 @@ import {
   NXMS_SCHEME,
   NXMS_MAX_WORDS
 } from '../src/nxms-1.js'
+import { NXMS_1_WORDLIST, NXMS_1_WORDLIST_ID } from '../src/nxms-1-wordlist.js'
 
-// Test-only synthetic dictionary. The production dictionary must be curated,
-// frozen, reviewed and shipped as a separately versioned 2048-word asset.
+// Test-only synthetic dictionary for legacy codec migration tests.
 const letters = (n) => { let out = ''; for (let i = 0; i < 3; i++) { out = String.fromCharCode(97 + (n % 26)) + out; n = Math.floor(n / 26) } return out }
 const wordlist = Array.from({ length: 2048 }, (_, i) => `word${letters(i)}`)
+const legacyTestOnly = { allowLegacyEncodingForMigrationTest: true }
 
-test('NXMS-1 round-trips WDK share bytes without changing them', () => {
+test('NXMS-1 legacy codec round-trips WDK share bytes for migration tests', () => {
   for (const length of [21, 25, 29, 33, 37]) {
     const source = Array.from({ length }, (_, i) => (i * 17 + length) & 0xff)
     const hex = source.map((byte) => byte.toString(16).padStart(2, '0')).join('')
-    const encoded = encodeWdkShareToNxms(hex, NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) wordlist)
+    const encoded = encodeWdkShareToNxms(hex, wordlist, legacyTestOnly)
     assert.equal(encoded.scheme, NXMS_SCHEME)
     assert.ok(encoded.wordCount >= 8 && encoded.wordCount <= NXMS_MAX_WORDS)
     assert.equal(decodeNxmsToWdkShare(encoded.words, encoded, wordlist), hex)
   }
 })
 
-test('NXMS-1 rejects unknown words, wrong metadata and transcription corruption', () => {
-  const encoded = encodeWdkShareToNxms('ab'.repeat(37), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) wordlist)
+test('NXMS-1 legacy decoder rejects unknown words, wrong metadata and transcription corruption', () => {
+  const encoded = encodeWdkShareToNxms('ab'.repeat(37), wordlist, legacyTestOnly)
   const damaged = [...encoded.words]
   damaged[0] = wordlist[(wordlist.indexOf(damaged[0]) + 1) % wordlist.length]
   assert.throws(() => decodeNxmsToWdkShare(damaged, encoded, wordlist), /checksum/)
@@ -34,14 +35,11 @@ test('NXMS-1 rejects unknown words, wrong metadata and transcription corruption'
 })
 
 test('NXMS-1 refuses a dictionary that is not exactly 2048 unique words', () => {
-  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) wordlist.slice(1)), /2048/)
+  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), wordlist.slice(1), legacyTestOnly), /2048/)
   const duplicate = [...wordlist]
   duplicate[1] = duplicate[0]
-  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true }) duplicate), /unique/)
+  assert.throws(() => encodeWdkShareToNxms('ab'.repeat(21), duplicate, legacyTestOnly), /unique/)
 })
-
-
-import { NXMS_1_WORDLIST, NXMS_1_WORDLIST_ID } from '../src/nxms-1-wordlist.js'
 
 test('NovaX fixed dictionary has exactly 2048 stable, unique ASCII entries', () => {
   assert.equal(NXMS_1_WORDLIST.length, 2048)
@@ -52,22 +50,20 @@ test('NovaX fixed dictionary has exactly 2048 stable, unique ASCII entries', () 
   assert.equal(NXMS_1_WORDLIST[2047], 'gumekeh')
 })
 
-test('default NXMS-1 encoder uses the frozen NovaX dictionary', () => {
+test('NXMS-1 disclosed legacy dictionary decoder remains compatible with frozen fixtures', () => {
   const source = 'a7'.repeat(37)
-  const encoded = encodeWdkShareToNxms(source, NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true })
+  const encoded = encodeWdkShareToNxms(source, NXMS_1_WORDLIST, legacyTestOnly)
   assert.equal(encoded.wordCount, 30)
   assert.equal(decodeNxmsToWdkShare(encoded.phrase, encoded), source)
 })
 
-
 test('canonical dictionary ID is required for default-dictionary recovery', () => {
-  const encoded = encodeWdkShareToNxms('42'.repeat(21), NXMS_1_WORDLIST, { allowLegacyEncodingForMigrationTest: true })
+  const encoded = encodeWdkShareToNxms('42'.repeat(21), NXMS_1_WORDLIST, legacyTestOnly)
   assert.throws(
     () => decodeNxmsToWdkShare(encoded.phrase, { ...encoded, wordlistId: 'other-dictionary-v1' }),
     /metadata/
   )
 })
-
 
 test('published CSV preserves every frozen dictionary index exactly', () => {
   const csv = readFileSync(new URL('../../../docs/security/NXMS-1-wordlist.csv', import.meta.url), 'utf8')
