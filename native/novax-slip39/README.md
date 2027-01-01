@@ -1,0 +1,31 @@
+# NovaX SLIP-0039 Native Module
+
+Status: **architecture scaffold only — not implemented, not accepted, not enabled**.
+
+This directory is the dedicated home for NovaX's standards-conformant SLIP-0039 module. The intended implementation is a NovaX-owned, security-hardened Rust implementation that follows the normative SLIP-0039 specification exactly for mnemonic encoding, metadata, Shamir sharing, encryption/decryption, checksum, and recovery.
+
+## Non-negotiable boundaries
+
+- Preserve the normative SLIP-0039 wire/mnemonic format. Do not silently add NovaX fields, change the wordlist, reorder words, or alter the checksum.
+- Keep the implementation native Rust. No mnemonic, share, passphrase, pre-master secret, master secret, root secret, private key, or intermediate secret may pass through JavaScript, WDK, RPC, analytics, logs, or crash reporting.
+- Use the official specification and official test vectors as conformance references. An upstream reference implementation is a test oracle/reference, not automatically a production dependency.
+- Keep NovaX's three-segment credential verifier and transaction authorization separate from SLIP-0039 passphrase semantics. Never concatenate credentials or silently use them as a passphrase.
+- The first product profile is a single SLIP-0039 group with ordinary member T-of-N recovery. The format/module must preserve standard multi-group capability for a later Vault Group product, but enterprise orchestration is not in this phase.
+- Composite two-word/three-word/four-word coordinate research must remain a separate experimental project. It must not alter standard SLIP-0039 mnemonics or claim standard interoperability.
+- No production recovery, signing, or mobile release is enabled by the existence of this scaffold.
+
+## Planned implementation areas
+
+1. Normative constants, wordlist provenance, and version/profile validation.
+2. Mnemonic encode/decode and RS1024 checksum.
+3. SLIP-0039 Shamir split/recover, including group/member thresholds and metadata.
+4. Standard secret encryption/decryption and passphrase handling.
+5. Constant-time and memory-hygiene review where applicable, explicit zeroization, and error-path tests.
+6. Independent known-answer tests against official vectors and a separately implemented oracle.
+7. Fuzzing of mnemonic parsing, checksum, metadata, share mixing, thresholds, and recovery.
+8. JNI and Swift FFI boundaries with zero-secret-transit tests.
+9. Vault lifecycle integration and five-chain address continuity checks.
+
+## Acceptance
+
+This module is not accepted until normative conformance vectors, independent cryptographic review, Rust test suite, fuzz campaign, Android JNI and iOS Swift FFI tests, memory/zeroization review, cross-device recovery, and five-chain address comparisons all pass.
