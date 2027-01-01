@@ -651,6 +651,10 @@ mod tests {
         let mut restored = 0u64;
         assert_eq!(nx_vault_restore_original_nxms_v2_phrases(joined.as_ptr(), joined.len(), &mut restored), NxStatus::Ok);
         assert_ne!(restored, 0);
+        let mut reexport = [0u8; 327];
+        let mut reexport_len = reexport.len();
+        assert_eq!(nx_vault_copy_share_phrase(restored, 1, reexport.as_mut_ptr(), &mut reexport_len), NxStatus::InvalidArgument);
+        reexport.zeroize();
         assert_eq!(nx_session_dispose(session), NxStatus::Ok);
         assert_eq!(nx_session_dispose(restored), NxStatus::Ok);
     }
