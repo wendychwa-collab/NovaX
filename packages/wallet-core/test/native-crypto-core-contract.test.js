@@ -39,7 +39,7 @@ test('native Vault module bridge never returns share words to JavaScript',async(
   readFile(new URL('../../mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngineModule.swift',import.meta.url),'utf8')
  ])
  assert.match(bridge,/Public-only acknowledgement returned after native UI/)
- assert.match(bridge,/phrase text never enters JS/)
+ assert.match(bridge,/None of those values may cross the React Native bridge/)
  for(const source of [kotlin,swift]){
   assert.match(source,/isAvailable/)
   assert.match(source,/unavailable/)
