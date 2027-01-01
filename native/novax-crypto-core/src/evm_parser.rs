@@ -165,7 +165,7 @@ pub fn parse_unsigned_eip1559(
     validate_access_list(&fields[8])?;
     let priority_dec=decimal_from_be(priority);
     let max_fee_dec=decimal_from_be(max_fee);
-    if decimal_cmp(&max_fee_dec,&priority_dec)<0 { return Err(EvmParseError::FeeCapBelowPriorityFee); }
+    if decimal_cmp(&max_fee_dec,&priority_dec)==core::cmp::Ordering::Less { return Err(EvmParseError::FeeCapBelowPriorityFee); }
     let amount_atomic=decimal_from_be(value);
     let gas_dec=decimal_from_be(gas);
     let fee_atomic=decimal_mul(&max_fee_dec,&gas_dec)?;
