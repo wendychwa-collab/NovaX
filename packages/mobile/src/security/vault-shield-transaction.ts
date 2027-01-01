@@ -39,6 +39,9 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
   verifyReceipt:input.verifyReceipt,
   confirm:input.confirm,
   execute:async({assessment})=>{
+   // Shield remains advisory-only. The native Vault signer independently requires
+   // a cryptographically verifiable one-transaction receipt before authorizing a signature.
+   if(!assessment)throw new Error('Vault native signer requires a signed one-transaction Shield attestation; risk assessment is unavailable')
    const artifact=await vaultNativeEngine.authorizeAndSignTransaction({
     sessionId:input.sessionId,
     chain:unsigned.chain,
