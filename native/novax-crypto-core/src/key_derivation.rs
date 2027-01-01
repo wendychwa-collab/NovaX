@@ -5,7 +5,7 @@
 //! independent KATs, transaction signing, native authorization and platform
 //! parity gates are complete.
 
-use bip32::{DerivationPath, XPrv};
+use bip32::secp256k1::{elliptic_curve::{ff::PrimeField, sec1::ToEncodedPoint}, FieldBytes, Scalar, SecretKey};
 use bech32::{ToBase32, Variant};
 use ed25519_dalek::SigningKey as Ed25519SigningKey;
 use hmac::{Hmac, Mac};
@@ -73,25 +73,81 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
     -> Result<([u8; 33], [u8; 65]), DerivationError>
 {
     let path_text = secp_path(chain, account)?;
-    let path: DerivationPath = path_text.parse().map_err(|_| DerivationError::InvalidChildKey)?;
-    // Scheme A: the 32-byte Vault root is supplied directly as the BIP-32 seed.
-    // XPrv::derive_from_path applies the standard "Bitcoin seed" master HMAC.
-    // XPrv owns the derived secp256k1 signing key. Keep it in the smallest
-    // possible scope and explicitly drop it immediately after copying only
-    // the public points. k256 SigningKey zeroizes its secret scalar on Drop.
-    let public_points = {
-        let xprv = XPrv::derive_from_path(root, &path)
+    // Parse the fixed BIP-44 path into child indices without retaining an
+    // ExtendedPrivateKey object whose chain-code field is not wipeable.
+    let mut indices = Vec::with_capacity(5);
+    for component in path_text.split('/').skip(1) {
+        let hardened = component.ends_with('\'');
+        let number = component.trim_end_matches('\'')
+            .parse::<u32>().map_err(|_| DerivationError::InvalidChildKey)?;
+        if number >= HARDENED { return Err(DerivationError::InvalidAccountIndex); }
+        indices.push(if hardened { number | HARDENED } else { number });
+    }
+    if indices.len() != 5 { return Err(DerivationError::InvalidChildKey); }
+
+    // Scheme A: VaultRoot is used directly as the BIP-32 seed. Every secret
+    // byte buffer (master output, private scalar, chain code, child data and
+    // HMAC output) is held in Zeroizing storage. k256 SecretKey also wipes
+    // its scalar on Drop. This avoids bip32::XPrv's non-zeroizing chain-code
+    // metadata and its internal HMAC scratch buffers.
+    let mut master_mac = HmacSha512::new_from_slice(b"Bitcoin seed")
+        .map_err(|_| DerivationError::InvalidRoot)?;
+    master_mac.update(root);
+    let mut master = Zeroizing::new(master_mac.finalize().into_bytes());
+    let mut key = Zeroizing::new([0u8; 32]);
+    let mut chain_code = Zeroizing::new([0u8; 32]);
+    key.copy_from_slice(&master[..32]);
+    chain_code.copy_from_slice(&master[32..]);
+    master.zeroize();
+
+    for index in indices {
+        let mut data = Zeroizing::new([0u8; 37]);
+        if index & HARDENED != 0 {
+            data[0] = 0;
+            data[1..33].copy_from_slice(key.as_ref());
+        } else {
+            let parent = SecretKey::from_slice(key.as_ref())
+                .map_err(|_| DerivationError::InvalidChildKey)?;
+            let public = parent.public_key().to_encoded_point(true);
+            data[..33].copy_from_slice(public.as_bytes());
+            drop(parent);
+        }
+        data[33..37].copy_from_slice(&index.to_be_bytes());
+
+        let mut child_mac = HmacSha512::new_from_slice(chain_code.as_ref())
             .map_err(|_| DerivationError::InvalidChildKey)?;
-        let point = xprv.private_key().verifying_key().to_encoded_point(false);
-        let compressed = xprv.private_key().verifying_key().to_encoded_point(true);
-        let mut compressed_out = [0u8; 33];
-        let mut uncompressed_out = [0u8; 65];
-        compressed_out.copy_from_slice(compressed.as_bytes());
-        uncompressed_out.copy_from_slice(point.as_bytes());
-        drop(xprv);
-        (compressed_out, uncompressed_out)
-    };
-    Ok(public_points)
+        child_mac.update(data.as_ref());
+        let mut digest = Zeroizing::new(child_mac.finalize().into_bytes());
+        let mut tweak_bytes = Zeroizing::new([0u8; 32]);
+        tweak_bytes.copy_from_slice(&digest[..32]);
+        let tweak_field: FieldBytes = (*tweak_bytes).into();
+        let tweak = Option::<Scalar>::from(Scalar::from_repr(tweak_field))
+            .ok_or(DerivationError::InvalidChildKey)?;
+        let parent = SecretKey::from_slice(key.as_ref())
+            .map_err(|_| DerivationError::InvalidChildKey)?;
+        let child = parent.add_tweak(&tweak)
+            .map_err(|_| DerivationError::InvalidChildKey)?;
+        let child_bytes = Zeroizing::new(child.to_bytes());
+        key.copy_from_slice(child_bytes.as_ref());
+        chain_code.copy_from_slice(&digest[32..]);
+        digest.zeroize();
+        tweak_bytes.zeroize();
+        data.zeroize();
+        drop(parent);
+        drop(child);
+    }
+
+    let final_key = SecretKey::from_slice(key.as_ref())
+        .map_err(|_| DerivationError::InvalidChildKey)?;
+    let public = final_key.public_key();
+    let compressed = public.to_encoded_point(true);
+    let uncompressed = public.to_encoded_point(false);
+    let mut compressed_out = [0u8; 33];
+    let mut uncompressed_out = [0u8; 65];
+    compressed_out.copy_from_slice(compressed.as_bytes());
+    uncompressed_out.copy_from_slice(uncompressed.as_bytes());
+    drop(final_key);
+    Ok((compressed_out, uncompressed_out))
 }
 
 fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], DerivationError> {
