@@ -1,7 +1,7 @@
 # NovaX NXMS V2 share phrase capacity decision
 
 Date: 2027-01-01
-Status: **blocking protocol decision; no lossy compression or reduced security is approved**
+Status: **product-owner decision resolved — 41-word self-contained format approved; protocol review remains pending**
 
 ## Current implementation facts
 
@@ -17,7 +17,13 @@ A 256-bit Shamir share must not be weakened to make a phrase shorter. The x-coor
 
 Reducing the root commitment to a short checksum, shrinking the root/share entropy, or using a short share-set identifier would weaken recovery integrity and can cause ambiguous or unsafe restoration. None of those changes is approved.
 
-## Safe options requiring product-owner decision
+## Product-owner decision (2027-01-01)
+
+The product owner explicitly approved a maximum of 41 words per original Shamir share and selected the self-contained phrase format. The 30-word cap is superseded for NovaX NXMS V2. The approved design baseline is [NovaX NXMS V2 — 41-word self-contained share protocol baseline](NovaX-NXMS-V2-41-word-self-contained-protocol-baseline-2027-01-01.md).
+
+This resolves the product decision only. The 56-byte frame, 128-bit root commitment, exact Shamir construction, wordlist and encoding rules still require independent cryptographic review before implementation or production use.
+
+## Historical options (decision now resolved)
 
 1. **Keep the 8–30 word limit and store a public descriptor alongside each phrase.** The descriptor is not secret and can be printed as text/QR with the phrase, but recovery then requires both. This does not meet a strict interpretation of "phrase alone".
 2. **Raise the maximum phrase length** enough to encode the share and authenticated metadata in the phrase itself. Exact length must be computed from the selected descriptor and integrity format, then independently reviewed.
