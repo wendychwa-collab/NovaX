@@ -75,3 +75,19 @@ This update records public upstream evidence located during the current review. 
 5. Produce reproducible Android and iOS builds and independent KAT evidence.
 
 No third-party crate has been added to `Cargo.toml`; `Cargo.lock` remains dependency-free. The product owner has directed that the work proceed through internal review only; external audit engagement is not a release prerequisite. This does not lower the technical evidence requirements above. The current Rust implementation still returns NotImplemented for valid secret operations. Do not change this status based on candidate documentation alone.
+
+
+## Internal dependency pin update — 2027-01-01
+
+The first Rust Shamir implementation now uses these exact direct dependency pins in `native/novax-crypto-core/Cargo.toml`:
+
+| Crate | Exact pin | Initial purpose | Current internal review status |
+|---|---:|---|---|
+| getrandom | 0.4.4 | OS CSPRNG for fresh root and Shamir coefficients | Candidate in active use; Android/iOS backend documentation found; lock/archive checksum and target builds pending |
+| sha2 | 0.10.9 | SHA-256 full share-set commitment | Candidate in active use; crate version/source reviewed at docs level; lock/archive checksum and target builds pending |
+| subtle | 2.6.1 | Constant-time commitment comparisons | Candidate in active use; API/source review and target builds pending |
+| zeroize | 1.9.2 | Root/share/coefficient/preimage clearing | Candidate in active use; requires Rust 1.85+; lock/archive checksum and target builds pending |
+
+The official getrandom documentation lists Android and iOS OS randomness backends; this is platform documentation, not proof that NovaX's actual Android/iOS builds or runtime entropy behavior pass. The zeroize crate documents volatile/optimization-barrier based clearing; NovaX must still test its own ownership, copies, allocator and FFI boundaries.
+
+A temporary CI lockfile-bootstrap step is being used to resolve and export the exact Cargo.lock. Until that generated lock is committed and CI passes, these are manifest pins only, not a fully locked dependency graph. No dependency is marked production-approved yet.
