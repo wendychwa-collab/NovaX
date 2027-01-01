@@ -2,8 +2,11 @@
 //! Unsupported legacy, access-list-only, blob and signed transaction forms fail closed.
 
 use sha3::{Digest, Keccak256};
+#[cfg(test)]
 use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
+#[cfg(test)]
 use crate::evm_builder::{build_unsigned_eip1559, AccessListEntry, EvmUnsignedTransaction};
+#[cfg(test)]
 use crate::evm_signer::{verify_evm_digest, EvmSignature};
 use crate::evm_abi::{decode_erc20_effect, Erc20Effect};
 use crate::transaction_pipeline::{ParsedTransaction, ReviewError, TransactionChain, TransactionFacts};
@@ -239,6 +242,7 @@ fn encode_list_encoded(items:&[Vec<u8>])->Vec<u8>{
 
 /// Fully parsed signed EIP-1559 envelope. All transaction fields are recovered
 /// from the 12-field payload and independently re-encoded before acceptance.
+#[cfg(test)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ParsedSignedEvmTransaction {
     pub transaction: EvmUnsignedTransaction,
@@ -249,6 +253,7 @@ pub(crate) struct ParsedSignedEvmTransaction {
     pub raw: Vec<u8>,
 }
 
+#[cfg(test)]
 fn as_u128(value: &[u8]) -> Result<u128, EvmParseError> {
     if value.len() > 16 { return Err(EvmParseError::Overflow); }
     Ok(value.iter().fold(0u128, |acc, b| (acc << 8) | *b as u128))
@@ -257,6 +262,7 @@ fn as_u128(value: &[u8]) -> Result<u128, EvmParseError> {
 /// Parse, recover and independently verify a signed type-2 transaction.
 /// Signed RLP must contain exactly 12 canonical fields. Unsupported chain IDs,
 /// invalid recovery parity, high-S signatures and non-canonical encodings fail.
+#[cfg(test)]
 pub(crate) fn parse_signed_eip1559(
     payload: &[u8],
     expected_chain_id: u64,
