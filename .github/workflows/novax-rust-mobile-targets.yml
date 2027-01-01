@@ -2,9 +2,9 @@ name: NovaX Rust mobile native targets
 
 on:
   pull_request:
-    branches: [main, feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile]
+    branches: [main, feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile, feat/novax-vault-lifecycle-native]
   push:
-    branches: [feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile, feat/novax-vault-lifecycle-native]
+    branches: [feat/nxms-1-vault-mnemonic, feat/novax-vault-derivation-a-profile, feat/novax-vault-lifecycle-native, fix/vault-secret-boundary-kat]
 
 permissions:
   contents: read
