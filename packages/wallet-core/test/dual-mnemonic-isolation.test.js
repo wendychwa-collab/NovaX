@@ -26,7 +26,7 @@ test('NXMS V2 shares require their own descriptor and reject ordinary BIP-39 phr
     byteLength: 33,
     wordCount: encoded.wordCount
   }
-  assert.throws(() => decodeVaultShareV2(ordinaryBip39, descriptor), /Unknown NXMS-2 dictionary word/)
+  assert.throws(() => decodeVaultShareV2(ordinaryBip39, descriptor), /NXMS-2 phrase length or descriptor mismatch/)
   const decoded = decodeVaultShareV2(encoded.phrase, descriptor)
   assert.deepEqual(decoded, new Uint8Array(33).fill(0x5a))
   decoded.fill(0)
@@ -50,6 +50,6 @@ test('Vault runtime is isolated from ordinary BIP-39/WDK imports and remains dis
   assert.doesNotMatch(source, /from\s+['"]\.\/runtime\.js['"]/)
   assert.equal(NOVAX_VAULT_SIGNING_RELEASE_ENABLED, false)
   const root = new Uint8Array(32).fill(1)
-  await assert.rejects(createVaultSigningRuntime({ root, signerAdapters: {} }), /dedicated local Vault signer adapters/)
+  await assert.rejects(createVaultSigningRuntime({ root, signerAdapters: {} }), /Missing dedicated Vault signer adapter/)
   root.fill(0)
 })
