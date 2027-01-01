@@ -11,7 +11,8 @@ This ledger records verified implementation state and hard gates. It does not tr
 - No third-party Rust cryptography dependency is approved for production use at this checkpoint.
 - Do not add candidate crates to `Cargo.toml` or `Cargo.lock` until exact release/source/audit/target review is complete.
 - Do not route Vault root material, NXMS phrases, Shamir shares, or derived private keys through JavaScript or WDK.
-- Ordinary BIP39 and Vault NXMS V2 remain separate recovery domains.
+- Product decision superseded on 2027-01-01: NovaX is Vault-only. Remove ordinary BIP39 wallet creation/import/recovery/derivation/signing product paths; do not retain a dual-wallet mode.
+- Vault remains NXMS V2 + original Shamir k-of-n shares only. The removal of BIP39 does not relax Vault isolation, native-only secret handling, fail-closed behavior, or five-chain security acceptance.
 
 ## Verified source evidence
 
@@ -74,10 +75,10 @@ The approved set should be the smallest set needed by the selected architecture.
 - Complete crate-by-crate release, dependency, audit and target matrix.
 - Approve or reject each dependency with reviewer and evidence links.
 
-### Gate B — minimal Rust core
+### Gate B — Vault-only minimal Rust core
 - Add only approved dependencies and regenerate `Cargo.lock`.
 - Implement a narrow Rust API independent of UI, RPC, analytics and WDK.
-- Keep Wallet BIP39 and Vault NXMS V2 domain separation explicit in every key lifecycle operation.
+- Implement Vault-only NXMS V2 key lifecycle; remove ordinary-wallet BIP39 code paths and dual-mode selectors. Do not replace Vault recovery with BIP39 or any auxiliary recovery route.
 - Keep secrets, shares and private keys inside Rust/native memory; expose only public descriptors, addresses and signed artifacts.
 - Implement secure error paths, session disposal and best-effort zeroization; document limits where the platform/compiler cannot guarantee erasure.
 
@@ -123,3 +124,33 @@ At this checkpoint NovaX has not completed:
 - Android/iOS native cryptographic engine execution.
 
 A successful CI workflow or scaffold compile must never be reported as completion of any item above.
+
+
+## Product scope change — Vault-only (2027-01-01)
+
+The product owner has explicitly changed NovaX from a dual-mode wallet (ordinary BIP39 + Vault) to a Vault-only wallet. This supersedes earlier dual-mode product requirements.
+
+### Remove from product scope
+- Ordinary BIP39 wallet creation, import, restore, recovery, account derivation and signing flows.
+- UI/API/core/backend mode switches and any path that creates, restores, attaches or authorizes an ordinary wallet.
+- Dual-mnemonic isolation work whose only purpose was to prove ordinary BIP39 cannot access Vault, once ordinary-wallet code paths are removed. Retain regression tests that prove no BIP39 recovery or compatibility path can access or recreate Vault.
+- Ordinary-wallet-specific screens, state, storage namespaces, services and product CI jobs, after dependency/reference inventory confirms safe removal.
+
+### Retain as mandatory Vault scope
+- NovaX-exclusive NXMS V2 wordlist/encoding and original k-of-n Shamir share mnemonics; same original threshold required for recovery.
+- Independent Vault root, share lifecycle, storage namespace, authorization state and native signing boundary.
+- No auxiliary password/HMAC capsule or BIP39-based recovery route.
+- Vault secrets and shares stay within the reviewed native cryptographic boundary; no JavaScript/WDK secret exposure and no mock/JS crypto fallback.
+- Five-chain support remains Ethereum, BNB Smart Chain, TRON, Bitcoin and Solana.
+- Kotlin/Swift remain thin native bridges to one shared Rust implementation and one common JSON KAT suite.
+- Android/iOS remain the primary product platforms. Web/browser product work remains deprioritized.
+
+### Safe migration order
+1. Inventory all BIP39 references across UI, TypeScript, Rust, Kotlin, Swift, storage, backend, CI and tests.
+2. Classify each reference as ordinary-wallet-only, shared primitive, or negative security regression test.
+3. Remove ordinary-wallet-only screens, APIs, services, storage and dependencies; preserve generic cryptographic primitives actually needed by Vault.
+4. Keep negative tests proving BIP39 phrases, imports, restore APIs and legacy state cannot unlock, reconstruct, attach to or authorize Vault.
+5. Re-run targeted tests and CI; do not rebuild successful Android/iOS artifacts unless a code change requires a new build and the owner authorizes it.
+6. Recalculate Phase 2 progress only from completed, evidenced Vault deliverables—not by counting deleted ordinary-wallet code as completed cryptography.
+
+This scope reduction is expected to reduce implementation and testing complexity. It does not by itself complete Shamir review, Rust dependency approval, Vault cryptography, five-chain KATs, or Android/iOS native validation.
