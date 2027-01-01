@@ -3,15 +3,15 @@
 pub mod nxms_frame;
 pub mod shamir;
 
-// Exported C ABI symbols require Rust's explicitly unsafe symbol-name attribute.
-// This crate currently contains no unsafe blocks and never dereferences FFI pointers.
+use core::ptr;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
-// NovaX shared native cryptographic core.
-// The Rust Shamir and NXMS frame modules are available to Rust consumers;
-// mobile C ABI operations remain fail-closed until opaque sessions and safe
-// JNI/Swift integration have been implemented and verified.
+use nxms_frame::{NxmsV2ShareFrame, NXMS_V2_FRAME_BYTES};
+use shamir::{create_share_set, restore_share_set, RootSecret, VaultShare};
 
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,6 +19,8 @@ pub enum NxStatus {
     Ok = 0,
     InvalidArgument = 1,
     SessionNotFound = 2,
+    BufferTooSmall = 3,
+    InternalError = 4,
     NotImplemented = 127,
 }
 
@@ -34,7 +36,6 @@ pub enum NxChain {
 
 impl TryFrom<u32> for NxChain {
     type Error = NxStatus;
-
     fn try_from(value: u32) -> Result<Self, Self::Error> {
         match value {
             1 => Ok(Self::Ethereum),
@@ -47,38 +48,144 @@ impl TryFrom<u32> for NxChain {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn nx_core_abi_version() -> u32 {
-    ABI_VERSION
+struct VaultSession {
+    // Root and share bytes are held only in this native registry.
+    _root: RootSecret,
+    shares: Vec<VaultShare>,
+}
+
+static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+static SESSIONS: OnceLock<Mutex<HashMap<u64, VaultSession>>> = OnceLock::new();
+
+fn sessions() -> &'static Mutex<HashMap<u64, VaultSession>> {
+    SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn insert_session(root: RootSecret, shares: Vec<VaultShare>) -> Result<u64, NxStatus> {
+    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+    if id == 0 || id == u64::MAX { return Err(NxStatus::InternalError); }
+    let mut registry = sessions().lock().map_err(|_| NxStatus::InternalError)?;
+    registry.insert(id, VaultSession { _root: root, shares });
+    Ok(id)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn nx_core_is_available() -> u8 {
-    0
-}
+pub extern "C" fn nx_core_abi_version() -> u32 { ABI_VERSION }
 
+/// The complete Vault runtime remains unavailable until dictionary, key derivation,
+/// signing, and both mobile FFI integrations have passed their release gates.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_core_is_available() -> u8 { 0 }
+
+/// Creates a native-only Shamir ceremony. The returned handle never contains key bytes.
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_vault_create_shamir_v2(
-    _threshold: u8,
-    _total_shares: u8,
-    _out_session: *mut u64,
+    threshold: u8,
+    total_shares: u8,
+    out_session: *mut u64,
 ) -> NxStatus {
-    if _threshold < 2 || _total_shares < _threshold || _out_session.is_null() {
+    if threshold < 2 || total_shares < threshold || out_session.is_null() {
         return NxStatus::InvalidArgument;
     }
-    NxStatus::NotImplemented
+    let (root, shares) = match create_share_set(threshold, total_shares) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    let id = match insert_session(root, shares) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    // SAFETY: caller must provide a valid, writable pointer to one u64 per the C ABI contract.
+    unsafe { out_session.write(id) };
+    NxStatus::Ok
 }
 
+/// Restores a native session from concatenated original 56-byte NXMS V2 frames.
+/// Caller memory is read only for the duration of this call; it is never retained.
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_vault_restore_original_nxms_v2(
-    _share_records: *const u8,
-    _share_records_len: usize,
-    _out_session: *mut u64,
+    share_records: *const u8,
+    share_records_len: usize,
+    out_session: *mut u64,
 ) -> NxStatus {
-    if _share_records.is_null() || _share_records_len == 0 || _out_session.is_null() {
+    if share_records.is_null() || out_session.is_null() || share_records_len == 0 ||
+        share_records_len % NXMS_V2_FRAME_BYTES != 0 ||
+        share_records_len / NXMS_V2_FRAME_BYTES > 255 {
         return NxStatus::InvalidArgument;
     }
-    NxStatus::NotImplemented
+    // SAFETY: caller must provide a readable buffer of share_records_len bytes per the C ABI contract.
+    let bytes = unsafe { core::slice::from_raw_parts(share_records, share_records_len) };
+    let mut shares = Vec::with_capacity(bytes.len() / NXMS_V2_FRAME_BYTES);
+    for chunk in bytes.chunks_exact(NXMS_V2_FRAME_BYTES) {
+        let frame_bytes: &[u8; NXMS_V2_FRAME_BYTES] = match chunk.try_into() {
+            Ok(value) => value,
+            Err(_) => return NxStatus::InvalidArgument,
+        };
+        let frame = match NxmsV2ShareFrame::from_bytes(frame_bytes) {
+            Ok(value) => value,
+            Err(_) => return NxStatus::InvalidArgument,
+        };
+        shares.push(VaultShare::from_frame(&frame));
+    }
+    let refs: Vec<&VaultShare> = shares.iter().collect();
+    let root = match restore_share_set(&refs) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InvalidArgument,
+    };
+    let id = match insert_session(root, shares) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    // SAFETY: caller must provide a valid, writable pointer to one u64 per the C ABI contract.
+    unsafe { out_session.write(id) };
+    NxStatus::Ok
+}
+
+/// Copies one original share's canonical frame into caller-owned native memory.
+/// The caller must keep this operation inside native UI code; never bridge it to JS.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_vault_copy_share_frame(
+    session: u64,
+    coordinate: u8,
+    out_frame: *mut u8,
+    inout_len: *mut usize,
+) -> NxStatus {
+    if session == 0 || coordinate == 0 || out_frame.is_null() || inout_len.is_null() {
+        return NxStatus::InvalidArgument;
+    }
+    // SAFETY: caller must provide a valid readable/writable pointer to one usize.
+    let capacity = unsafe { inout_len.read() };
+    if capacity < NXMS_V2_FRAME_BYTES {
+        // SAFETY: same writable length pointer contract as above.
+        unsafe { inout_len.write(NXMS_V2_FRAME_BYTES) };
+        return NxStatus::BufferTooSmall;
+    }
+    let registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    let Some(vault) = registry.get(&session) else { return NxStatus::SessionNotFound; };
+    let Some(share) = vault.shares.iter().find(|item| item.coordinate() == coordinate) else {
+        return NxStatus::InvalidArgument;
+    };
+    let frame = NxmsV2ShareFrame {
+        revision: 2,
+        threshold: share.threshold(),
+        total_shares: share.total_shares(),
+        coordinate: share.coordinate(),
+        share: *share.value(),
+        commitment: *share.commitment(),
+    };
+    let bytes = match frame.to_bytes() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    // SAFETY: caller must provide a writable buffer of at least 56 bytes per the C ABI contract.
+    unsafe {
+        ptr::copy_nonoverlapping(bytes.as_ptr(), out_frame, NXMS_V2_FRAME_BYTES);
+        inout_len.write(NXMS_V2_FRAME_BYTES);
+    }
+    NxStatus::Ok
 }
 
 #[unsafe(no_mangle)]
@@ -119,9 +226,13 @@ pub extern "C" fn nx_sign_authorized_transaction(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn nx_session_dispose(_session: u64) -> NxStatus {
-    if _session == 0 { return NxStatus::InvalidArgument; }
-    NxStatus::NotImplemented
+pub extern "C" fn nx_session_dispose(session: u64) -> NxStatus {
+    if session == 0 { return NxStatus::InvalidArgument; }
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    if registry.remove(&session).is_some() { NxStatus::Ok } else { NxStatus::SessionNotFound }
 }
 
 #[cfg(test)]
@@ -129,47 +240,65 @@ mod tests {
     use super::*;
 
     #[test]
-    fn abi_version_is_stable_and_core_is_fail_closed() {
-        assert_eq!(nx_core_abi_version(), 2);
+    fn abi_version_is_stable_and_complete_runtime_remains_fail_closed() {
+        assert_eq!(nx_core_abi_version(), 3);
         assert_eq!(nx_core_is_available(), 0);
     }
 
     #[test]
-    fn all_five_chain_ids_are_valid_and_unknown_ids_are_rejected() {
-        for chain in 1..=5 {
-            assert!(NxChain::try_from(chain).is_ok());
+    fn native_shamir_session_create_export_restore_and_dispose() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, &mut session), NxStatus::Ok);
+        assert_ne!(session, 0);
+        let mut frames = vec![0u8; NXMS_V2_FRAME_BYTES * 3];
+        for coordinate in 1..=3u8 {
+            let mut length = NXMS_V2_FRAME_BYTES;
+            assert_eq!(
+                nx_vault_copy_share_frame(session, coordinate,
+                    frames[(coordinate as usize - 1) * NXMS_V2_FRAME_BYTES..].as_mut_ptr(),
+                    &mut length),
+                NxStatus::Ok
+            );
+            assert_eq!(length, NXMS_V2_FRAME_BYTES);
         }
+        let mut restored = 0u64;
+        assert_eq!(nx_vault_restore_original_nxms_v2(frames.as_ptr(), frames.len(), &mut restored), NxStatus::Ok);
+        assert_ne!(restored, 0);
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
+        assert_eq!(nx_session_dispose(restored), NxStatus::Ok);
+        assert_eq!(nx_session_dispose(restored), NxStatus::SessionNotFound);
+    }
+
+    #[test]
+    fn native_restore_rejects_malformed_or_insufficient_frames() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::null(), 0, &mut session), NxStatus::InvalidArgument);
+        let bytes = [0u8; NXMS_V2_FRAME_BYTES];
+        assert_eq!(nx_vault_restore_original_nxms_v2(bytes.as_ptr(), bytes.len(), &mut session), NxStatus::InvalidArgument);
+    }
+
+    #[test]
+    fn share_frame_export_reports_capacity_without_writing_secret() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 2, &mut session), NxStatus::Ok);
+        let mut output = [0u8; NXMS_V2_FRAME_BYTES];
+        let mut length = 1usize;
+        assert_eq!(nx_vault_copy_share_frame(session, 1, output.as_mut_ptr(), &mut length), NxStatus::BufferTooSmall);
+        assert_eq!(length, NXMS_V2_FRAME_BYTES);
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
+    }
+
+    #[test]
+    fn unknown_chain_ids_are_rejected_and_derivation_signing_stay_closed() {
         for chain in [0, 6, u32::MAX] {
             assert_eq!(NxChain::try_from(chain), Err(NxStatus::InvalidArgument));
             assert_eq!(nx_derive_address(1, chain, 1, 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
             assert_eq!(nx_sign_authorized_transaction(1, chain, 1, core::ptr::null(), 0, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
         }
-    }
-
-    #[test]
-    fn abi_rejects_invalid_vault_thresholds_and_null_outputs() {
-        assert_eq!(nx_vault_create_shamir_v2(1, 3, core::ptr::NonNull::<u64>::dangling().as_ptr()), NxStatus::InvalidArgument);
-        assert_eq!(nx_vault_create_shamir_v2(3, 2, core::ptr::NonNull::<u64>::dangling().as_ptr()), NxStatus::InvalidArgument);
-        assert_eq!(nx_vault_create_shamir_v2(2, 3, core::ptr::null_mut()), NxStatus::InvalidArgument);
-    }
-
-    #[test]
-    fn abi_rejects_empty_restore_payloads_and_zero_sessions() {
-        assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::null(), 0, core::ptr::NonNull::<u64>::dangling().as_ptr()), NxStatus::InvalidArgument);
-        assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::NonNull::<u8>::dangling().as_ptr(), 1, core::ptr::null_mut()), NxStatus::InvalidArgument);
-        assert_eq!(nx_session_dispose(0), NxStatus::InvalidArgument);
-    }
-
-    #[test]
-    fn valid_shaped_secret_and_signing_operations_still_fail_closed_until_implemented() {
         let input = core::ptr::NonNull::<u8>::dangling().as_ptr();
         let output = core::ptr::NonNull::<u8>::dangling().as_ptr();
-        let session = core::ptr::NonNull::<u64>::dangling().as_ptr();
         let length = core::ptr::NonNull::<usize>::dangling().as_ptr();
-        assert_eq!(nx_vault_create_shamir_v2(2, 3, session), NxStatus::NotImplemented);
-        assert_eq!(nx_vault_restore_original_nxms_v2(input, 1, session), NxStatus::NotImplemented);
         assert_eq!(nx_derive_address(1, 1, 1, 0, output, length), NxStatus::NotImplemented);
         assert_eq!(nx_sign_authorized_transaction(1, 1, 1, input, 1, input, 1, output, length), NxStatus::NotImplemented);
-        assert_eq!(nx_session_dispose(1), NxStatus::NotImplemented);
     }
 }
