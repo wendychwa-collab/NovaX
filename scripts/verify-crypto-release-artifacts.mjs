@@ -6,29 +6,40 @@ import { spawnSync } from 'node:child_process'
 
 const lock = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'))
 const targets = [
-  'node_modules/shamir-secret-sharing',
-  'node_modules/sodium-native'
+  {
+    key: 'node_modules/shamir-secret-sharing',
+    repository: 'privy-io/shamir-secret-sharing',
+    commit: 'ab8673658aeece52b6961d4aade2b0a62f7e1299',
+    files: ['package.json', 'src/index.ts', 'src/csprng.ts', 'src/csprng.node.ts', 'esm/package.json']
+  },
+  {
+    key: 'node_modules/sodium-native',
+    repository: 'holepunchto/sodium-native',
+    commit: 'ebf58d62342e651d89974e11ba271c5cfc888284',
+    files: ['package.json', 'index.js', 'binding.js', 'binding.cc', 'CMakeLists.txt', 'extensions/pbkdf2/pbkdf2.c', 'extensions/pbkdf2/pbkdf2.h', 'extensions/tweak/tweak.c', 'extensions/tweak/tweak.h']
+  }
 ]
 const temp = await mkdtemp(join(tmpdir(), 'novax-crypto-release-'))
 let failed = false
 
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
-  if (result.status !== 0) throw new Error(result.stderr || result.stdout || `${command} exited ${result.status}`)
+  if (result.status !== 0) throw new Error(result.stderr || result.stdout || \`\${command} exited \${result.status}\`)
   return result.stdout.trim()
 }
 
 try {
-  for (const key of targets) {
+  for (const target of targets) {
+    const key = target.key
     const entry = lock.packages?.[key]
     if (!entry || !entry.version || !entry.resolved || !entry.integrity) {
-      throw new Error(`Incomplete lockfile entry: ${key}`)
+      throw new Error(\`Incomplete lockfile entry: \${key}\`)
     }
     if (!entry.resolved.startsWith('https://registry.npmjs.org/')) {
-      throw new Error(`Unexpected non-registry tarball URL: ${key}`)
+      throw new Error(\`Unexpected non-registry tarball URL: \${key}\`)
     }
     if (!/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(entry.integrity)) {
-      throw new Error(`Expected SHA-512 SRI: ${key}`)
+      throw new Error(\`Expected SHA-512 SRI: \${key}\`)
     }
 
     const packed = JSON.parse(run('npm', [
@@ -36,19 +47,30 @@ try {
     ]))[0]
     const archivePath = join(temp, packed.filename)
     const archive = await readFile(archivePath)
-    const actualSRI = `sha512-${createHash('sha512').update(archive).digest('base64')}`
+    const actualSRI = \`sha512-\${createHash('sha512').update(archive).digest('base64')}\`
     if (actualSRI !== entry.integrity) {
-      throw new Error(`SRI mismatch for ${key}: lockfile ${entry.integrity}; downloaded ${actualSRI}`)
+      throw new Error(\`SRI mismatch for \${key}: lockfile \${entry.integrity}; downloaded \${actualSRI}\`)
     }
 
     const manifest = JSON.parse(run('tar', ['-xOf', archivePath, 'package/package.json']))
     const expectedName = key.split('/').at(-1)
     if (manifest.name !== expectedName || manifest.version !== entry.version) {
-      throw new Error(`Archive manifest mismatch for ${key}: ${manifest.name}@${manifest.version}`)
+      throw new Error(\`Archive manifest mismatch for \${key}: \${manifest.name}@\${manifest.version}\`)
     }
-    const files = run('tar', ['-tzf', archivePath]).split('\\n').filter(Boolean)
+    const files = run('tar', ['-tzf', archivePath]).split('\n').filter(Boolean)
     if (!files.includes('package/package.json') || files.length < 2) {
-      throw new Error(`Unexpected or incomplete package archive: ${key}`)
+      throw new Error(\`Unexpected or incomplete package archive: \${key}\`)
+    }
+    for (const sourcePath of target.files) {
+      if (!files.includes(\`package/\${sourcePath}\`)) {
+        throw new Error(\`Published archive is missing source file \${sourcePath} for \${key}\`)
+      }
+      const published = run('tar', ['-xOf', archivePath, \`package/\${sourcePath}\`])
+      const sourceUrl = \`https://raw.githubusercontent.com/\${target.repository}/\${target.commit}/\${sourcePath}\`
+      const response = await fetch(sourceUrl)
+      if (!response.ok) throw new Error(\`Cannot fetch pinned source \${sourceUrl}: HTTP \${response.status}\`)
+      const source = await response.text()
+      if (published !== source) throw new Error(\`Published file differs from pinned source commit: \${key}/\${sourcePath}\`)
     }
     console.log(JSON.stringify({
       package: manifest.name,
@@ -58,7 +80,9 @@ try {
       archiveBytes: archive.length,
       archiveEntries: files.length,
       license: manifest.license ?? null,
-      gitHead: manifest.gitHead ?? null,
+      sourceRepository: target.repository,
+      sourceCommit: target.commit,
+      sourceFilesCompared: target.files,
       engines: manifest.engines ?? null,
       verified: true
     }))
