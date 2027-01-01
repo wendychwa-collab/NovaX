@@ -382,6 +382,27 @@ mod tests {
     }
 
     #[test]
+    fn native_v3_phrase_export_and_restore_round_trip() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 3, &mut session), NxStatus::Ok);
+        let mut phrases = Vec::new();
+        for coordinate in 1..=2u8 {
+            let mut phrase = vec![0u8; 327];
+            let mut length = phrase.len();
+            assert_eq!(nx_vault_copy_share_phrase(session, coordinate, phrase.as_mut_ptr(), &mut length), NxStatus::Ok);
+            phrase.truncate(length);
+            assert_eq!(length, 327);
+            phrases.push(String::from_utf8(phrase).unwrap());
+        }
+        let joined = phrases.join("\n");
+        let mut restored = 0u64;
+        assert_eq!(nx_vault_restore_original_nxms_v2_phrases(joined.as_ptr(), joined.len(), &mut restored), NxStatus::Ok);
+        assert_ne!(restored, 0);
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
+        assert_eq!(nx_session_dispose(restored), NxStatus::Ok);
+    }
+
+    #[test]
     fn native_restore_rejects_malformed_or_insufficient_frames() {
         let mut session = 0u64;
         assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::null(), 0, &mut session), NxStatus::InvalidArgument);
