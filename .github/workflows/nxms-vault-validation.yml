@@ -3,8 +3,6 @@ name: NovaX Vault validation
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main, feat/nxms-1-vault-mnemonic]
 
 permissions:
   contents: read
@@ -90,3 +88,18 @@ jobs:
           name: novax-ios-simulator-app
           path: packages/mobile/ios/build/Build/Products/Debug-iphonesimulator/*.app
           if-no-files-found: error
+
+  vault-release-remains-closed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assert Vault remains fail-closed until native security gates pass
+        run: |
+          set -euo pipefail
+          grep -q "module.isAvailable !== true" packages/mobile/src/security/vault-native-engine.ts
+          grep -q 'Constants("isAvailable" to false)' packages/mobile/modules/novax-vault-key-engine/android/src/main/java/expo/modules/novaxvaultkeyengine/NovaXVaultKeyEngineModule.kt
+          grep -q '"isAvailable": false' packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngineModule.swift
+          ! grep -R -E 'isAvailable[[:space:]]*[:=][[:space:]]*true' packages/mobile/modules/novax-vault-key-engine
+          grep -q "authorizeAndSignTransaction" packages/mobile/src/security/vault-native-key-engine.contract.ts
+          grep -q "Vault remains disabled" packages/mobile/src/security/vault-native-engine.ts
+          grep -q "NOT RUN ON PHYSICAL DEVICES" docs/security/NovaX-Vault-*.md
