@@ -40,10 +40,12 @@ export const vaultNativeEngine=Object.freeze({
   if(view){if(view.completed!==true)throw new Error('Native share ceremony did not complete its three-stage acknowledgement');assertDescriptor(view.descriptor)}
   return view
  },
- async finalizeCreateShares(sessionId:string,confirmedShareIndexes:readonly number[]){
+ async finalizeCreateShares(sessionId:string,totalShares:number,confirmedShareIndexes:readonly number[]){
   assertSessionId(sessionId)
-  if(!Array.isArray(confirmedShareIndexes)||confirmedShareIndexes.length<2||confirmedShareIndexes.some(i=>!Number.isSafeInteger(i)||i<1||i>255)||new Set(confirmedShareIndexes).size!==confirmedShareIndexes.length)throw new Error('Invalid native Vault share confirmation list')
-  return nativeModule().finalizeCreateShares({sessionId,confirmedShareIndexes})
+  if(!Number.isSafeInteger(totalShares)||totalShares<2||totalShares>255||!Array.isArray(confirmedShareIndexes)||confirmedShareIndexes.length!==totalShares||confirmedShareIndexes.some(i=>!Number.isSafeInteger(i)||i<1||i>totalShares)||new Set(confirmedShareIndexes).size!==totalShares)throw new Error('Every original Vault share must be independently confirmed exactly once')
+  const sorted=[...confirmedShareIndexes].sort((a,b)=>a-b)
+  if(sorted.some((value,index)=>value!==index+1))throw new Error('Native Vault share confirmation list must cover the complete original 1..n share set')
+  return nativeModule().finalizeCreateShares({sessionId,totalShares,confirmedShareIndexes:sorted})
  },
  async beginRestoreFromOriginalShares(){
   const result=await nativeModule().beginRestoreFromOriginalShares()
