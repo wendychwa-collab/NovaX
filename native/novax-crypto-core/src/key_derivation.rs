@@ -156,10 +156,10 @@ fn tron_address(uncompressed: &[u8; 65]) -> Result<String, DerivationError> {
 fn bitcoin_testnet_address(compressed: &[u8; 33]) -> Result<String, DerivationError> {
     let sha = Sha256::digest(compressed);
     let witness_program = Ripemd160::digest(sha);
-    let mut data = Vec::with_capacity(21);
-    data.push(0u8); // SegWit v0 witness version.
-    data.extend_from_slice(&witness_program);
-    bech32::encode("tb", data.to_base32(), Variant::Bech32)
+    let mut data = Vec::with_capacity(33);
+    data.push(bech32::u5::try_from_u8(0).map_err(|_| DerivationError::EncodingFailure)?);
+    data.extend(witness_program.to_base32());
+    bech32::encode("tb", data, Variant::Bech32)
         .map_err(|_| DerivationError::EncodingFailure)
 }
 
@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(eth.len(), 42);
         assert!(tron.starts_with('T'));
         assert!(btc.starts_with("tb1q"));
-        assert_eq!(sol.len(), 44);
+        assert_eq!(bs58::decode(&sol).into_vec().unwrap().len(), 32);
         assert_ne!(eth, tron);
         assert_ne!(eth, btc);
         assert_ne!(eth, sol);
