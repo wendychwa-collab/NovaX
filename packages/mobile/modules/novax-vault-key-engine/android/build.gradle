@@ -13,6 +13,32 @@ android {
   // versionName and an explicitly published release variant.
   defaultConfig {
     versionName = project.version.toString()
+    externalNativeBuild {
+      cmake {
+        cppFlags '-std=c++17'
+      }
+    }
   }
 
+  sourceSets {
+    main {
+      jniLibs.srcDirs = ['src/main/jniLibs']
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path file('src/main/cpp/CMakeLists.txt')
+      version '3.22.1'
+    }
+  }
+}
+
+def novaxRepoRoot = rootProject.projectDir.toPath().resolve('../../..').normalize().toFile()
+tasks.register('buildNovaXRustCore', Exec) {
+  workingDir novaxRepoRoot
+  commandLine 'bash', 'scripts/build-novax-android-rust.sh'
+}
+tasks.named('preBuild').configure {
+  dependsOn tasks.named('buildNovaXRustCore')
 }
