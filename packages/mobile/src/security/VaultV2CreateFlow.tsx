@@ -37,9 +37,9 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
    const view=await vaultNativeEngine.getNextShare(sessionId)
    if(!activeRef.current)throw new Error('App is not active; native share ceremony was aborted')
    if(!view){
-    if(confirmedRef.current.length!==totalShares)throw new Error('Native Vault ended before every original share was confirmed')
+    if(confirmedRef.current.length!==totalShares||new Set(confirmedRef.current).size!==totalShares||Array.from({length:totalShares},(_,i)=>i+1).some(index=>!confirmedRef.current.includes(index)))throw new Error('Native Vault ended before every original share index 1..n was independently confirmed')
     setStatus('finalizing')
-    await vaultNativeEngine.finalizeCreateShares(sessionId,confirmedRef.current)
+    await vaultNativeEngine.finalizeCreateShares(sessionId,totalShares,confirmedRef.current)
     sessionRef.current=undefined
     const first=firstRef.current
     if(!first)throw new Error('Native Vault returned no public share descriptor')
@@ -48,6 +48,7 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
    }
    if(view.completed!==true)throw new Error('Native three-stage share ceremony was not completed')
    const d=view.descriptor
+   if(d.threshold!==threshold||d.totalShares!==totalShares||d.shareIndex<1||d.shareIndex>totalShares)throw new Error('Native Vault share descriptor does not match the originally selected k-of-n profile')
    if(!firstRef.current)firstRef.current=d
    else if(d.shareSetId!==firstRef.current.shareSetId||d.threshold!==firstRef.current.threshold||d.totalShares!==firstRef.current.totalShares||d.rootCommitment!==firstRef.current.rootCommitment)throw new Error('Native Vault returned descriptors from mixed share sets')
    if(confirmedRef.current.includes(d.shareIndex))throw new Error('Native Vault returned a duplicate share index')
