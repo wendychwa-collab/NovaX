@@ -190,7 +190,8 @@ mod tests {
         let signed = serialize_signed_eip1559(&tx, &signature, &[0x7e,0x5f,0x45,0x52,0x09,0x1a,0x69,0x12,0x5d,0x5d,0xfc,0xb7,0xb8,0xc2,0x65,0x90,0x29,0x39,0x5b,0xdf]).unwrap();
         assert_eq!(signed.raw[0], 0x02);
         assert!(signed.raw.len() > 100);
-        assert_eq!(signed.transaction_hash, Keccak256::digest(&signed.raw).into());
+        let expected_hash: [u8; 32] = Keccak256::digest(&signed.raw).into();
+        assert_eq!(signed.transaction_hash, expected_hash);
     }
 
     #[test]
