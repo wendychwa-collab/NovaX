@@ -4,6 +4,35 @@ public final class NovaXJniSmoke {
     NativeVaultRustBridge bridge = new NativeVaultRustBridge();
     long original = bridge.createShares(2, 3);
     if (original == 0) throw new AssertionError("Rust createShares failed");
+    String eth = bridge.deriveAddress(original, 1, 1, 0);
+    String bnb = bridge.deriveAddress(original, 2, 2, 0);
+    String tron = bridge.deriveAddress(original, 3, 3, 0);
+    String bitcoin = bridge.deriveAddress(original, 4, 4, 0);
+    String solana = bridge.deriveAddress(original, 5, 5, 0);
+    if (eth == null || !eth.equals(bnb) || eth.length() != 42)
+      throw new AssertionError("ETH/BNB Scheme A derivation mismatch");
+    if (tron == null || !tron.startsWith("T") || bitcoin == null || !bitcoin.startsWith("tb1q"))
+      throw new AssertionError("TRON/Bitcoin testnet derivation failed");
+    if (solana == null || solana.length() < 32 || solana.length() > 44)
+      throw new AssertionError("Solana Devnet derivation failed");
+    if (bridge.deriveAddress(original, 1, 2, 0) != null)
+      throw new AssertionError("Wrong network selector was accepted");
+    byte[] evmTx = new byte[] {
+      0x02, (byte)0xea, (byte)0x83, (byte)0xaa, 0x36, (byte)0xa7, (byte)0x80,
+      (byte)0x84, 0x3b, (byte)0x9a, (byte)0xca, 0x00,
+      (byte)0x84, 0x77, 0x35, (byte)0x94, 0x00, (byte)0x82, 0x52, 0x08, (byte)0x94,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11, (byte)0x11,
+      0x01, (byte)0x80, (byte)0xc0
+    };
+    byte[] review = bridge.reviewEvmTransaction(original, 1, 11155111L, 0, evmTx);
+    if (review == null || review.length < 300)
+      throw new AssertionError("Rust EVM transaction review ABI failed");
+    if (bridge.reviewEvmTransaction(original, 2, 11155111L, 0, evmTx) != null)
+      throw new AssertionError("Wrong EVM network was accepted");
+
     byte[] first = bridge.copySharePhrase(original, 1);
     byte[] second = bridge.copySharePhrase(original, 2);
     if (first == null || second == null || first.length != 327 || second.length != 327)

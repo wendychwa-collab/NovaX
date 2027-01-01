@@ -3,6 +3,9 @@
 pub mod nxms_frame;
 pub mod nxms_dictionary;
 pub mod shamir;
+pub mod key_derivation;
+pub mod transaction_pipeline;
+pub mod evm_parser;
 
 use core::ptr;
 use std::collections::HashMap;
@@ -13,6 +16,36 @@ use getrandom::fill as random_fill;
 use nxms_frame::{NxmsV2ShareFrame, NXMS_V2_FRAME_BYTES};
 use shamir::{create_share_set, restore_share_set, RootSecret, VaultShare};
 use zeroize::Zeroize;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct NxTransactionReview {
+    pub chain: u32,
+    pub network_id: u64,
+    pub account_index: u32,
+    pub protocol_digest: [u8; 32],
+    pub review_digest: [u8; 32],
+    pub sender_address: [u8; 64],
+    pub recipient: [u8; 20],
+    pub amount_atomic: [u8; 80],
+    pub fee_atomic: [u8; 80],
+}
+
+impl Default for NxTransactionReview {
+    fn default() -> Self {
+        Self {
+            chain: 0,
+            network_id: 0,
+            account_index: 0,
+            protocol_digest: [0; 32],
+            review_digest: [0; 32],
+            sender_address: [0; 64],
+            recipient: [0; 20],
+            amount_atomic: [0; 80],
+            fee_atomic: [0; 80],
+        }
+    }
+}
 
 pub const ABI_VERSION: u32 = 3;
 
@@ -328,20 +361,149 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2_phrases(
     NxStatus::Ok
 }
 
+/// Stable network selectors for the native ABI (not chain IDs).
+/// 1=Ethereum Sepolia, 2=BNB testnet, 3=TRON Shasta,
+/// 4=Bitcoin testnet, 5=Solana Devnet.
+pub const NX_NETWORK_ETHEREUM_SEPOLIA: u32 = 1;
+pub const NX_NETWORK_BNB_TESTNET: u32 = 2;
+pub const NX_NETWORK_TRON_SHASTA: u32 = 3;
+pub const NX_NETWORK_BITCOIN_TESTNET: u32 = 4;
+pub const NX_NETWORK_SOLANA_DEVNET: u32 = 5;
+
+fn derivation_network(chain: NxChain, network_id: u32)
+    -> Result<(key_derivation::DerivationChain, key_derivation::DerivationNetwork), NxStatus>
+{
+    use key_derivation::{DerivationChain as C, DerivationNetwork as N};
+    match (chain, network_id) {
+        (NxChain::Ethereum, NX_NETWORK_ETHEREUM_SEPOLIA) => Ok((C::Ethereum, N::EthereumSepolia)),
+        (NxChain::BnbSmartChain, NX_NETWORK_BNB_TESTNET) => Ok((C::BnbSmartChain, N::BnbTestnet)),
+        (NxChain::Tron, NX_NETWORK_TRON_SHASTA) => Ok((C::Tron, N::TronShasta)),
+        (NxChain::Bitcoin, NX_NETWORK_BITCOIN_TESTNET) => Ok((C::Bitcoin, N::BitcoinTestnet)),
+        (NxChain::Solana, NX_NETWORK_SOLANA_DEVNET) => Ok((C::Solana, N::SolanaDevnet)),
+        _ => Err(NxStatus::InvalidArgument),
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn nx_derive_address(
-    _session: u64,
+    session: u64,
     chain: u32,
-    _network_id: u32,
-    _account_index: u32,
-    _out_address: *mut u8,
-    _inout_address_len: *mut usize,
+    network_id: u32,
+    account_index: u32,
+    out_address: *mut u8,
+    inout_address_len: *mut usize,
 ) -> NxStatus {
-    if NxChain::try_from(chain).is_err() || _session == 0 || _network_id == 0 ||
-        _out_address.is_null() || _inout_address_len.is_null() {
+    if session == 0 || out_address.is_null() || inout_address_len.is_null() {
         return NxStatus::InvalidArgument;
     }
-    NxStatus::NotImplemented
+    let chain = match NxChain::try_from(chain) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    let (derivation_chain, network) = match derivation_network(chain, network_id) {
+        Ok(value) => value,
+        Err(error) => return error,
+    };
+    // SAFETY: caller provides a readable/writable pointer to one usize.
+    let capacity = unsafe { inout_address_len.read() };
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    purge_expired_sessions(&mut registry);
+    let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
+    vault.last_activity = Instant::now();
+    let address = match vault._root.with_bytes(|root| {
+        key_derivation::derive_public_address(root, derivation_chain, network, account_index)
+    }) {
+        Ok(value) => value,
+        Err(key_derivation::DerivationError::WrongNetwork |
+            key_derivation::DerivationError::InvalidAccountIndex) => return NxStatus::InvalidArgument,
+        Err(_) => return NxStatus::InternalError,
+    };
+    let required = address.len();
+    if capacity < required {
+        // SAFETY: same writable length pointer contract as above.
+        unsafe { inout_address_len.write(required) };
+        return NxStatus::BufferTooSmall;
+    }
+    // SAFETY: caller provides a writable buffer of at least the supplied capacity.
+    unsafe {
+        ptr::copy_nonoverlapping(address.as_ptr(), out_address, required);
+        inout_address_len.write(required);
+    }
+    NxStatus::Ok
+}
+
+/// Parses an unsigned EIP-1559 transaction and returns immutable native-review facts.
+/// `network_id` is the protocol chain ID (Sepolia=11155111, BNB testnet=97),
+/// not the compact address-derivation network selector. No signing occurs here.
+#[unsafe(no_mangle)]
+pub extern "C" fn nx_review_evm_eip1559(
+    session: u64,
+    chain: u32,
+    network_id: u64,
+    account_index: u32,
+    payload: *const u8,
+    payload_len: usize,
+    out_review: *mut NxTransactionReview,
+) -> NxStatus {
+    if session == 0 || payload.is_null() || payload_len == 0 || payload_len > 131_072 || out_review.is_null() {
+        return NxStatus::InvalidArgument;
+    }
+    let chain_kind = match NxChain::try_from(chain) {
+        Ok(NxChain::Ethereum) if network_id == 11_155_111 => NxChain::Ethereum,
+        Ok(NxChain::BnbSmartChain) if network_id == 97 => NxChain::BnbSmartChain,
+        _ => return NxStatus::InvalidArgument,
+    };
+    // SAFETY: caller provides a readable payload buffer for payload_len bytes.
+    let payload_bytes = unsafe { core::slice::from_raw_parts(payload, payload_len) };
+    let parsed = match evm_parser::parse_unsigned_eip1559(payload_bytes, network_id, account_index) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InvalidArgument,
+    };
+    let mut registry = match sessions().lock() {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InternalError,
+    };
+    purge_expired_sessions(&mut registry);
+    let Some(vault) = registry.get_mut(&session) else { return NxStatus::SessionNotFound; };
+    vault.last_activity = Instant::now();
+    let derivation_network = match chain_kind {
+        NxChain::Ethereum => key_derivation::DerivationNetwork::EthereumSepolia,
+        NxChain::BnbSmartChain => key_derivation::DerivationNetwork::BnbTestnet,
+        _ => return NxStatus::InvalidArgument,
+    };
+    let derivation_chain = if chain_kind == NxChain::Ethereum {
+        key_derivation::DerivationChain::Ethereum
+    } else {
+        key_derivation::DerivationChain::BnbSmartChain
+    };
+    let sender = match vault._root.with_bytes(|root| {
+        key_derivation::derive_public_address(root, derivation_chain, derivation_network, account_index)
+    }) {
+        Ok(value) => value,
+        Err(_) => return NxStatus::InvalidArgument,
+    };
+    let facts = parsed.facts();
+    let amount = facts.amount_atomic.as_bytes();
+    let fee = facts.fee_atomic.as_bytes();
+    if sender.len() >= 64 || amount.len() >= 80 || fee.len() >= 80 || facts.recipient.len() != 20 {
+        return NxStatus::InternalError;
+    }
+    let mut review = NxTransactionReview::default();
+    review.chain = chain;
+    review.network_id = network_id;
+    review.account_index = account_index;
+    review.protocol_digest = facts.protocol_digest;
+    review.review_digest = *parsed.review_digest();
+    review.sender_address[..sender.len()].copy_from_slice(sender.as_bytes());
+    review.recipient.copy_from_slice(&facts.recipient);
+    review.amount_atomic[..amount.len()].copy_from_slice(amount);
+    review.fee_atomic[..fee.len()].copy_from_slice(fee);
+    // SAFETY: caller provides a writable pointer to one NxTransactionReview.
+    unsafe { out_review.write(review); }
+    NxStatus::Ok
 }
 
 #[unsafe(no_mangle)]
@@ -527,16 +689,65 @@ mod tests {
     }
 
     #[test]
+    fn native_evm_review_abi_returns_rust_parsed_facts_and_vault_sender() {
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 2, &mut session), NxStatus::Ok);
+        let mut tx = vec![0x02, 0xea, 0x83, 0xaa, 0x36, 0xa7, 0x80,
+            0x84, 0x3b, 0x9a, 0xca, 0x00, 0x84, 0x77, 0x35, 0x94, 0x00,
+            0x82, 0x52, 0x08, 0x94];
+        tx.extend_from_slice(&[0x11; 20]);
+        tx.extend_from_slice(&[0x01, 0x80, 0xc0]);
+        let mut review = NxTransactionReview::default();
+        assert_eq!(nx_review_evm_eip1559(session, NxChain::Ethereum as u32,
+            11_155_111, 0, tx.as_ptr(), tx.len(), &mut review), NxStatus::Ok);
+        assert_eq!(review.chain, NxChain::Ethereum as u32);
+        assert_eq!(review.network_id, 11_155_111);
+        assert_eq!(review.amount_atomic[0], b'1');
+        assert_eq!(review.fee_atomic[..14], *b"42000000000000");
+        assert_eq!(review.recipient, [0x11; 20]);
+        assert!(review.sender_address[0] == b'0');
+        assert_ne!(review.review_digest, [0; 32]);
+        assert_eq!(nx_review_evm_eip1559(session, NxChain::BnbSmartChain as u32,
+            11_155_111, 0, tx.as_ptr(), tx.len(), &mut review), NxStatus::InvalidArgument);
+        tx.zeroize();
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
+    }
+
+    #[test]
     fn unknown_chain_ids_are_rejected_and_derivation_signing_stay_closed() {
         for chain in [0, 6, u32::MAX] {
             assert_eq!(NxChain::try_from(chain), Err(NxStatus::InvalidArgument));
             assert_eq!(nx_derive_address(1, chain, 1, 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
             assert_eq!(nx_sign_authorized_transaction(1, chain, 1, core::ptr::null(), 0, core::ptr::null(), 0, core::ptr::null_mut(), core::ptr::null_mut()), NxStatus::InvalidArgument);
         }
-        let input = core::ptr::NonNull::<u8>::dangling().as_ptr();
-        let output = core::ptr::NonNull::<u8>::dangling().as_ptr();
-        let length = core::ptr::NonNull::<usize>::dangling().as_ptr();
-        assert_eq!(nx_derive_address(1, 1, 1, 0, output, length), NxStatus::NotImplemented);
-        assert_eq!(nx_sign_authorized_transaction(1, 1, 1, input, 1, input, 1, output, length), NxStatus::NotImplemented);
+
+        // Exercise the implemented address ABI with valid caller-owned buffers.
+        // Never use dangling pointers for a function that may now dereference them.
+        let mut session = 0u64;
+        assert_eq!(nx_vault_create_shamir_v2(2, 2, &mut session), NxStatus::Ok);
+        let mut address = [0u8; 128];
+        let mut address_len = address.len();
+        assert_eq!(
+            nx_derive_address(session, NxChain::Ethereum as u32,
+                NX_NETWORK_ETHEREUM_SEPOLIA, 0, address.as_mut_ptr(), &mut address_len),
+            NxStatus::Ok
+        );
+        assert!(address_len > 0 && address_len < address.len());
+        address.zeroize();
+
+        // The transaction signer must remain fail-closed until parsing,
+        // authorization, signing and verification are implemented end-to-end.
+        let payload = [1u8];
+        let receipt = [2u8];
+        let mut signed = [0u8; 256];
+        let mut signed_len = signed.len();
+        assert_eq!(
+            nx_sign_authorized_transaction(session, NxChain::Ethereum as u32,
+                NX_NETWORK_ETHEREUM_SEPOLIA, payload.as_ptr(), payload.len(),
+                receipt.as_ptr(), receipt.len(), signed.as_mut_ptr(), &mut signed_len),
+            NxStatus::NotImplemented
+        );
+        signed.zeroize();
+        assert_eq!(nx_session_dispose(session), NxStatus::Ok);
     }
 }

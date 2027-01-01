@@ -47,6 +47,42 @@ enum NovaXVaultRustBridge {
     return session
   }
 
+  static func deriveAddress(session: UInt64, chain: UInt32, networkId: UInt32, accountIndex: UInt32) throws -> String {
+    var address = [UInt8](repeating: 0, count: 128)
+    var length = address.count
+    let status = address.withUnsafeMutableBufferPointer { buffer in
+      nx_derive_address(session, chain, networkId, accountIndex, buffer.baseAddress, &length)
+    }
+    guard status == NX_STATUS_OK, length > 0, length < address.count else {
+      address.withUnsafeMutableBufferPointer { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+    let result = String(decoding: address[..<length], as: UTF8.self)
+    address.withUnsafeMutableBufferPointer { $0.initializeMemory(as: UInt8.self, repeating: 0) }
+    return result
+  }
+
+  /// Returns a fixed-layout public review record from the Rust EIP-1559 parser.
+  /// The payload and record remain in native Swift memory; this is not a signing call.
+  static func reviewEvmTransaction(
+    session: UInt64, chain: UInt32, networkId: UInt64,
+    accountIndex: UInt32, payload: Data
+  ) throws -> Data {
+    guard !payload.isEmpty, payload.count <= 131072 else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(NX_STATUS_INVALID_ARGUMENT.rawValue))
+    }
+    var review = nx_transaction_review()
+    let status = payload.withUnsafeBytes { bytes in
+      nx_review_evm_eip1559(
+        session, chain, networkId, accountIndex,
+        bytes.bindMemory(to: UInt8.self).baseAddress, payload.count, &review)
+    }
+    guard status == NX_STATUS_OK else {
+      throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
+    }
+    return withUnsafeBytes(of: &review) { Data($0) }
+  }
+
   static func dispose(session: UInt64) throws {
     let status = nx_session_dispose(session)
     guard status == NX_STATUS_OK else {

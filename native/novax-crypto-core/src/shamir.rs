@@ -37,6 +37,11 @@ pub enum ShamirError {
 pub struct RootSecret([u8; ROOT_BYTES]);
 
 impl RootSecret {
+    /// Borrow root bytes only inside the Rust cryptographic boundary.
+    pub(crate) fn with_bytes<R>(&self, operation: impl FnOnce(&[u8; ROOT_BYTES]) -> R) -> R {
+        operation(&self.0)
+    }
+
     fn generate() -> Result<Self, ShamirError> {
         let mut bytes = [0u8; ROOT_BYTES];
         if random_fill(&mut bytes).is_err() {
