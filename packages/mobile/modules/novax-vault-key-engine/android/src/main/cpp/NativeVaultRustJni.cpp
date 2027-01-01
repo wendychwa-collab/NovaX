@@ -76,10 +76,15 @@ Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_copySharePhrase(
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_restoreOriginalShares(
-    JNIEnv* env, jobject, jobjectArray phrases) {
+    JNIEnv* env, jobject, jstring descriptor, jobjectArray phrases) {
   try {
     if (phrases == nullptr) return 0;
     WipeJavaByteArrays wipeInputs{env, phrases};
+    if (descriptor == nullptr) return 0;
+    const char* descriptorChars = env->GetStringUTFChars(descriptor, nullptr);
+    if (descriptorChars == nullptr) return 0;
+    const std::string descriptorBytes(descriptorChars);
+    env->ReleaseStringUTFChars(descriptor, descriptorChars);
     const jsize count = env->GetArrayLength(phrases);
     if (count < 2 || count > 255) return 0;
     WipeString records;
@@ -101,6 +106,7 @@ Java_expo_modules_novaxvaultkeyengine_NativeVaultRustBridge_restoreOriginalShare
     }
     nx_session_id session = 0;
     const auto status = nx_vault_restore_original_nxms_v2_phrases(
+        reinterpret_cast<const uint8_t*>(descriptorBytes.data()), descriptorBytes.size(),
         reinterpret_cast<const uint8_t*>(records.value.data()), records.value.size(), &session);
     return status == NX_STATUS_OK ? static_cast<jlong>(session) : 0;
   } catch (...) {
