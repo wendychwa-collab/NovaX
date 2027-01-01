@@ -215,7 +215,10 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
     }
     // SAFETY: caller must provide a readable buffer of share_records_len bytes per the C ABI contract.
     let bytes = unsafe { core::slice::from_raw_parts(share_records, share_records_len) };
-    let mut shares = Vec::with_capacity(bytes.len() / NXMS_V2_FRAME_BYTES);
+    let mut shares = Vec::new();
+    if shares.try_reserve_exact(bytes.len() / NXMS_V2_FRAME_BYTES).is_err() {
+        return NxStatus::InternalError;
+    }
     for chunk in bytes.chunks_exact(NXMS_V2_FRAME_BYTES) {
         let frame_bytes: &[u8; NXMS_V2_FRAME_BYTES] = match chunk.try_into() {
             Ok(value) => value,
@@ -227,7 +230,11 @@ pub extern "C" fn nx_vault_restore_original_nxms_v2(
         };
         shares.push(VaultShare::from_frame(&frame));
     }
-    let refs: Vec<&VaultShare> = shares.iter().collect();
+    let mut refs: Vec<&VaultShare> = Vec::new();
+    if refs.try_reserve_exact(shares.len()).is_err() {
+        return NxStatus::InternalError;
+    }
+    refs.extend(shares.iter());
     let root = match restore_share_set(&refs) {
         Ok(value) => value,
         Err(_) => return NxStatus::InvalidArgument,
