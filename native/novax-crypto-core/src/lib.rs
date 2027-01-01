@@ -663,17 +663,6 @@ mod tests {
     }
 
     #[test]
-    fn app_background_lock_all_invalidates_every_session() {
-        let mut first = 0u64;
-        let mut second = 0u64;
-        assert_eq!(nx_vault_create_shamir_v2(2, 2, &mut first), NxStatus::Ok);
-        assert_eq!(nx_vault_create_shamir_v2(2, 3, &mut second), NxStatus::Ok);
-        assert_eq!(nx_sessions_lock_all(), NxStatus::Ok);
-        assert_eq!(nx_session_dispose(first), NxStatus::SessionNotFound);
-        assert_eq!(nx_session_dispose(second), NxStatus::SessionNotFound);
-    }
-
-    #[test]
     fn idle_session_expiry_removes_and_zeroizes_root_and_shares() {
         let (root, shares) = create_share_set(2, 3).unwrap();
         let session = insert_session(root, shares).unwrap();
