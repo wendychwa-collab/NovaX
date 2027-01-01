@@ -63,3 +63,17 @@ Each runner emits vector ID, pass/fail, implementation version, target triple an
 ## Release gate
 
 A vector suite is accepted only when expected outputs have independent provenance and all three platforms match byte-for-byte. HKDF-only success is not a five-chain wallet acceptance result. Vault remains unavailable for real secret operations until all required suites and documented internal security reviews pass.
+
+
+## Current Rust Shamir implementation status
+
+An internal Rust implementation is present in `native/novax-crypto-core/src/shamir.rs` with the current proposed profile:
+- GF(256), irreducible polynomial 0x11b;
+- 32-byte root, 32-byte share values, coordinates 1..n;
+- 2 <= k <= n <= 255;
+- independent OS-random polynomial coefficients per root byte;
+- exact Full Share-set Commitment preimage defined in the NXMS V2 proposal;
+- reject duplicate coordinates, mixed commitments, inconsistent extra shares and commitment mismatches;
+- zeroize RootSecret, share values, coefficient buffers and commitment preimage on drop/completion.
+
+Tests cover the AES-field multiplication known-answer 0x57 * 0x83 = 0xc1, all k-subsets for 2-of-3 / 3-of-5 / 5-of-7, same-root same-k/n cross-ceremony mixing, duplicate coordinates, mutated extra shares, threshold errors and OS-random generation. CI has not yet confirmed these tests pass. The module is not yet connected to FFI, Root/Session registry, NXMS frame serialization, Android JNI or iOS Swift.
