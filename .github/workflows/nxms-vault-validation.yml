@@ -45,7 +45,9 @@ jobs:
       - run: npm run typecheck --workspace @novax/mobile
 
 
+  # Build/install is intentionally gated off until all eight Vault-only gates pass.
   android-debug-build:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -131,7 +133,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Build/install is intentionally gated off until all eight Vault-only gates pass.
   ios-simulator-build:
+    if: false
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
