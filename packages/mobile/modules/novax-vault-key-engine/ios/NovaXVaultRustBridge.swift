@@ -46,8 +46,10 @@ enum NovaXVaultRustBridge {
   // activity locks every in-memory Vault session; re-entry requires original shares.
   private static let phraseBufferLock = NSLock()
   private static let activePhraseBuffers = NSHashTable<NovaXSecretPhrase>.weakObjects()
-  // Internal test probe: observes the restore-record buffer only after its wipe.
+  #if NOVAX_TESTING
+  // Test-only observer. Excluded from production Swift builds.
   static var restoreRecordsZeroizationProbe: ((Bool) -> Void)?
+  #endif
 
   private static let lifecycleObserver: NSObjectProtocol? = {
     #if canImport(UIKit)
@@ -93,14 +95,15 @@ enum NovaXVaultRustBridge {
     return secret
   }
 
-  static func restoreOriginalShares(_ phrases: inout [NovaXSecretPhrase]) throws -> UInt64 {
+  static func restoreOriginalShares(_ phrases: inout [NovaXSecretPhrase], descriptor: String) throws -> UInt64 {
     installLifecycleObserver()
     defer {
       for index in phrases.indices {
         phrases[index].wipe()
       }
     }
-    guard phrases.count >= 2, phrases.count <= 255,
+    guard descriptor == dictionaryDescriptor,
+          phrases.count >= 2, phrases.count <= 255,
           phrases.allSatisfy({ $0.count == 327 }) else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(NX_STATUS_INVALID_ARGUMENT.rawValue))
     }
@@ -116,12 +119,18 @@ enum NovaXVaultRustBridge {
       if records.length > 0 {
         records.mutableBytes.assumingMemoryBound(to: UInt8.self)
           .update(repeating: 0, count: records.length)
-        restoreRecordsZeroizationProbe?( (0..<records.length).allSatisfy { records.bytes.assumingMemoryBound(to: UInt8.self)[$0] == 0 } )
+        #if NOVAX_TESTING
+        restoreRecordsZeroizationProbe?((0..<records.length).allSatisfy { records.bytes.assumingMemoryBound(to: UInt8.self)[$0] == 0 })
+        #endif
       }
     }
+    let descriptorBytes = Array(descriptor.utf8)
     var session: UInt64 = 0
-    let status = nx_vault_restore_original_nxms_v2_phrases(
-      records.bytes.assumingMemoryBound(to: UInt8.self), records.length, &session)
+    let status = descriptorBytes.withUnsafeBufferPointer { descriptorBuffer in
+      nx_vault_restore_original_nxms_v2_phrases(
+        descriptorBuffer.baseAddress, descriptorBuffer.count,
+        records.bytes.assumingMemoryBound(to: UInt8.self), records.length, &session)
+    }
     guard status == NX_STATUS_OK, session != 0 else {
       throw NSError(domain: "NovaXVaultRustBridge", code: Int(status.rawValue))
     }
