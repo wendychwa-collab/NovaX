@@ -68,6 +68,13 @@ nx_status nx_vault_restore_original_nxms_v2_phrases(
   const uint8_t *phrase_records, size_t phrase_records_len,
   nx_session_id *out_session);
 
+/* Backup acknowledgement disables further phrase/frame export for that share. */
+nx_status nx_vault_acknowledge_share_backup(nx_session_id session, uint8_t coordinate);
+
+/* Lock one or all sessions immediately; recovery then requires original shares. */
+nx_status nx_session_lock(nx_session_id session);
+nx_status nx_sessions_lock_all(void);
+
 /* Fixed-layout native review record. Decimal fields are NUL-terminated ASCII. */
 typedef struct nx_transaction_review {
   uint32_t chain;
