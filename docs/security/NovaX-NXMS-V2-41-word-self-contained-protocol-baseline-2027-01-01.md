@@ -41,7 +41,7 @@ The 16-byte commitment is the first 16 bytes of SHA-256 over this exact canonica
 
 The complete ordered share set is regenerated from the reconstructed polynomial before commitment comparison. All supplied shares must have identical k, n and commitment; coordinates must be unique; every supplied share must lie on the reconstructed polynomial. Commitment comparison is constant-time. A mismatch fails recovery.
 
-This commitment binds the original split ceremony, not merely the root. It is public integrity/set-binding data, not a secret or authorization token. There is no 32-bit frame checksum in the selected implementation.
+This commitment binds the original split ceremony, not merely the root. It is public integrity/set-binding data, not a secret or authorization token. The 4-byte checksum is the first four bytes of SHA-256 over bytes 0–51. It detects transcription corruption only; the 128-bit full-share-set commitment is the set-binding check.
 
 ## 3. Exact 41-word encoding
 
@@ -53,7 +53,7 @@ This commitment binds the original split ceremony, not merely the root. It is pu
 - Reject unknown indices, wrong count, non-zero padding, invalid header fields, duplicate coordinates, mixed sets, inconsistent shares and commitment mismatch.
 - Word normalization and dictionary ID/fingerprint must be explicit, versioned and covered by cross-platform KATs.
 
-The currently disclosed NXMS-1/NXMS-2 wordlists remain available only to decode legacy shares. The new dictionary and its new ID/fingerprint have not yet been implemented. Do not reuse the disclosed legacy dictionary for new issuance. A new dictionary is not a cryptographic secret; its rotation is a version/compatibility measure, not a source of entropy.
+The currently disclosed NXMS-1/NXMS-2 wordlists remain available only to decode legacy shares. A generated 2,048-entry candidate for dictionary ID `novax-nxms2-en-2048-v3` and its Rust phrase codec now exist in `native/novax-crypto-core/data/nxms-v3-wordlist-candidate.txt` and `src/nxms_dictionary.rs`. It has automated uniqueness, fixed-shape, minimum Hamming-distance and synthetic KAT checks, but remains a candidate pending internal pronunciation, accessibility and transcription-confusion review and immutable fingerprint recording. Do not treat the candidate as production-approved. A dictionary is not a cryptographic secret; rotation is a version/compatibility measure, not a source of entropy.
 
 ## 4. Shamir profile currently implemented in Rust
 
@@ -78,18 +78,19 @@ These code facts do not yet establish production safety. Internal validation mus
 
 ## 6. Required internal release checks
 
-1. Freeze the new dictionary bytes, stable indices, ID and fingerprint; verify 2,048 unique entries and linguistic/visual confusion properties.
-2. Implement native dictionary lookup and word/index conversion for the 56-byte frame. Legacy decoders remain separate and read-only.
-3. Add independently authored fixed KATs for frame, commitment and Shamir behavior; expected outputs must not be generated solely by the implementation under test.
-4. Verify all positive/negative Shamir cases, mixed ceremony rejection, duplicate coordinates, tampering, insufficient shares and every k-subset for supported profiles.
-5. Verify identical Rust/Android/iOS frame and word-index behavior.
-6. Implement opaque Root/Session lifecycle, safe FFI, concurrency handling, disposal and zeroization.
-7. Verify Android and iOS OS randomness, memory handling, bridge isolation, logs, network egress, crash paths and interruption behavior.
-8. Keep `nx_core_is_available() == 0` and all secret operations fail-closed until all native release gates pass.
+1. Complete internal usability/confusion review and freeze the V3 dictionary fingerprint; the current candidate is not yet approved for issuance.
+2. Keep fixed phrase KATs and independent Shamir/frame reference vectors; expected outputs must not be generated solely by the implementation under test.
+3. Verify all positive/negative Shamir cases, mixed ceremony rejection, duplicate coordinates, tampering, insufficient shares and every k-subset for supported profiles.
+4. Complete Android/iOS target compilation and prove identical Rust frame/word-index behavior.
+5. Complete Root/Session expiry, native UI lifecycle, secure memory clearing, interruption and bridge isolation.
+6. Complete Android JNI and iOS Swift runtime integration tests, not only static adapter checks.
+7. Verify Android and iOS OS randomness, memory handling, logs, network egress and crash paths.
+8. Keep `nx_core_is_available() == 0` and the public Expo module fail-closed until all native release gates pass.
 
 ## 7. Current implementation boundary
 
-Implemented in Rust: Shamir module and numeric 56-byte/41-index frame codec.
-Not implemented: new dictionary, dictionary fingerprint binding, word-to-index lookup, production share phrase issuance, Root/Session C ABI, Android JNI linkage, iOS Swift FFI linkage, five-chain derivation/signing and native Shield/payment authorization.
+Implemented in Rust: Shamir module; 56-byte/41-index frame codec; generated V3 dictionary candidate; word/index and phrase encode/decode; synthetic phrase KAT; opaque random-handle Root/Session registry with 15-minute idle expiry; C ABI create, original-share restore, native phrase export, phrase restore and disposal. Android JNI C++/Kotlin and iOS Swift C-ABI adapters plus reproducible native target build scripts have been added. They still require target CI and runtime verification.
+
+Not implemented: final V3 dictionary approval/fingerprint; native share-display/recovery UI and memory masking/clearance; five-chain derivation/signing; native Shield/payment authorization; end-to-end mobile runtime tests.
 
 No production Vault issuance, real-asset transfer or Android/iOS rebuild is authorized by this document.
