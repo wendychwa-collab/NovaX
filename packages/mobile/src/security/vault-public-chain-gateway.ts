@@ -92,7 +92,8 @@ export function assertVaultSignedArtifactForBroadcast(artifact:VaultSignedArtifa
  if(!/^[a-f0-9]{64}$/i.test(artifact.transactionDigest)||!/^[a-f0-9]{64}$/i.test(artifact.shieldReceiptHash))throw new Error('NovaX Vault: signed artifact is missing its transaction or Shield receipt digest')
  if(typeof artifact.signedTransactionBase64!=='string'||artifact.signedTransactionBase64.length<4||artifact.signedTransactionBase64.length>2_000_000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(artifact.signedTransactionBase64))throw new Error('NovaX Vault: signed transaction artifact encoding is invalid')
 }
-\nexport interface VaultPublicChainGateway{
+
+export interface VaultPublicChainGateway{
  getBalance(account:VaultPublicAccount):Promise<Readonly<{atomicUnits:string;assetSymbol:string}>>
  estimateFee(transaction:VaultUnsignedTransaction):Promise<Readonly<{feeAtomicUnits:string;assetSymbol:string}>>
  buildUnsignedTransaction(input:VaultUnsignedTransactionBuildRequest):Promise<VaultUnsignedTransaction>
