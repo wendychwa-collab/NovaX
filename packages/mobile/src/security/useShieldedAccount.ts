@@ -5,7 +5,7 @@ import type {NovaXChain,NovaXMobileAccount,NovaXMobileTransaction} from '@novax/
 import {verifyTestnetEndpoint} from '../config/wdk'
 
 export type NovaXShieldRiskAssessor=(context:{intent:ShieldIntent;structural:ShieldResult})=>Promise<ShieldRiskAssessment>|ShieldRiskAssessment
-export type NovaXShieldConfirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
+export type NovaXShieldConfirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment|null})=>Promise<boolean>|boolean
 export type NovaXShieldOptions=Readonly<{assessRisk?:NovaXShieldRiskAssessor;verifyReceipt?:(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean;confirm?:NovaXShieldConfirmation}>
 
 /**
