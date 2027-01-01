@@ -14,6 +14,7 @@ pub const NXMS_V3_DICTIONARY_SIZE: usize = 2048;
 pub const NXMS_V3_WORD_LENGTH: usize = 7;
 
 static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+static DICTIONARY_VALID: OnceLock<bool> = OnceLock::new();
 
 pub fn dictionary_words() -> &'static [&'static str] {
     WORDS.get_or_init(|| {
@@ -32,6 +33,7 @@ pub enum DictionaryError {
 }
 
 fn validate_dictionary() -> bool {
+    *DICTIONARY_VALID.get_or_init(|| {
     let words = dictionary_words();
     if words.len() != NXMS_V3_DICTIONARY_SIZE { return false; }
     let mut sorted = words.to_vec();
@@ -43,6 +45,7 @@ fn validate_dictionary() -> bool {
             if i % 2 == 0 { b"bcdfghjklmnprstvwxz".contains(&b) }
             else { b"aeiou".contains(&b) }
         })
+    })
     })
 }
 
@@ -103,6 +106,39 @@ mod tests {
         for (index, word) in dictionary_words().iter().enumerate() {
             assert_eq!(word_to_index(word), Ok(index as u16));
             assert_eq!(index_to_word(index as u16), Ok(*word));
+        }
+    }
+
+    #[test]
+    fn synthetic_phrase_kat_matches_fixed_v3_dictionary_indices() {
+        let indices = [
+            16u16,128,1538,179,42,1514,1016,1257,113,1238,251,556,1014,68,
+            1739,896,1326,699,1576,917,1857,1699,446,535,483,97,1367,1295,
+            653,253,1169,430,1695,1543,644,1656,1624,1880,1150,18,1904,
+        ];
+        let expected = [
+            "ciparuc","hokisax","kemolul","zucilej","bunisuv","kezelow","xapecab",
+            "nazuvih","purawax","rekocif","nemisif","garirim","migobac","vudexur",
+            "sicabel","bikezic","fucikob","wamefev","retutez","soxufok","fefucez",
+            "xijijam","babidod","hekiziv","rasuxiz","pajolor","petihuj","mabuhij",
+            "xicipub","fuwocej","gebacij","vikizet","darocej","sukuxan","guzobeg",
+            "dejirub","hijaveb","fuzucit","suzagaf","sihazes","wizuhoj",
+        ];
+        for i in 0..NXMS_V2_WORD_COUNT {
+            assert_eq!(word_to_index(expected[i]), Ok(indices[i]));
+            assert_eq!(index_to_word(indices[i]), Ok(expected[i]));
+        }
+    }
+
+    #[test]
+    fn all_v3_words_have_minimum_hamming_distance_three() {
+        let words = dictionary_words();
+        for i in 0..words.len() {
+            for j in (i + 1)..words.len() {
+                let distance = words[i].bytes().zip(words[j].bytes())
+                    .filter(|(left, right)| left != right).count();
+                assert!(distance >= 3, "confusable dictionary pair at {i}/{j}");
+            }
         }
     }
 
