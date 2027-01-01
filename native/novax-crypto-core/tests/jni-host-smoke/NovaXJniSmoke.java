@@ -4,6 +4,19 @@ public final class NovaXJniSmoke {
     NativeVaultRustBridge bridge = new NativeVaultRustBridge();
     long original = bridge.createShares(2, 3);
     if (original == 0) throw new AssertionError("Rust createShares failed");
+    String eth = bridge.deriveAddress(original, 1, 1, 0);
+    String bnb = bridge.deriveAddress(original, 2, 2, 0);
+    String tron = bridge.deriveAddress(original, 3, 3, 0);
+    String bitcoin = bridge.deriveAddress(original, 4, 4, 0);
+    String solana = bridge.deriveAddress(original, 5, 5, 0);
+    if (eth == null || !eth.equals(bnb) || eth.length() != 42)
+      throw new AssertionError("ETH/BNB Scheme A derivation mismatch");
+    if (tron == null || !tron.startsWith("T") || bitcoin == null || !bitcoin.startsWith("tb1q"))
+      throw new AssertionError("TRON/Bitcoin testnet derivation failed");
+    if (solana == null || solana.length() < 32 || solana.length() > 44)
+      throw new AssertionError("Solana Devnet derivation failed");
+    if (bridge.deriveAddress(original, 1, 2, 0) != null)
+      throw new AssertionError("Wrong network selector was accepted");
     byte[] first = bridge.copySharePhrase(original, 1);
     byte[] second = bridge.copySharePhrase(original, 2);
     if (first == null || second == null || first.length != 327 || second.length != 327)
