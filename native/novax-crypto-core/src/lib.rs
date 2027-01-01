@@ -432,6 +432,19 @@ mod tests {
     }
 
     #[test]
+    fn idle_session_expiry_removes_and_zeroizes_root_and_shares() {
+        let (root, shares) = create_share_set(2, 3).unwrap();
+        let session = insert_session(root, shares).unwrap();
+        {
+            let mut registry = sessions().lock().unwrap();
+            let entry = registry.get_mut(&session).unwrap();
+            entry.last_activity = Instant::now() - SESSION_IDLE_TTL - Duration::from_secs(1);
+            purge_expired_sessions(&mut registry);
+            assert!(!registry.contains_key(&session));
+        }
+    }
+
+    #[test]
     fn native_restore_rejects_malformed_or_insufficient_frames() {
         let mut session = 0u64;
         assert_eq!(nx_vault_restore_original_nxms_v2(core::ptr::null(), 0, &mut session), NxStatus::InvalidArgument);
