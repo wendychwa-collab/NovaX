@@ -216,6 +216,22 @@ mod tests {
         assert_eq!(decimal_mul("0","999").unwrap(),"0");
     }
     #[test]
+    fn parses_canonical_unsigned_sepolia_eip1559_transaction() {
+        let mut tx = vec![0x02, 0xea, 0x83, 0xaa, 0x36, 0xa7, 0x80,
+            0x84, 0x3b, 0x9a, 0xca, 0x00, 0x84, 0x77, 0x35, 0x94, 0x00,
+            0x82, 0x52, 0x08, 0x94];
+        tx.extend_from_slice(&[0x11; 20]);
+        tx.extend_from_slice(&[0x01, 0x80, 0xc0]);
+        let parsed = parse_unsigned_eip1559(&tx, 11155111, 0).unwrap();
+        assert_eq!(parsed.facts().chain, TransactionChain::Ethereum);
+        assert_eq!(parsed.facts().network_id, 11155111);
+        assert_eq!(parsed.facts().amount_atomic, "1");
+        assert_eq!(parsed.facts().fee_atomic, "42000000000000");
+        assert_eq!(parsed.facts().recipient, vec![0x11; 20]);
+        assert_ne!(*parsed.review_digest(), [0; 32]);
+    }
+
+    #[test]
     fn rejects_wrong_network_and_non_type2_payload(){
         assert_eq!(parse_unsigned_eip1559(&[0x01],11155111,0).unwrap_err(),EvmParseError::UnsupportedType);
         assert_eq!(parse_unsigned_eip1559(&[0x02],1,0).unwrap_err(),EvmParseError::WrongChainId);
