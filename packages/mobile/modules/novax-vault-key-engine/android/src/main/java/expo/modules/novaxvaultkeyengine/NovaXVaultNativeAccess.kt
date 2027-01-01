@@ -1,6 +1,5 @@
 package expo.modules.novaxvaultkeyengine
 
-import java.util.Collections
 import java.util.IdentityHashMap
 
 /**
