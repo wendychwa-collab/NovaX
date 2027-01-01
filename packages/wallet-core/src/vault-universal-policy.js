@@ -47,7 +47,7 @@ export function assertVaultRestoreShares(shares) {
     throw new Error('Vault shares must belong to the same original Vault share set')
   }
   const indexes = shares.map(share => share.shareIndex)
-  if (indexes.some(index => !Number.isSafeInteger(index) || index < 1 || index > 255) ||
+  if (indexes.some(index => !Number.isSafeInteger(index) || index < 1 || index > first.totalShares) ||
       new Set(indexes).size !== indexes.length) {
     throw new Error('Vault share indexes must be valid and unique')
   }
