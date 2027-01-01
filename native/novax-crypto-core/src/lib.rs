@@ -4,6 +4,7 @@ pub mod nxms_frame;
 pub mod nxms_dictionary;
 pub mod shamir;
 pub mod key_derivation;
+pub mod transaction_pipeline;
 
 use core::ptr;
 use std::collections::HashMap;
