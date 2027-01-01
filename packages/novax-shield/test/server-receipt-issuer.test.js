@@ -41,7 +41,32 @@ test('issuer rejects replay, digest mismatch, and incomplete assessments', async
   await assert.rejects(issueShieldReceipt(args), /nonce_replayed/)
   await assert.rejects(issueShieldReceipt({ ...args, transaction: { ...transaction, nonce: 'nonce-2', transactionDigest: 'b'.repeat(64) } }), /transaction_digest_mismatch/)
   await assert.rejects(issueShieldReceipt({ ...args, assessment: { ...assessment, networkId: 'eip155:1' }, transaction: { ...transaction, nonce: 'nonce-4' } }), /assessment_not_signable/)
-  await assert.rejects(issueShieldReceipt({ ...args, assessment: { ...assessment, recipientRisk: 'flagged' }, transaction: { ...transaction, nonce: 'nonce-3' } }), /assessment_not_signable/)
+})
+
+test('high-risk and block-labelled findings remain signed advisories, not transfer vetoes', async () => {
+  const { signer, nonceStore } = deps()
+  const riskyAssessment = {
+    ...assessment,
+    decision: 'block',
+    severity: 'critical',
+    recipientRisk: 'flagged',
+    contractStatus: 'unknown',
+    simulationStatus: 'reverted'
+  }
+  const receipt = await issueShieldReceipt({
+    assessment: riskyAssessment,
+    transaction: { ...transaction, nonce: 'risk-advisory-nonce' },
+    issuer: 'novax-shield-test',
+    keyId: 'test-key-1',
+    signer,
+    nonceStore,
+    clock: () => 1_800_000_000_000
+  })
+  assert.equal(receipt.decision, 'block')
+  assert.equal(receipt.severity, 'critical')
+  const { signatureBase64, receiptHash, ...fields } = receipt
+  assert.equal(verify(null, canonicalReceiptBytes(fields), publicKey, Buffer.from(signatureBase64, 'base64')), true)
+  assert.equal(receiptHash.length, 64)
 })
 
 test('issuer refuses absent KMS signer and durable replay store', async () => {
