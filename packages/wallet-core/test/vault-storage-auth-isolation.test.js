@@ -55,6 +55,6 @@ test('Vault signing boundary requires independent root bytes and rejects secret-
   assert.throws(() => assertVaultSigningBoundaryInput({
     root,
     signerAdapters: { ...adapters, ethereum: { ...adapters.ethereum, privateKey: 'exportable' } }
-  }), /exposes forbidden key material/)
+  }), /native-only; JavaScript signing is prohibited/)
   root.fill(0)
 })
