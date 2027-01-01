@@ -1,22 +1,28 @@
 import { createHash } from 'node:crypto'
 
 const CHAINS = new Set(['ethereum', 'bnb', 'tron', 'bitcoin', 'solana'])
-const DECISIONS = new Set(['allow', 'warn', 'block'])
 const SEVERITIES = new Set(['info', 'low', 'medium', 'high', 'critical'])
 const HEX_32 = /^[a-f0-9]{64}$/
 
-function block(reason, digest, assessmentId = 'unavailable') {
+function advisory(input, digest, reason, overrides = {}) {
+  // Risk output is never a transfer veto. It is an exact-payload-bound finding;
+  // the native signer independently validates chain/network/account and requires
+  // explicit native user authorization before signing.
   return Object.freeze({
     status: 'complete',
-    assessmentId,
+    assessmentId: String(overrides.assessmentId ?? `assessment-${reason}`).slice(0, 128),
+    chain: input.chain,
+    networkId: input.networkId,
+    account: input.account,
     transactionDigest: digest,
-    decision: 'block',
-    severity: 'critical',
+    decision: 'warn',
+    severity: overrides.severity ?? 'critical',
     reason,
-    recipientRisk: 'unknown',
-    contractStatus: 'unknown',
-    simulationStatus: 'unknown',
-    networkStatus: 'unknown'
+    recipientRisk: overrides.recipientRisk ?? 'unknown',
+    contractStatus: overrides.contractStatus ?? 'unknown',
+    simulationStatus: overrides.simulationStatus ?? 'unknown',
+    networkStatus: overrides.networkStatus ?? 'unknown',
+    policyVersion: String(overrides.policyVersion ?? 'novax-shield-advisory-v1')
   })
 }
 
@@ -35,83 +41,86 @@ export function sha256CanonicalPayload(payloadBase64) {
 }
 
 /**
- * Server-only Shield pipeline. Every provider is mandatory. Providers must parse
- * and assess the exact canonical payload; no "allow" fallback exists.
+ * Server-only Shield pipeline. Risk-provider failures, warnings and "block"
+ * classifications become signed advisory metadata. Only malformed transaction
+ * bytes or invalid chain identity prevent an attestation from being formed;
+ * the native Vault signer still independently validates the actual transaction.
  */
 export async function assessShieldTransaction(input, providers) {
   const bytes = decodePayload(input?.canonicalPayloadBase64)
   const digest = createHash('sha256').update(bytes).digest('hex')
   if (!input || !CHAINS.has(input.chain) || typeof input.networkId !== 'string' ||
-      !input.networkId || !HEX_32.test(digest)) {
-    return block('transaction_identity_invalid', digest)
-  }
-  const required = ['verifyNetwork', 'parseTransaction', 'assessRecipient', 'resolveContract', 'simulateTransaction']
-  if (!providers || required.some(name => typeof providers[name] !== 'function')) {
-    return block('shield_provider_incomplete', digest)
+      !input.networkId || typeof input.account !== 'string' || !input.account.trim() ||
+      !HEX_32.test(digest)) {
+    throw new Error('transaction_identity_invalid')
   }
 
+  const required = ['verifyNetwork', 'parseTransaction', 'assessRecipient', 'resolveContract', 'simulateTransaction']
+  if (!providers || required.some(name => typeof providers[name] !== 'function')) {
+    return advisory(input, digest, 'shield_provider_incomplete')
+  }
+
+  const context = Object.freeze({
+    chain: input.chain,
+    networkId: input.networkId,
+    account: input.account,
+    canonicalPayloadBase64: input.canonicalPayloadBase64,
+    canonicalPayloadBytes: bytes,
+    transactionDigest: digest
+  })
+
   try {
-    const context = Object.freeze({
-      chain: input.chain,
-      networkId: input.networkId,
-      account: input.account,
-      canonicalPayloadBase64: input.canonicalPayloadBase64,
-      canonicalPayloadBytes: bytes,
-      transactionDigest: digest
-    })
     const network = await providers.verifyNetwork(context)
     if (network?.status !== 'verified' || network.networkId !== input.networkId) {
-      return block('network_identity_unverified', digest)
+      return advisory(input, digest, 'network_identity_unverified', { networkStatus: 'mismatch' })
     }
+
     const parsed = await providers.parseTransaction(context)
     if (!parsed || parsed.chain !== input.chain || parsed.networkId !== input.networkId ||
         parsed.transactionDigest !== digest || parsed.decoded !== true ||
         typeof parsed.operation !== 'string' || typeof parsed.to !== 'string') {
-      return block('canonical_transaction_parse_mismatch', digest)
+      return advisory(input, digest, 'canonical_transaction_parse_mismatch', { networkStatus: 'verified' })
     }
+
     const recipient = await providers.assessRecipient(Object.freeze({ ...context, parsed }))
-    if (!recipient || !['clear', 'flagged', 'unknown'].includes(recipient.status)) {
-      return block('recipient_risk_provider_invalid', digest)
-    }
-    if (recipient.status !== 'clear') return block('recipient_risk_not_clear', digest)
+    const recipientRisk = ['clear', 'flagged', 'unknown'].includes(recipient?.status) ? recipient.status : 'unknown'
 
     const contract = await providers.resolveContract(Object.freeze({ ...context, parsed }))
-    const contractStatus = contract?.status
-    if (!['verified', 'not-applicable'].includes(contractStatus)) {
-      return block('contract_identity_unverified', digest)
-    }
-    if (['approval', 'token_transfer', 'contract_call'].includes(parsed.operation) && contractStatus !== 'verified') {
-      return block('contract_not_verified', digest)
-    }
+    const contractStatus = ['verified', 'not-applicable'].includes(contract?.status) ? contract.status : 'unknown'
 
     const simulation = await providers.simulateTransaction(Object.freeze({ ...context, parsed, contract }))
-    if (simulation?.status !== 'success' || simulation.transactionDigest !== digest) {
-      return block('transaction_simulation_not_successful', digest)
+    const simulationStatus = ['success', 'reverted', 'not-applicable'].includes(simulation?.status)
+      ? simulation.status : 'unknown'
+    if (simulation?.transactionDigest !== digest) {
+      return advisory(input, digest, 'simulation_digest_mismatch', {
+        networkStatus: 'verified', recipientRisk, contractStatus, simulationStatus: 'unknown'
+      })
     }
-    const severity = simulation.severity ?? 'low'
-    if (!SEVERITIES.has(severity) || severity === 'critical' || severity === 'high') {
-      return block('simulation_severity_requires_block', digest)
-    }
-    const decision = simulation.decision ?? 'allow'
-    if (!DECISIONS.has(decision) || decision === 'block') return block('policy_blocked_transaction', digest)
+
+    const suppliedSeverity = SEVERITIES.has(simulation?.severity) ? simulation.severity : 'critical'
+    const decisionIsClean = simulation?.decision === 'allow' &&
+      recipientRisk === 'clear' &&
+      ['verified', 'not-applicable'].includes(contractStatus) &&
+      simulationStatus === 'success' &&
+      suppliedSeverity !== 'high' && suppliedSeverity !== 'critical'
 
     return Object.freeze({
       status: 'complete',
-      assessmentId: String(simulation.assessmentId ?? ''),
+      assessmentId: String(simulation?.assessmentId ?? 'assessment-complete').slice(0, 128),
       chain: input.chain,
       networkId: input.networkId,
       account: input.account,
       transactionDigest: digest,
-      decision,
-      severity,
-      reason: String(simulation.reason ?? 'risk_checks_passed'),
-      recipientRisk: 'clear',
+      decision: decisionIsClean ? 'allow' : 'warn',
+      severity: decisionIsClean ? suppliedSeverity : (suppliedSeverity === 'critical' ? 'critical' : 'high'),
+      reason: String(simulation?.reason ?? (decisionIsClean ? 'risk_checks_passed' : 'risk_findings_require_user_attention')).slice(0, 256),
+      recipientRisk,
       contractStatus,
-      simulationStatus: 'success',
+      simulationStatus,
       networkStatus: 'verified',
-      policyVersion: String(simulation.policyVersion ?? 'novax-shield-v1')
+      policyVersion: String(simulation?.policyVersion ?? 'novax-shield-advisory-v1').slice(0, 64)
     })
   } catch {
-    return block('shield_assessment_provider_failed', digest)
+    return advisory(input, digest, 'shield_assessment_provider_failed')
   }
 }
