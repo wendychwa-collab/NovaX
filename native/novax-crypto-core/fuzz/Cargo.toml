@@ -24,3 +24,10 @@ path = "fuzz_targets/nxms_share_records.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "nxms_words"
+path = "fuzz_targets/nxms_words.rs"
+test = false
+doc = false
+bench = false
