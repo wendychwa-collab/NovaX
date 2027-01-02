@@ -373,6 +373,22 @@ mod tests {
     }
 
     #[test]
+    fn shares_from_different_backups_fail_digest_validation() {
+        let secret_a = fixture_secret();
+        let mut secret_b = fixture_secret();
+        secret_b[0] ^= 0x55;
+        let mut counter_a = 1u8;
+        let mut counter_b = 91u8;
+        let set_a = split_secret_with_rng(2, 3, &secret_a, &mut deterministic_rng(&mut counter_a)).unwrap();
+        let set_b = split_secret_with_rng(2, 3, &secret_b, &mut deterministic_rng(&mut counter_b)).unwrap();
+        let mixed = vec![
+            RawShare { index: set_a[0].index, value: set_a[0].value.clone() },
+            RawShare { index: set_b[1].index, value: set_b[1].value.clone() },
+        ];
+        assert_eq!(recover_secret(2, &mixed).unwrap_err(), ShamirError::DigestMismatch);
+    }
+
+    #[test]
     fn insufficient_shares_and_invalid_parameters_fail_closed() {
         let secret = fixture_secret();
         let mut counter = 1u8;
