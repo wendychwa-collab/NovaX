@@ -241,6 +241,39 @@ mod tests {
     }
 
     #[test]
+    fn official_256_bit_extendable_2_of_3_vector_recovers_reference_ems() {
+        use crate::shamir::{recover_secret, RawShare};
+
+        const SHARE_A: &str = "western apart academic always artist resident briefing sugar woman oven coding club ajar merit pecan answer prisoner artist fraction amount desktop mild false necklace muscle photo wealthy alpha category unwrap spew losing making";
+        const SHARE_B: &str = "western apart academic acid answer ancient auction flip image penalty oasis beaver multiple thunder problem switch alive heat inherit superior teaspoon explain blanket pencil numb lend punish endless aunt garlic humidity kidney observe";
+        // Reference-cipher output for official vector #45, using its explicit
+        // TREZOR test passphrase and extendable profile (empty salt).
+        const EXPECTED_EMS: [u8; 32] = [
+            0xc4, 0x5e, 0xad, 0x80, 0xf0, 0x47, 0x44, 0x33,
+            0x82, 0x17, 0x94, 0x57, 0x80, 0x5d, 0xc1, 0x85,
+            0x15, 0xd7, 0x6e, 0xfe, 0x43, 0xe0, 0x2f, 0x10,
+            0x40, 0x27, 0xfc, 0xb2, 0x45, 0xbd, 0x22, 0x9a,
+        ];
+
+        let share_a = Share::from_mnemonic(SHARE_A).unwrap();
+        let share_b = Share::from_mnemonic(SHARE_B).unwrap();
+        assert_eq!(share_a.identifier, 0x7d41);
+        assert_eq!(share_b.identifier, 0x7d41);
+        assert!(share_a.extendable && share_b.extendable);
+        assert_eq!(share_a.iteration_exponent, 0);
+        assert_eq!(share_b.iteration_exponent, 0);
+        assert_eq!(share_a.member_threshold, 2);
+        assert_eq!(share_b.member_threshold, 2);
+
+        let raw = [
+            RawShare::from_parts(share_a.member_index, share_a.value.clone()),
+            RawShare::from_parts(share_b.member_index, share_b.value.clone()),
+        ];
+        let recovered = recover_secret(2, &raw).unwrap();
+        assert!(recovered.matches(&EXPECTED_EMS));
+    }
+
+    #[test]
     fn rejects_noncanonical_padding_and_wrong_word_count() {
         assert!(matches!(Share::from_mnemonic("academic"), Err(ShareError::Mnemonic(MnemonicError::WrongWordCount))));
         let mut share = Share::from_mnemonic(VALID_256).unwrap();
