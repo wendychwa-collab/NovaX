@@ -565,6 +565,75 @@ mod tests {
     }
 
     #[test]
+    fn concurrent_share_access_and_session_disposal_are_serialized() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+
+        let mut session = 0u64;
+        assert_eq!(
+            unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut session) },
+            SlipcoreStatus::Ok
+        );
+        let barrier = Arc::new(Barrier::new(5));
+        let mut readers = Vec::new();
+
+        for _ in 0..4 {
+            let barrier = Arc::clone(&barrier);
+            readers.push(thread::spawn(move || {
+                barrier.wait();
+                for _ in 0..32 {
+                    let mut phrase = Zeroizing::new([0u8; MAX_PHRASE_BUFFER]);
+                    let mut length = phrase.len();
+                    let status = unsafe {
+                        slipcore_ffi_copy_share_phrase(
+                            session, 1, phrase.as_mut_ptr(), &mut length
+                        )
+                    };
+                    match status {
+                        SlipcoreStatus::Ok => {
+                            let decoded = core::str::from_utf8(&phrase[..length]).unwrap();
+                            assert_eq!(decoded.split_whitespace().count(), 33);
+                        }
+                        SlipcoreStatus::SessionNotFound => break,
+                        other => panic!("unexpected concurrent FFI status: {other:?}"),
+                    }
+                }
+            }));
+        }
+
+        let dispose_barrier = Arc::clone(&barrier);
+        let disposer = thread::spawn(move || {
+            dispose_barrier.wait();
+            slipcore_ffi_session_dispose(session)
+        });
+        for reader in readers {
+            reader.join().unwrap();
+        }
+        assert!(matches!(
+            disposer.join().unwrap(),
+            SlipcoreStatus::Ok | SlipcoreStatus::SessionNotFound
+        ));
+        assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::SessionNotFound);
+    }
+
+    #[test]
+    fn lock_all_invalidates_every_active_opaque_handle() {
+        let mut first = 0u64;
+        let mut second = 0u64;
+        assert_eq!(
+            unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut first) },
+            SlipcoreStatus::Ok
+        );
+        assert_eq!(
+            unsafe { slipcore_ffi_create_vault(2, 2, 1, &mut second) },
+            SlipcoreStatus::Ok
+        );
+        assert_eq!(slipcore_ffi_sessions_lock_all(), SlipcoreStatus::Ok);
+        assert_eq!(slipcore_ffi_session_dispose(first), SlipcoreStatus::SessionNotFound);
+        assert_eq!(slipcore_ffi_session_dispose(second), SlipcoreStatus::SessionNotFound);
+    }
+
+    #[test]
     fn invalid_and_stale_handles_fail_closed() {
         let mut length = 0usize;
         assert_eq!(
