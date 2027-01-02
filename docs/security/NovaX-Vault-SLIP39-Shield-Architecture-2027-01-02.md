@@ -53,7 +53,7 @@ The local registry holds public metadata only: a random wallet scope, public Vau
 
 `public WDK transaction build → exact unsigned payload → best-effort Shield parsing/risk advice → native Vault payload verification and user authorization → native signing → signed-artifact validation → separately authorized broadcast`.
 
-Shield warnings are advisory. A missing, delayed, unverified or high-severity assessment and a warning UI callback that returns false, throws or stalls must not veto an otherwise valid user-authorized request. Conversely, Shield cannot relax any independent native signer check or turn an invalid/mutated payload into an acceptable transaction. The required warning presenter receives severity/reason, but its result is not used as authorization or a transfer gate.
+Shield warnings are advisory and zero-wait. Transaction execution is entered before the risk provider is invoked; a missing, delayed, unverified or high-severity assessment, a risk-service timeout, and a warning UI callback that returns false, throws or stalls must not veto or delay an otherwise valid user-authorized request. Late risk results may update the warning presentation after execution has started, but never participate in authorization or broadcast gating. Conversely, Shield cannot relax any independent native signer check or turn an invalid/mutated payload into an acceptable transaction. The required warning presenter receives severity/reason, but its result is not used as authorization or a transfer gate.
 
 ## 6. Release gates — current non-negotiable state
 
