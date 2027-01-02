@@ -1,6 +1,6 @@
 # NovaX SLIP-0039 Native Module
 
-Status: **architecture scaffold only — not implemented, not accepted, not enabled**.
+Status: **initial native primitives implemented; NOT YET ACCEPTED or enabled**.
 
 This directory is the dedicated home for NovaX's standards-conformant SLIP-0039 module. The intended implementation is a NovaX-owned, security-hardened Rust implementation that follows the normative SLIP-0039 specification exactly for mnemonic encoding, metadata, Shamir sharing, encryption/decryption, checksum, and recovery.
 
@@ -152,7 +152,7 @@ This rule is mandatory for product architecture and release acceptance. The curr
 
 ## Implemented primitives (initial, not yet full SLIP-0039)
 
-The current branch now vendors the normative 1,024-entry English SLIP-0039 wordlist from the Trezor reference repository and includes native Rust primitives for word/index lookup and RS1024 checksum creation/verification. The parser is strict about the expected word count and exact wordlist membership. A Trezor vector is used as a checksum known-answer test, with corruption and customization-string negative tests.
+The current branch vendors the normative 1,024-entry English SLIP-0039 wordlist and includes native Rust word/index lookup, RS1024 checksum creation/verification, 256-bit single-share metadata/word encoding, and an initial GF(256) Shamir split/recovery implementation. The Shamir primitive uses the SLIP-0039 x=254 digest/random-data point and x=255 secret point, HMAC-SHA256 digest verification, OS CSPRNG, and zeroize-on-drop raw-share buffers. Initial tests cover GF(256) field identities, every threshold-sized subset for the six NovaX product profiles, duplicate indices, mixed share lengths, insufficient shares, corruption, and mixed backup sets. These are implementation claims only; CI and independent vector acceptance are still pending.
 
 Source provenance:
 - Normative specification: https://github.com/satoshilabs/slips/blob/master/slip-0039.md
@@ -160,7 +160,7 @@ Source provenance:
 - Reference vectors: https://github.com/trezor/python-shamir-mnemonic/blob/master/vectors.json
 - Reference RS1024 implementation: https://github.com/trezor/python-shamir-mnemonic/blob/master/shamir_mnemonic/rs1024.py
 
-Important limits: the current mnemonic code only maps words and indices; it does not yet encode/decode complete SLIP-0039 share bitfields or validate share metadata. RS1024 primitives are not yet evidence of full share compatibility. Shamir split/recovery, mixed-share rejection, EMS cipher, secure zeroization, FFI isolation, and Vault-root integration remain unimplemented. Keep the module fail-closed and do not use it to create or recover a production Vault.
+Important limits: the share codec and Shamir primitive are an initial implementation slice, not complete SLIP-0039. The 256-bit share codec still needs comprehensive malformed-metadata and published sharing-vector tests. The Shamir implementation still needs compiler/Clippy/test CI confirmation, cross-validation against official 256-bit sharing vectors, broader error-path and memory-hygiene review, and fuzzing. Two-level Group/Member Threshold orchestration, EMS PBKDF2-HMAC-SHA256 four-round Feistel encryption/decryption, full zeroization audit, Android JNI/iOS Swift FFI isolation, and Vault-root integration are not implemented yet. Keep the module fail-closed and do not use it to create or recover a production Vault.
 
 ## Controlling non-negotiable rules — standard integrity and air-gapped secret lifecycle
 
