@@ -58,7 +58,7 @@ export function VaultV2CreateFlow({walletScopeId,threshold,totalShares,authorize
   throw new Error('Native Vault share ceremony stopped because the app is not active')
  }
  const instructionSheet=firstRef.current&&firstRef.current.issuedTotalShares!==undefined
-  ?createVaultBackupInstructionSheet(firstRef.current.memberThreshold,firstRef.current.issuedTotalShares)
+  ?createVaultBackupInstructionSheet(firstRef.current.memberThreshold,firstRef.current.issuedTotalShares,{vaultId:firstRef.current.vaultId,backupIdentifier:firstRef.current.backupIdentifier})
   :null
  const exportBackupInstructions=async()=>{
   if(status!=='instructions'||!instructionSheet)return
@@ -129,6 +129,8 @@ export function VaultV2CreateFlow({walletScopeId,threshold,totalShares,authorize
   {status==='instructions'&&instructionSheet?<View style={styles.instructionPanel}>
    <Text style={styles.progressTitle}>獨立 Vault 備份說明頁</Text>
    <Text style={styles.instructionLabel}>恢復配置：{instructionSheet.label}（k-of-n）</Text>
+   <Text style={styles.instructionText}>Vault ID：{instructionSheet.vaultId}</Text>
+   <Text style={styles.instructionText}>SLIP-0039 備份識別碼：{instructionSheet.backupIdentifier}</Text>
    <Text style={styles.instructionText}>本次建立共發出 {instructionSheet.totalShares} 份獨立分片；每份都是一組完整的 33 詞 SLIP-0039 Share。</Text>
    <Text style={styles.instructionText}>恢復時，使用同一 Vault 備份組中的任意 {instructionSheet.threshold} 份不同分片即可；少於 {instructionSheet.threshold} 份不能恢復。</Text>
    <Text style={styles.instructionText}>SLIP-0039 助記詞本身不記錄原始總份數 N。這張說明頁專門保存完整的 {instructionSheet.label} 配置；它不是助記詞、密鑰或恢復憑證。</Text>
