@@ -173,6 +173,18 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_lockAllSessionsNative
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_appWillResignActiveNative(
+    JNIEnv* env, jclass) {
+  throw_status(env, slipcore_ffi_app_will_resign_active());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_appDidBecomeActiveNative(
+    JNIEnv* env, jclass) {
+  throw_status(env, slipcore_ffi_app_did_become_active());
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_disposeSessionNative(
     JNIEnv* env, jclass, jlong session) {
   throw_status(env, slipcore_ffi_session_dispose(
