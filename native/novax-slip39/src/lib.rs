@@ -1,14 +1,11 @@
 //! NovaX SLIP-0039 native module: product policy and standards primitives.
-//!
-//! This crate currently implements only the fixed product profile gate.
-//! It does NOT yet implement SLIP-0039 cryptography, mnemonic parsing,
-//! sharing, encryption, or recovery. Keep it fail-closed until those layers
-//! are implemented and independently verified.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+/// Strict SLIP-0039 mnemonic word/index conversion.
 pub mod mnemonic;
+/// SLIP-0039 RS1024 checksum primitives.
 pub mod rs1024;
 
 /// NovaX supports only 256-bit SLIP-0039 Master Secrets in the first profile.
@@ -37,15 +34,21 @@ impl ShareProfile {
     }
 
     /// Minimum number of shares required for recovery.
-    pub const fn threshold(self) -> u8 { self.threshold }
+    pub const fn threshold(self) -> u8 {
+        self.threshold
+    }
 
     /// Total number of shares generated.
-    pub const fn total(self) -> u8 { self.total }
+    pub const fn total(self) -> u8 {
+        self.total
+    }
 
     /// Whether creation/configuration requires NovaX Pro.
     pub const fn requires_pro(self) -> bool {
-        matches!((self.threshold, self.total),
-            (3, 5) | (5, 5) | (5, 8) | (8, 8))
+        matches!(
+            (self.threshold, self.total),
+            (3, 5) | (5, 5) | (5, 8) | (8, 8)
+        )
     }
 
     /// Check entitlement for creation/configuration.
@@ -97,8 +100,17 @@ mod tests {
             assert!(ShareProfile::new(threshold, total).is_some());
         }
         for (threshold, total) in [
-            (1, 1), (2, 2), (2, 4), (3, 4), (4, 5), (4, 8),
-            (6, 8), (7, 8), (9, 9), (0, 3), (3, 0),
+            (1, 1),
+            (2, 2),
+            (2, 4),
+            (3, 4),
+            (4, 5),
+            (4, 8),
+            (6, 8),
+            (7, 8),
+            (9, 9),
+            (0, 3),
+            (3, 0),
         ] {
             assert_eq!(ShareProfile::new(threshold, total), None);
         }
@@ -109,7 +121,11 @@ mod tests {
         assert!(!ShareProfile::new(2, 3).unwrap().requires_pro());
         assert!(!ShareProfile::new(3, 3).unwrap().requires_pro());
         for profile in [(3, 5), (5, 5), (5, 8), (8, 8)] {
-            assert!(ShareProfile::new(profile.0, profile.1).unwrap().requires_pro());
+            assert!(
+                ShareProfile::new(profile.0, profile.1)
+                    .unwrap()
+                    .requires_pro()
+            );
         }
     }
 
