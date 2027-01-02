@@ -1,0 +1,437 @@
+#![deny(unsafe_op_in_unsafe_fn)]
+
+use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use getrandom::fill as random_fill;
+use slipcore::vault::{VaultSession, VaultSessionError};
+use zeroize::Zeroizing;
+
+const ABI_VERSION: u32 = 1;
+const IDLE_TTL: Duration = Duration::from_secs(15 * 60);
+const MAX_RESTORE_BYTES: usize = 8192;
+const MAX_PHRASE_BUFFER: usize = 512;
+
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SlipcoreStatus {
+    Ok = 0,
+    InvalidArgument = 1,
+    SessionNotFound = 2,
+    BufferTooSmall = 3,
+    InternalError = 4,
+    NotImplemented = 127,
+}
+
+struct SessionEntry {
+    vault: VaultSession,
+    last_activity: Instant,
+}
+
+static SESSIONS: OnceLock<Mutex<HashMap<u64, SessionEntry>>> = OnceLock::new();
+static SESSION_REAPER: OnceLock<bool> = OnceLock::new();
+
+fn sessions() -> Result<&'static Mutex<HashMap<u64, SessionEntry>>, SlipcoreStatus> {
+    let registry = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
+    let reaper_started = SESSION_REAPER.get_or_init(|| {
+        std::thread::Builder::new()
+            .name("novax-slipcore-session-reaper".to_owned())
+            .spawn(|| loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let Some(registry) = SESSIONS.get() else { continue; };
+                if let Ok(mut guard) = registry.lock() {
+                    let now = Instant::now();
+                    guard.retain(|_, entry| now.duration_since(entry.last_activity) < IDLE_TTL);
+                }
+            })
+            .is_ok()
+    });
+    if !reaper_started {
+        return Err(SlipcoreStatus::InternalError);
+    }
+    Ok(registry)
+}
+
+fn ffi_guard(operation: impl FnOnce() -> SlipcoreStatus) -> SlipcoreStatus {
+    catch_unwind(AssertUnwindSafe(operation))
+        .unwrap_or(SlipcoreStatus::InternalError)
+}
+
+fn purge_expired(registry: &mut HashMap<u64, SessionEntry>) {
+    let now = Instant::now();
+    registry.retain(|_, entry| now.duration_since(entry.last_activity) < IDLE_TTL);
+}
+
+fn insert_session(vault: VaultSession) -> Result<u64, SlipcoreStatus> {
+    let registry = sessions()?;
+    let mut guard = registry.lock().map_err(|_| SlipcoreStatus::InternalError)?;
+    purge_expired(&mut guard);
+
+    for _ in 0..16 {
+        let mut bytes = Zeroizing::new([0u8; 8]);
+        random_fill(bytes.as_mut()).map_err(|_| SlipcoreStatus::InternalError)?;
+        let handle = u64::from_ne_bytes(*bytes);
+        if handle != 0 && !guard.contains_key(&handle) {
+            guard.insert(handle, SessionEntry {
+                vault,
+                last_activity: Instant::now(),
+            });
+            return Ok(handle);
+        }
+    }
+    Err(SlipcoreStatus::InternalError)
+}
+
+fn map_vault_error(error: VaultSessionError) -> SlipcoreStatus {
+    match error {
+        VaultSessionError::BufferTooSmall(_) => SlipcoreStatus::BufferTooSmall,
+        VaultSessionError::InvalidShareIndex
+        | VaultSessionError::ShareAlreadyAcknowledged
+        | VaultSessionError::InvalidShareCount
+        | VaultSessionError::UnsupportedProfile
+        | VaultSessionError::InvalidIterationExponent
+        | VaultSessionError::InvalidShare(_) => SlipcoreStatus::InvalidArgument,
+        VaultSessionError::RandomnessFailure
+        | VaultSessionError::RecoveryFailed(_)
+        | VaultSessionError::InternalError => SlipcoreStatus::InternalError,
+    }
+}
+
+/// Return the stable C ABI version.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_abi_version() -> u32 {
+    ABI_VERSION
+}
+
+/// The complete Vault runtime deliberately remains unavailable until all release gates pass.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_core_is_available() -> u8 {
+    0
+}
+
+/// Create a native Vault ceremony and return a random opaque session handle.
+///
+/// The Master Secret, EMS and shares remain in the Rust session registry.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_create_vault(
+    threshold: u8,
+    total_shares: u8,
+    iteration_exponent: u8,
+    out_session: *mut u64,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if out_session.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        // SAFETY: The C ABI requires out_session to be writable for one u64.
+        unsafe { out_session.write(0) };
+
+        let vault = match VaultSession::create(threshold, total_shares, iteration_exponent) {
+            Ok(value) => value,
+            Err(error) => return map_vault_error(error),
+        };
+        let handle = match insert_session(vault) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+
+        // SAFETY: The C ABI requires out_session to be writable for one u64.
+        unsafe { out_session.write(handle) };
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Restore a native session from original 33-word SLIP-0039 phrases.
+///
+/// The input is UTF-8, newline-separated and bounded to 8192 bytes. The buffer
+/// is borrowed only during this call and is never retained by the registry.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_restore_vault(
+    phrase_records: *const u8,
+    phrase_records_len: usize,
+    out_session: *mut u64,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if phrase_records.is_null()
+            || out_session.is_null()
+            || phrase_records_len == 0
+            || phrase_records_len > MAX_RESTORE_BYTES
+        {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        // SAFETY: The C ABI requires a readable input buffer of phrase_records_len bytes.
+        let input = unsafe { core::slice::from_raw_parts(phrase_records, phrase_records_len) };
+        let text = match core::str::from_utf8(input) {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InvalidArgument,
+        };
+        let phrases: Vec<&str> = text.lines().collect();
+        if phrases.is_empty() || phrases.iter().any(|phrase| phrase.is_empty()) {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let vault = match VaultSession::restore(&phrases) {
+            Ok(value) => value,
+            Err(error) => return map_vault_error(error),
+        };
+        let handle = match insert_session(vault) {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        // SAFETY: The C ABI requires out_session to be writable for one u64.
+        unsafe { out_session.write(handle) };
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Return the share count without exposing any share values.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_share_count(
+    session: u64,
+    out_count: *mut u8,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 || out_count.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+        // NovaX product profiles have no more than eight member shares.
+        let count = u8::try_from(entry.vault.share_count())
+            .unwrap_or(u8::MAX);
+        // SAFETY: The C ABI requires out_count to be writable for one byte.
+        unsafe { out_count.write(count) };
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Copy one share phrase into trusted caller-owned native memory.
+///
+/// This API exports one phrase per invocation only. Set inout_phrase_len to
+/// buffer capacity; on BUFFER_TOO_SMALL it is overwritten with the required size.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_copy_share_phrase(
+    session: u64,
+    share_index: u8,
+    out_phrase: *mut u8,
+    inout_phrase_len: *mut usize,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 || inout_phrase_len.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        // SAFETY: The C ABI requires inout_phrase_len to be readable/writable for one usize.
+        let capacity = unsafe { inout_phrase_len.read() };
+        if capacity > MAX_PHRASE_BUFFER || (capacity > 0 && out_phrase.is_null()) {
+            return SlipcoreStatus::InvalidArgument;
+        }
+
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+
+        let mut phrase = Zeroizing::new([0u8; MAX_PHRASE_BUFFER]);
+        let length = match entry.vault.write_share_phrase(share_index, phrase.as_mut()) {
+            Ok(value) => value,
+            Err(VaultSessionError::BufferTooSmall(required)) => {
+                // SAFETY: The C ABI requires inout_phrase_len to be writable for one usize.
+                unsafe { inout_phrase_len.write(required) };
+                return SlipcoreStatus::BufferTooSmall;
+            }
+            Err(error) => return map_vault_error(error),
+        };
+        if capacity < length {
+            // SAFETY: The C ABI requires inout_phrase_len to be writable for one usize.
+            unsafe { inout_phrase_len.write(length) };
+            return SlipcoreStatus::BufferTooSmall;
+        }
+        // SAFETY: Caller supplied a writable buffer with capacity >= length.
+        unsafe {
+            core::ptr::copy_nonoverlapping(phrase.as_ptr(), out_phrase, length);
+            inout_phrase_len.write(length);
+        }
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Acknowledge one independent share backup and disable re-export in this session.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_acknowledge_share_backup(
+    session: u64,
+    share_index: u8,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+        match entry.vault.acknowledge_share_backup(share_index) {
+            Ok(()) => SlipcoreStatus::Ok,
+            Err(error) => map_vault_error(error),
+        }
+    })
+}
+
+/// Lock and remove one in-memory Vault session. Original shares are required again.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_session_lock(session: u64) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        if guard.remove(&session).is_some() {
+            SlipcoreStatus::Ok
+        } else {
+            SlipcoreStatus::SessionNotFound
+        }
+    })
+}
+
+/// Lock all active Vault sessions immediately.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_sessions_lock_all() -> SlipcoreStatus {
+    ffi_guard(|| {
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        guard.clear();
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Dispose one session. Repeating disposal returns SESSION_NOT_FOUND.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_session_dispose(session: u64) -> SlipcoreStatus {
+    slipcore_ffi_session_lock(session)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zeroize::Zeroize;
+
+    #[test]
+    fn abi_stays_fail_closed() {
+        assert_eq!(slipcore_ffi_abi_version(), ABI_VERSION);
+        assert_eq!(slipcore_ffi_core_is_available(), 0);
+    }
+
+    #[test]
+    fn opaque_session_create_export_ack_restore_and_dispose() {
+        let mut session = 0u64;
+        assert_eq!(
+            slipcore_ffi_create_vault(2, 3, 1, &mut session),
+            SlipcoreStatus::Ok
+        );
+        assert_ne!(session, 0);
+
+        let mut count = 0u8;
+        assert_eq!(slipcore_ffi_share_count(session, &mut count), SlipcoreStatus::Ok);
+        assert_eq!(count, 3);
+
+        let mut phrase_buffers: Vec<Zeroizing<[u8; MAX_PHRASE_BUFFER]>> =
+            (0..2).map(|_| Zeroizing::new([0u8; MAX_PHRASE_BUFFER])).collect();
+        let mut phrase_lengths = [MAX_PHRASE_BUFFER; 2];
+        for index in 0..2u8 {
+            assert_eq!(
+                slipcore_ffi_copy_share_phrase(
+                    session,
+                    index,
+                    phrase_buffers[usize::from(index)].as_mut_ptr(),
+                    &mut phrase_lengths[usize::from(index)],
+                ),
+                SlipcoreStatus::Ok
+            );
+            assert_eq!(phrase_lengths[usize::from(index)], 33 * 9 - 1);
+            assert_eq!(
+                slipcore_ffi_acknowledge_share_backup(session, index),
+                SlipcoreStatus::Ok
+            );
+            let mut required = MAX_PHRASE_BUFFER;
+            assert_eq!(
+                slipcore_ffi_copy_share_phrase(
+                    session,
+                    index,
+                    phrase_buffers[usize::from(index)].as_mut_ptr(),
+                    &mut required,
+                ),
+                SlipcoreStatus::InvalidArgument
+            );
+        }
+
+        let first = core::str::from_utf8(
+            &phrase_buffers[0][..phrase_lengths[0]]
+        ).unwrap();
+        let second = core::str::from_utf8(
+            &phrase_buffers[1][..phrase_lengths[1]]
+        ).unwrap();
+        let mut records = Zeroizing::new(format!("{first}\n{second}"));
+        let mut restored = 0u64;
+        assert_eq!(
+            slipcore_ffi_restore_vault(records.as_ptr(), records.len(), &mut restored),
+            SlipcoreStatus::Ok
+        );
+        assert_ne!(restored, 0);
+        assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::Ok);
+        assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::SessionNotFound);
+        assert_eq!(slipcore_ffi_session_dispose(restored), SlipcoreStatus::Ok);
+        records.zeroize();
+    }
+
+    #[test]
+    fn invalid_and_stale_handles_fail_closed() {
+        let mut length = 0usize;
+        assert_eq!(
+            slipcore_ffi_copy_share_phrase(0, 0, core::ptr::null_mut(), &mut length),
+            SlipcoreStatus::InvalidArgument
+        );
+        assert_eq!(slipcore_ffi_session_lock(u64::MAX), SlipcoreStatus::SessionNotFound);
+    }
+}
