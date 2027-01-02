@@ -44,6 +44,8 @@ slipcore_status slipcore_ffi_copy_share_phrase(
     slipcore_session_handle session, uint8_t share_index,
     uint8_t *out_phrase, size_t *inout_phrase_len);
 
+/* Chain selectors: 1=Ethereum, 2=BNB, 3=TRON, 4=Bitcoin, 5=Solana. */
+/* Network selectors: 1=Sepolia, 2=BNB testnet, 3=Shasta, 4=BTC testnet, 5=Devnet. */
 /* Only the public address is returned; root/private-key bytes never cross this ABI. */
 slipcore_status slipcore_ffi_derive_address(
     slipcore_session_handle session, uint32_t chain, uint32_t network,
