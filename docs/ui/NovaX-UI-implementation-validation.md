@@ -12,7 +12,7 @@ The current mobile screen includes a UI-only state-machine exercise:
 - Content starts masked and requires an explicit reveal action.
 - A share cannot be confirmed before reveal.
 - Confirming advances to exactly one next page and masks it.
-- Manual mask, app background, 30-second idle timeout, and screen unmount return the current page to masked state.
+- Manual mask, route focus loss, app background, 30-second idle timeout, and screen unmount return the current page to masked state.
 - The current implementation intentionally contains no real Share payload or mnemonic words. The reveal state displays a clear test-only notice, not fabricated secret content.
 - The confirmation action is explicitly labelled as a simulation. It is not proof of backup and must not be used to initialize a Vault.
 
