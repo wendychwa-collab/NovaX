@@ -43,14 +43,14 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
     sessionRef.current=undefined
     const first=firstRef.current
     if(!first)throw new Error('Native Vault returned no public share descriptor')
-    onComplete(Object.freeze({scheme:first.scheme,version:first.version,shareSetId:first.shareSetId,threshold:first.threshold,totalShares:first.totalShares,wordlistId:first.wordlistId,rootCommitment:first.rootCommitment}))
+    onComplete(Object.freeze({scheme:first.scheme,version:first.version,vaultId:first.vaultId,backupIdentifier:first.backupIdentifier,memberThreshold:first.memberThreshold,issuedTotalShares:first.issuedTotalShares,groupThreshold:first.groupThreshold,groupCount:first.groupCount}))
     return
    }
    if(view.completed!==true)throw new Error('Native three-stage share ceremony was not completed')
    const d=view.descriptor
-   if(d.threshold!==threshold||d.totalShares!==totalShares||d.shareIndex<1||d.shareIndex>totalShares)throw new Error('Native Vault share descriptor does not match the originally selected k-of-n profile')
+   if(d.memberThreshold!==threshold||d.issuedTotalShares!==totalShares||d.groupThreshold!==1||d.groupCount!==1||d.groupIndex!==0||d.shareIndex<1||d.shareIndex>totalShares)throw new Error('Native Vault share descriptor does not match the originally selected k-of-n profile')
    if(!firstRef.current)firstRef.current=d
-   else if(d.shareSetId!==firstRef.current.shareSetId||d.threshold!==firstRef.current.threshold||d.totalShares!==firstRef.current.totalShares||d.rootCommitment!==firstRef.current.rootCommitment)throw new Error('Native Vault returned descriptors from mixed share sets')
+   else if(d.vaultId!==firstRef.current.vaultId||d.backupIdentifier!==firstRef.current.backupIdentifier||d.memberThreshold!==firstRef.current.memberThreshold||d.issuedTotalShares!==firstRef.current.issuedTotalShares)throw new Error('Native Vault returned descriptors from mixed share sets')
    if(confirmedRef.current.includes(d.shareIndex))throw new Error('Native Vault returned a duplicate share index')
    if(confirmedRef.current.length>=totalShares)throw new Error('Native Vault returned more shares than configured')
    const nextConfirmed=[...confirmedRef.current,d.shareIndex]
@@ -79,7 +79,7 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
   onCancel()
  }
  return <View style={styles.page}>
-  <Text style={styles.kicker}>NOVAX VAULT · NATIVE NXMS-2</Text>
+  <Text style={styles.kicker}>NOVAX VAULT · NATIVE SLIP-0039</Text>
   <Text style={styles.title}>建立獨立 Vault</Text>
   <Text style={styles.body}>Android／iOS 原生安全介面會逐份完成三階段、不可返回的分片展示與確認。分片助記詞、根密鑰及恢復材料不會進入 React Native、JavaScript 狀態或雲端。必須完成原始 {threshold}-of-{totalShares} 的全部備份確認。</Text>
   {status==='creating'||status==='finalizing'?<View style={styles.progressPanel}>
