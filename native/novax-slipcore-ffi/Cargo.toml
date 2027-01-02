@@ -13,3 +13,4 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 getrandom = "=0.4.4"
 slipcore = { path = "../novax-slip39" }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+novax-crypto-core = { path = "../novax-crypto-core" }
