@@ -1,0 +1,283 @@
+//! Normative SLIP-0039 Encrypted Master Secret (EMS) cipher.
+//!
+//! Implements the four-round Feistel construction from SLIP-0039 using
+//! PBKDF2-HMAC-SHA256. The product entry points always use the standard empty
+//! passphrase; the passphrase-parameterized primitive remains private and is
+//! used only by in-module conformance tests.
+use pbkdf2::pbkdf2_hmac;
+use sha2::Sha256;
+use zeroize::Zeroize;
+
+use crate::share::ShareMetadata;
+
+const ROUND_COUNT: u8 = 4;
+const BASE_ITERATION_COUNT: u32 = 10_000;
+const MIN_SECRET_BYTES: usize = 16;
+
+/// EMS cipher input or metadata is outside the supported SLIP-0039 range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EmsError {
+    /// Master Secret must be at least 128 bits and have an even byte length.
+    InvalidSecretLength,
+    /// Encrypted Master Secret must have an even byte length.
+    InvalidEmsLength,
+    /// Identifier is not a standard 15-bit value.
+    InvalidIdentifier,
+    /// Iteration exponent is not a standard four-bit value.
+    InvalidIterationExponent,
+    /// Passphrase contains bytes outside printable ASCII (32..=126).
+    InvalidPassphrase,
+}
+
+/// Encrypted Master Secret; bytes are erased when this value is dropped.
+pub struct EncryptedMasterSecret(Vec<u8>);
+
+impl EncryptedMasterSecret {
+    /// Borrow ciphertext for native SLIP-0039 share splitting.
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// Compare against a known-answer test value without exposing Debug output.
+    #[cfg(test)]
+    fn matches(&self, expected: &[u8]) -> bool {
+        use subtle::ConstantTimeEq;
+        bool::from(self.0.as_slice().ct_eq(expected))
+    }
+}
+
+impl Drop for EncryptedMasterSecret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+/// Decrypted Master Secret; bytes are erased when this value is dropped.
+pub struct MasterSecret(Vec<u8>);
+
+impl MasterSecret {
+    /// Borrow only inside the native crate for Vault-root initialization.
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// Compare against a known-answer test value without exposing Debug output.
+    #[cfg(test)]
+    fn matches(&self, expected: &[u8]) -> bool {
+        use subtle::ConstantTimeEq;
+        bool::from(self.0.as_slice().ct_eq(expected))
+    }
+}
+
+impl Drop for MasterSecret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+/// Encrypt a 256-bit Master Secret using NovaX's fixed empty-Passphrase profile.
+///
+/// This still executes the complete normative SLIP-0039 EMS cipher.
+pub fn encrypt_product_master_secret(
+    master_secret: &[u8],
+    metadata: ShareMetadata,
+) -> Result<EncryptedMasterSecret, EmsError> {
+    encrypt_with_passphrase(master_secret, b"", metadata)
+}
+
+/// Decrypt a 256-bit EMS using NovaX's fixed empty-Passphrase profile.
+pub fn decrypt_product_master_secret(
+    encrypted_master_secret: &[u8],
+    metadata: ShareMetadata,
+) -> Result<MasterSecret, EmsError> {
+    decrypt_with_passphrase(encrypted_master_secret, b"", metadata)
+}
+
+fn validate(
+    length: usize,
+    identifier: u16,
+    iteration_exponent: u8,
+    passphrase: &[u8],
+) -> Result<(), EmsError> {
+    if length < MIN_SECRET_BYTES || length % 2 != 0 {
+        return Err(EmsError::InvalidSecretLength);
+    }
+    if identifier >= (1 << 15) {
+        return Err(EmsError::InvalidIdentifier);
+    }
+    if iteration_exponent >= 16 {
+        return Err(EmsError::InvalidIterationExponent);
+    }
+    if !passphrase.iter().all(|byte| (32..=126).contains(byte)) {
+        return Err(EmsError::InvalidPassphrase);
+    }
+    Ok(())
+}
+
+fn salt_prefix(metadata: ShareMetadata) -> Result<Vec<u8>, EmsError> {
+    if metadata.identifier >= (1 << 15) {
+        return Err(EmsError::InvalidIdentifier);
+    }
+    if metadata.iteration_exponent >= 16 {
+        return Err(EmsError::InvalidIterationExponent);
+    }
+    if metadata.extendable {
+        Ok(Vec::new())
+    } else {
+        let mut salt = Vec::with_capacity(8);
+        salt.extend_from_slice(b"shamir");
+        salt.extend_from_slice(&metadata.identifier.to_be_bytes());
+        Ok(salt)
+    }
+}
+
+fn round_function(
+    round: u8,
+    passphrase: &[u8],
+    iteration_exponent: u8,
+    salt_prefix: &[u8],
+    right: &[u8],
+) -> Result<Vec<u8>, EmsError> {
+    let mut password = Vec::with_capacity(1 + passphrase.len());
+    password.push(round);
+    password.extend_from_slice(passphrase);
+
+    let mut salt = Vec::with_capacity(salt_prefix.len() + right.len());
+    salt.extend_from_slice(salt_prefix);
+    salt.extend_from_slice(right);
+
+    let iterations = BASE_ITERATION_COUNT
+        .checked_shl(u32::from(iteration_exponent))
+        .ok_or(EmsError::InvalidIterationExponent)?
+        / u32::from(ROUND_COUNT);
+
+    let mut output = vec![0u8; right.len()];
+    pbkdf2_hmac::<Sha256>(&password, &salt, iterations, &mut output);
+
+    password.zeroize();
+    salt.zeroize();
+    Ok(output)
+}
+
+fn xor_into(left: &mut [u8], right: &[u8]) {
+    for (a, b) in left.iter_mut().zip(right) {
+        *a ^= *b;
+    }
+}
+
+fn encrypt_with_passphrase(
+    master_secret: &[u8],
+    passphrase: &[u8],
+    metadata: ShareMetadata,
+) -> Result<EncryptedMasterSecret, EmsError> {
+    validate(master_secret.len(), metadata.identifier, metadata.iteration_exponent, passphrase)?;
+    let prefix = salt_prefix(metadata)?;
+    let half = master_secret.len() / 2;
+    let mut left = master_secret[..half].to_vec();
+    let mut right = master_secret[half..].to_vec();
+
+    for round in 0..ROUND_COUNT {
+        let mut f = round_function(round, passphrase, metadata.iteration_exponent, &prefix, &right)?;
+        xor_into(&mut left, &f);
+        f.zeroize();
+        core::mem::swap(&mut left, &mut right);
+    }
+
+    let mut ciphertext = Vec::with_capacity(master_secret.len());
+    ciphertext.extend_from_slice(&right);
+    ciphertext.extend_from_slice(&left);
+    left.zeroize();
+    right.zeroize();
+    Ok(EncryptedMasterSecret(ciphertext))
+}
+
+fn decrypt_with_passphrase(
+    encrypted_master_secret: &[u8],
+    passphrase: &[u8],
+    metadata: ShareMetadata,
+) -> Result<MasterSecret, EmsError> {
+    if encrypted_master_secret.len() < MIN_SECRET_BYTES || encrypted_master_secret.len() % 2 != 0 {
+        return Err(EmsError::InvalidEmsLength);
+    }
+    validate(encrypted_master_secret.len(), metadata.identifier, metadata.iteration_exponent, passphrase)?;
+    let prefix = salt_prefix(metadata)?;
+    let half = encrypted_master_secret.len() / 2;
+    let mut left = encrypted_master_secret[..half].to_vec();
+    let mut right = encrypted_master_secret[half..].to_vec();
+
+    for round in (0..ROUND_COUNT).rev() {
+        let mut f = round_function(round, passphrase, metadata.iteration_exponent, &prefix, &right)?;
+        xor_into(&mut left, &f);
+        f.zeroize();
+        core::mem::swap(&mut left, &mut right);
+    }
+
+    let mut plaintext = Vec::with_capacity(encrypted_master_secret.len());
+    plaintext.extend_from_slice(&right);
+    plaintext.extend_from_slice(&left);
+    left.zeroize();
+    right.zeroize();
+    Ok(MasterSecret(plaintext))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::share::Share;
+
+    const VECTOR_20_MNEMONIC: &str = "theory painting academic academic armed sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips brave detect luck";
+    const VECTOR_20_MASTER_SECRET: [u8; 32] = [
+        0x98, 0x9b, 0xaf, 0x9d, 0xca, 0xad, 0x5b, 0x10,
+        0xca, 0x33, 0xdf, 0xd8, 0xcc, 0x75, 0xe4, 0x24,
+        0x77, 0x02, 0x5d, 0xce, 0x88, 0xae, 0x83, 0xe7,
+        0x5a, 0x23, 0x00, 0x86, 0xa0, 0xe0, 0x0e, 0x92,
+    ];
+
+    #[test]
+    fn official_trezor_vector_20_decrypts_with_test_passphrase() {
+        let share = Share::from_mnemonic(VECTOR_20_MNEMONIC).unwrap();
+        let metadata = ShareMetadata {
+            identifier: share.identifier,
+            extendable: share.extendable,
+            iteration_exponent: share.iteration_exponent,
+        };
+        let decrypted = decrypt_with_passphrase(share.value(), b"TREZOR", metadata).unwrap();
+        assert!(decrypted.matches(&VECTOR_20_MASTER_SECRET));
+    }
+
+    #[test]
+    fn official_trezor_vector_20_encrypts_to_exact_share_ciphertext() {
+        let share = Share::from_mnemonic(VECTOR_20_MNEMONIC).unwrap();
+        let metadata = ShareMetadata {
+            identifier: share.identifier,
+            extendable: share.extendable,
+            iteration_exponent: share.iteration_exponent,
+        };
+        let encrypted = encrypt_with_passphrase(&VECTOR_20_MASTER_SECRET, b"TREZOR", metadata).unwrap();
+        assert!(encrypted.matches(share.value()));
+    }
+
+    #[test]
+    fn product_empty_passphrase_still_runs_full_cipher() {
+        let metadata = ShareMetadata { identifier: 0x1234, extendable: false, iteration_exponent: 0 };
+        let encrypted = encrypt_product_master_secret(&VECTOR_20_MASTER_SECRET, metadata).unwrap();
+        let decrypted = decrypt_product_master_secret(encrypted.as_bytes(), metadata).unwrap();
+        assert!(decrypted.matches(&VECTOR_20_MASTER_SECRET));
+    }
+
+    #[test]
+    fn extendable_profile_uses_empty_salt_prefix() {
+        let metadata = ShareMetadata { identifier: 0x1234, extendable: true, iteration_exponent: 0 };
+        let encrypted = encrypt_with_passphrase(&VECTOR_20_MASTER_SECRET, b"TREZOR", metadata).unwrap();
+        let decrypted = decrypt_with_passphrase(encrypted.as_bytes(), b"TREZOR", metadata).unwrap();
+        assert!(decrypted.matches(&VECTOR_20_MASTER_SECRET));
+    }
+
+    #[test]
+    fn invalid_passphrase_and_metadata_are_rejected() {
+        let invalid = ShareMetadata { identifier: 0x8000, extendable: false, iteration_exponent: 0 };
+        assert_eq!(encrypt_with_passphrase(&VECTOR_20_MASTER_SECRET, b"TREZOR", invalid).err(), Some(EmsError::InvalidIdentifier));
+        let metadata = ShareMetadata { identifier: 0x1234, extendable: false, iteration_exponent: 0 };
+        assert_eq!(encrypt_with_passphrase(&VECTOR_20_MASTER_SECRET, b"bad\nphrase", metadata).err(), Some(EmsError::InvalidPassphrase));
+    }
+}
