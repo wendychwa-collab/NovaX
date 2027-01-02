@@ -7,7 +7,8 @@ import {
   assertVaultRecoveryAddressesMatch,
   assertOrdinaryBip39CannotRestoreVault,
   assertVaultSecretExportAllowed,
-  assertVaultRecoveryCredential
+  assertVaultRecoveryCredential,
+  createVaultBackupInstructionSheet
 } from '../src/vault-universal-policy.js'
 
 const shares = (k, count=k, identifier=1234) => Array.from({length:count},(_,i)=>({
@@ -90,4 +91,31 @@ test('only the original SLIP-0039 recovery credential is accepted',()=>{
 test('restore rejects duplicate/out-of-range GF(256) member coordinates',()=>{
   const invalid=shares(2); invalid[1]={...invalid[1],memberIndex:8}
   assert.throws(()=>assertVaultRestoreShares(invalid),/valid and unique/)
+})
+
+
+test('backup instructions preserve the original k-of-n label without changing SLIP-0039',()=>{
+  const profiles=[[1,1],[2,2],[2,3],[3,3],[3,5],[5,5],[5,8],[8,8]]
+  for(const [k,n] of profiles){
+    const sheet=createVaultBackupInstructionSheet(k,n)
+    assert.equal(sheet.scheme,'SLIP-0039')
+    assert.equal(sheet.label,`${k}-of-${n}`)
+    assert.equal(sheet.threshold,k)
+    assert.equal(sheet.totalShares,n)
+    assert.equal(sheet.shareWordCount,33)
+    assert.equal(sheet.shareLabels.length,n)
+    assert.equal(sheet.mnemonicEncodesOriginalN,false)
+    assert.equal(sheet.isRecoveryCredential,false)
+    assert.match(sheet.plainText,new RegExp(`Recovery configuration: ${k}-of-${n}`))
+    assert.match(sheet.plainText,/does not encode the original total number of shares n/)
+    assert.match(sheet.plainText,/public metadata, not a mnemonic/)
+    assert.equal(Object.isFrozen(sheet),true)
+    assert.equal(Object.isFrozen(sheet.shareLabels),true)
+  }
+})
+
+test('backup instructions reject unsupported k-of-n profiles',()=>{
+  for(const [k,n] of [[1,2],[2,4],[4,5],[0,1],[9,9]]){
+    assert.throws(()=>createVaultBackupInstructionSheet(k,n),/Unsupported/)
+  }
 })
