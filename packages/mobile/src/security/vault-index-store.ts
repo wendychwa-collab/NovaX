@@ -82,12 +82,13 @@ async function serializeWrite<T>(scopeId: string, operation: () => Promise<T>): 
   const previous = WRITE_QUEUES.get(key) ?? Promise.resolve()
   let release!: () => void
   const next = new Promise<void>(resolve => { release = resolve })
-  WRITE_QUEUES.set(key, previous.then(() => next))
+  const queued = previous.then(() => next)
+  WRITE_QUEUES.set(key, queued)
   await previous
   try { return await operation() }
   finally {
     release()
-    if (WRITE_QUEUES.get(key) === next) WRITE_QUEUES.delete(key)
+    if (WRITE_QUEUES.get(key) === queued) WRITE_QUEUES.delete(key)
   }
 }
 
