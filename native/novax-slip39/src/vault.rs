@@ -231,3 +231,106 @@ impl VaultSession {
         Ok(())
     }
 }
+
+
+#[cfg(test)]
+mod performance_acceptance_tests {
+    use super::*;
+    use std::time::Instant;
+    use zeroize::{Zeroize, Zeroizing};
+
+    fn collect_phrase_buffers(
+        vault: &mut VaultSession,
+        count: u8,
+    ) -> Vec<Zeroizing<Vec<u8>>> {
+        let mut output = Zeroizing::new([0u8; 512]);
+        let mut phrases = Vec::with_capacity(usize::from(count));
+        for index in 0..count {
+            let length = vault
+                .write_share_phrase(index, output.as_mut_slice())
+                .expect("share phrase export");
+            let mut phrase = Zeroizing::new(Vec::with_capacity(length));
+            phrase.extend_from_slice(&output[..length]);
+            output[..length].zeroize();
+            vault
+                .acknowledge_share_backup(index)
+                .expect("backup acknowledgement");
+            phrases.push(phrase);
+        }
+        phrases
+    }
+
+    fn phrase_refs(phrases: &[Zeroizing<Vec<u8>>]) -> Vec<&str> {
+        phrases
+            .iter()
+            .map(|phrase| core::str::from_utf8(phrase.as_slice()).expect("UTF-8 phrase"))
+            .collect()
+    }
+
+    /// Manual host benchmark: low-exponent Vault creation and full share encoding.
+    ///
+    /// Run with:
+    /// cargo test --manifest-path native/novax-slip39/Cargo.toml benchmark_low_exponent_vault_creation_profiles -- --ignored --nocapture
+    #[test]
+    #[ignore = "manual performance benchmark; also run on minimum-supported Android and iPhone devices"]
+    fn benchmark_low_exponent_vault_creation_profiles() {
+        for (threshold, total) in [(2u8, 3u8), (8u8, 8u8)] {
+            let create_started = Instant::now();
+            let mut vault = VaultSession::create(threshold, total, 1)
+                .expect("low-exponent Vault creation");
+            let create_elapsed = create_started.elapsed();
+
+            let encode_started = Instant::now();
+            let phrases = collect_phrase_buffers(&mut vault, total);
+            let encode_elapsed = encode_started.elapsed();
+            assert_eq!(phrases.len(), usize::from(total));
+
+            println!(
+                "slipcore_perf kind=create exponent=1 profile={threshold}/{total} create_ms={} phrase_encode_ms={}",
+                create_elapsed.as_millis(),
+                encode_elapsed.as_millis()
+            );
+        }
+    }
+
+    /// Manual high-exponent round trip: create original shares, restore and decrypt.
+    ///
+    /// Exponent 15 represents 327,680,000 total PBKDF2 iterations and can take
+    /// a long time on mobile hardware. This test is intentionally ignored and
+    /// must be run only with a deliberate device/thermal test window.
+    ///
+    /// Run with:
+    /// cargo test --manifest-path native/novax-slip39/Cargo.toml stress_high_exponent_vault_recovery -- --ignored --nocapture
+    #[test]
+    #[ignore = "manual high-cost stress test; exponent 15 may run for an extended period"]
+    fn stress_high_exponent_vault_recovery() {
+        for exponent in [10u8, 15u8] {
+            let create_started = Instant::now();
+            let mut original = VaultSession::create(2, 3, exponent)
+                .expect("high-exponent source Vault creation");
+            let create_elapsed = create_started.elapsed();
+
+            let phrases = collect_phrase_buffers(&mut original, 2);
+            let refs = phrase_refs(&phrases);
+
+            let restore_started = Instant::now();
+            let restored = VaultSession::restore(&refs)
+                .expect("restore original high-exponent shares");
+            let restore_elapsed = restore_started.elapsed();
+
+            let same_root = original
+                .with_master_secret(|original_root| {
+                    restored.with_master_secret(|restored_root| original_root == restored_root)
+                })
+                .expect("read source root")
+                .expect("read restored root");
+            assert!(same_root, "restored root must match the original root");
+
+            println!(
+                "slipcore_perf kind=restore exponent={exponent} profile=2/3 create_ms={} restore_ms={} root_match=true",
+                create_elapsed.as_millis(),
+                restore_elapsed.as_millis()
+            );
+        }
+    }
+}
