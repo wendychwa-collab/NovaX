@@ -41,7 +41,7 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_isAvailable(
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_createVault(
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_createVaultNative(
     JNIEnv* env, jclass, jint threshold, jint total_shares,
     jint iteration_exponent) {
   if (threshold < 0 || threshold > 255 || total_shares < 0 ||
@@ -59,7 +59,7 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_createVault(
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_restoreVault(
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_restoreVaultNative(
     JNIEnv* env, jclass, jbyteArray phrase_records) {
   if (phrase_records == nullptr) {
     throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
