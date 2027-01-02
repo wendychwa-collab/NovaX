@@ -1,8 +1,8 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use slipcore::ems::{decrypt_product_master_secret, encrypt_product_master_secret};
-use slipcore::share::ShareMetadata;
+use nova_slip39_core::ems::{decrypt_product_master_secret, encrypt_product_master_secret};
+use nova_slip39_core::share::ShareMetadata;
 use zeroize::Zeroize;
 
 fuzz_target!(|data: &[u8]| {
