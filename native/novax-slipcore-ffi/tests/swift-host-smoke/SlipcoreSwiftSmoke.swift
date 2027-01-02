@@ -30,6 +30,9 @@ struct SlipcoreSwiftSmoke {
         let originalVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: session)
         let originalThreshold = try NovaXSlipcoreNativeBridge.vaultMemberThreshold(session: session)
         precondition(originalThreshold == 2, "created Vault must retain its SLIP-0039 Member threshold")
+        precondition(try NovaXSlipcoreNativeBridge.issuedTotalShares(session: session) == 3, "created Vault must report original N")
+        let originalBackupIdentifier = try NovaXSlipcoreNativeBridge.backupIdentifier(session: session)
+        precondition(originalBackupIdentifier < 32768, "backup identifier must be standard 15-bit metadata")
         precondition(originalVaultID.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil)
         let independent = try NovaXSlipcoreNativeBridge.createVault(
           threshold: 2, totalShares: 3, iterationExponent: 1
@@ -79,6 +82,8 @@ struct SlipcoreSwiftSmoke {
         let restoredVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: restored)
         let restoredThreshold = try NovaXSlipcoreNativeBridge.vaultMemberThreshold(session: restored)
         precondition(restoredThreshold == originalThreshold, "restored Vault must preserve its SLIP-0039 Member threshold")
+        precondition(try NovaXSlipcoreNativeBridge.issuedTotalShares(session: restored) == nil, "recovered N must remain explicitly unknown")
+        precondition(try NovaXSlipcoreNativeBridge.backupIdentifier(session: restored) == originalBackupIdentifier, "recovery must preserve the backup identifier")
         precondition(restoredVaultID == originalVaultID,
                      "restored shares must reproduce the original Vault ID")
 
