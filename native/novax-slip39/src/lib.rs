@@ -1,4 +1,4 @@
-//! NovaX SLIP-0039 product-policy boundary.
+//! NovaX SLIP-0039 native module: product policy and standards primitives.
 //!
 //! This crate currently implements only the fixed product profile gate.
 //! It does NOT yet implement SLIP-0039 cryptography, mnemonic parsing,
@@ -7,6 +7,9 @@
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+pub mod mnemonic;
+pub mod rs1024;
 
 /// NovaX supports only 256-bit SLIP-0039 Master Secrets in the first profile.
 pub const MASTER_SECRET_BYTES: usize = 32;
