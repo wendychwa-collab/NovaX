@@ -60,6 +60,20 @@ fn sessions() -> Result<&'static Mutex<HashMap<u64, SessionEntry>>, SlipcoreStat
     Ok(registry)
 }
 
+fn clear_all_sessions() -> SlipcoreStatus {
+    let registry = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
+    match registry.lock() {
+        Ok(mut guard) => {
+            guard.clear();
+            SlipcoreStatus::Ok
+        }
+        Err(poisoned) => {
+            poisoned.into_inner().clear();
+            SlipcoreStatus::InternalError
+        }
+    }
+}
+
 fn ffi_guard(operation: impl FnOnce() -> SlipcoreStatus) -> SlipcoreStatus {
     catch_unwind(AssertUnwindSafe(operation))
         .unwrap_or(SlipcoreStatus::InternalError)
@@ -470,16 +484,8 @@ pub extern "C" fn slipcore_ffi_session_lock(session: u64) -> SlipcoreStatus {
 #[unsafe(no_mangle)]
 pub extern "C" fn slipcore_ffi_sessions_lock_all() -> SlipcoreStatus {
     ffi_guard(|| {
-        let registry = match sessions() {
-            Ok(value) => value,
-            Err(error) => return error,
-        };
-        let mut guard = match registry.lock() {
-            Ok(value) => value,
-            Err(_) => return SlipcoreStatus::InternalError,
-        };
-        guard.clear();
-        SlipcoreStatus::Ok
+        LIFECYCLE_EPOCH.fetch_add(1, Ordering::AcqRel);
+        clear_all_sessions()
     })
 }
 
@@ -492,16 +498,7 @@ pub extern "C" fn slipcore_ffi_app_will_resign_active() -> SlipcoreStatus {
     ffi_guard(|| {
         APP_ACTIVE.store(false, Ordering::Release);
         LIFECYCLE_EPOCH.fetch_add(1, Ordering::AcqRel);
-        let registry = match sessions() {
-            Ok(value) => value,
-            Err(error) => return error,
-        };
-        let mut guard = match registry.lock() {
-            Ok(value) => value,
-            Err(_) => return SlipcoreStatus::InternalError,
-        };
-        guard.clear();
-        SlipcoreStatus::Ok
+        clear_all_sessions()
     })
 }
 
