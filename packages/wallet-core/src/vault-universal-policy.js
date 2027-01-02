@@ -26,6 +26,7 @@ export const NOVAX_VAULT_POLICY = Object.freeze({
 })
 
 const ALLOWED_PROFILES = new Set(['1/1','2/2','2/3','3/3','3/5','5/5','5/8','8/8'])
+const ALLOWED_MEMBER_THRESHOLDS = new Set([1,2,3,5,8])
 
 export function assertVaultThreshold(threshold, totalShares) {
   const profile = `${threshold}/${totalShares}`
@@ -44,7 +45,7 @@ export function assertVaultRestoreShares(shares) {
   const first = shares[0]
   if (!first || first.scheme !== 'SLIP-0039' || first.version !== 1 ||
       first.groupThreshold !== 1 || first.groupCount !== 1 || first.groupIndex !== 0 ||
-      !Number.isSafeInteger(first.memberThreshold) || first.memberThreshold < 1 || first.memberThreshold > 16 ||
+      !Number.isSafeInteger(first.memberThreshold) || !ALLOWED_MEMBER_THRESHOLDS.has(first.memberThreshold) ||
       !Number.isSafeInteger(first.backupIdentifier) || first.backupIdentifier < 0 || first.backupIdentifier >= 32768 ||
       typeof first.extendable !== 'boolean' || !Number.isSafeInteger(first.iterationExponent) ||
       first.iterationExponent < 0 || first.iterationExponent > 15) {
@@ -102,7 +103,7 @@ export function assertVaultSecretExportAllowed({ backupComplete } = {}) {
 }
 
 export function assertVaultRecoveryCredential(credentialType) {
-  if (credentialType !== 'original-vault-share-mnemonics' && credentialType !== 'original-slip39-share-mnemonics') {
+  if (credentialType !== 'original-slip39-share-mnemonics') {
     throw new Error('Forbidden: only the original SLIP-0039 Vault share mnemonics may restore a Vault')
   }
   return true
