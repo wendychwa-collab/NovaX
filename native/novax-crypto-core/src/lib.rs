@@ -11,8 +11,6 @@ pub use key_derivation::{derive_public_address, DerivationChain, DerivationNetwo
 mod transaction_pipeline;
 mod evm_parser;
 #[allow(dead_code)]
-// Signing remains disabled until its independent authorization and security gates pass.
-#[cfg(feature = "legacy-evm-signing")]
 mod evm_signer;
 #[allow(dead_code)]
 mod evm_builder;
