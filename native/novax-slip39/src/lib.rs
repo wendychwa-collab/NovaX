@@ -100,7 +100,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_six_profiles_are_accepted() {
+    fn only_eight_profiles_are_accepted() {
         let allowed = [(1, 1), (2, 2), (2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)];
         for (threshold, total) in allowed {
             assert!(ShareProfile::new(threshold, total).is_some());
