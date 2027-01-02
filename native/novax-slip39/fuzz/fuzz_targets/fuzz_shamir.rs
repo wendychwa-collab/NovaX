@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use slipcore::shamir::{recover_secret, split_secret};
+use nova_slip39_core::shamir::{recover_secret, split_secret};
 use zeroize::Zeroize;
 
 fuzz_target!(|data: &[u8]| {
