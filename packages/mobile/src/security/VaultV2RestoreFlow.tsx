@@ -1,15 +1,17 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,View} from 'react-native'
 import {vaultNativeEngine} from './vault-native-engine'
+import {upsertWalletVault} from './vault-index-store'
 
 type Props=Readonly<{
+ walletScopeId:string
  onAuthorize:()=>Promise<boolean>
  /** Receives only a native session ID; reconstructed root never crosses the bridge. */
  onRecovered:(sessionId:string)=>Promise<void>
  onCancel:()=>void
 }>
 /** Native-only cross-device restore. Secret share phrases are entered and combined inside native UI. */
-export function VaultV2RestoreFlow({onAuthorize,onRecovered,onCancel}:Props){
+export function VaultV2RestoreFlow({walletScopeId,onAuthorize,onRecovered,onCancel}:Props){
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const activeRef=useRef(AppState.currentState==='active')
@@ -30,7 +32,11 @@ export function VaultV2RestoreFlow({onAuthorize,onRecovered,onCancel}:Props){
    const session=await vaultNativeEngine.beginRestoreFromOriginalShares()
    sessionRef.current=session.sessionId
    if(!activeRef.current)throw new Error('App entered background; native restore was discarded')
+   const publicMetadata=await vaultNativeEngine.getVaultPublicMetadata(session.sessionId)
    await onRecovered(session.sessionId)
+   await upsertWalletVault(walletScopeId,{
+    scheme:'SLIP-0039',vaultId:publicMetadata.vaultId,memberThreshold:publicMetadata.memberThreshold
+   })
    sessionRef.current=undefined
   }catch(cause){
    const id=sessionRef.current;sessionRef.current=undefined
