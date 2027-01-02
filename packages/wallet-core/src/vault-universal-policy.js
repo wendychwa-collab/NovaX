@@ -37,6 +37,43 @@ export function assertVaultThreshold(threshold, totalShares) {
   return Object.freeze({ threshold, totalShares })
 }
 
+/**
+ * Build the separate, public-only backup instruction sheet for one newly issued Vault.
+ * SLIP-0039 itself is unchanged: the note records the original issuance N, which
+ * the standard mnemonic does not encode.
+ */
+export function createVaultBackupInstructionSheet(threshold, totalShares) {
+  const { threshold: k, totalShares: n } = assertVaultThreshold(threshold, totalShares)
+  const shareLabels = Object.freeze(Array.from({ length: n }, (_, index) => `Share ${index + 1} of ${n}`))
+  const label = `${k}-of-${n}`
+  const plainText = [
+    'NovaX Vault — Backup Instructions',
+    `Recovery configuration: ${label} (k-of-n)`,
+    `Original shares issued: ${n}`,
+    `Distinct shares required to recover: ${k}`,
+    'Each share is a separate standard SLIP-0039 mnemonic containing exactly 33 words.',
+    `Recovery uses any ${k} different original shares from this same Vault backup set.`,
+    `Fewer than ${k} valid shares cannot recover this Vault.`,
+    'SLIP-0039 encodes the Member threshold k, but does not encode the original total number of shares n.',
+    'This page records the original k-of-n configuration. It is public metadata, not a mnemonic, not a key, and cannot recover the Vault.',
+    'Keep this page separate from the individual share mnemonics. Never combine all share phrases into one copy.',
+    `Share labels: ${shareLabels.join(', ')}`
+  ].join('\\n')
+  return Object.freeze({
+    version: 1,
+    scheme: 'SLIP-0039',
+    label,
+    threshold: k,
+    totalShares: n,
+    shareWordCount: 33,
+    shareLabels,
+    recoveryMode: 'any-k-distinct-shares-from-same-backup-set',
+    mnemonicEncodesOriginalN: false,
+    isRecoveryCredential: false,
+    plainText
+  })
+}
+
 /** Validate the public metadata parsed by native SLIP-0039; phrases never enter JavaScript. */
 export function assertVaultRestoreShares(shares) {
   if (!Array.isArray(shares) || shares.length === 0) {
