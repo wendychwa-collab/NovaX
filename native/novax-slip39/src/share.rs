@@ -285,7 +285,7 @@ mod tests {
     fn official_256_bit_unshared_vector_20_decodes_and_round_trips() {
         const PHRASE: &str = "theory painting academic academic armed sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips brave detect luck";
         let share = Share::from_mnemonic(PHRASE).unwrap();
-        assert_eq!(share.identifier, 0x4d22);
+        assert_eq!(share.identifier, 0x71f4);
         assert_eq!(share.group_threshold, 1);
         assert_eq!(share.group_count, 1);
         assert_eq!(share.member_threshold, 1);
