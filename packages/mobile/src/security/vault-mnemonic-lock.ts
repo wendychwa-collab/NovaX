@@ -1,19 +1,19 @@
 import * as SecureStore from 'expo-secure-store'
 
-const LOCK_KEY_PREFIX = 'novax.vault.mnemonic-vault.v2.'
+const LOCK_KEY_PREFIX = 'novax.vault.slip39-lock.v1.'
 const LOCKED_STATE = 'locked'
 
 export type VaultMnemonicLockInput = Readonly<{
-  shareSetId: string
+  vaultId: string
   totalShares: number
   confirmedShareIndexes: readonly number[]
   /** Clears phrase text, share buffers, and reveal state held by the calling screen. */
   clearInMemorySecrets: () => void
 }>
 
-function lockKey(shareSetId: string): string {
-  if (!/^[a-f0-9]{32}$/i.test(shareSetId)) throw new Error('Invalid Vault share-set ID')
-  return LOCK_KEY_PREFIX + shareSetId.toLowerCase()
+function lockKey(vaultId: string): string {
+  if (!/^[a-f0-9]{32}$/.test(vaultId)) throw new Error('Invalid public Vault ID')
+  return LOCK_KEY_PREFIX + vaultId
 }
 
 /**
@@ -23,7 +23,7 @@ function lockKey(shareSetId: string): string {
  * written by this module.
  */
 export async function finalizeVaultMnemonicVault(input: VaultMnemonicLockInput): Promise<void> {
-  if (!Number.isInteger(input.totalShares) || input.totalShares < 2 || input.totalShares > 255) {
+  if (!Number.isInteger(input.totalShares) || input.totalShares < 1 || input.totalShares > 8) {
     throw new Error('Invalid Vault share count')
   }
   if (typeof input.clearInMemorySecrets !== 'function') {
@@ -38,7 +38,7 @@ export async function finalizeVaultMnemonicVault(input: VaultMnemonicLockInput):
     throw new Error('Device-local secure storage is unavailable; Vault cannot be finalized')
   }
 
-  await SecureStore.setItemAsync(lockKey(input.shareSetId), LOCKED_STATE, {
+  await SecureStore.setItemAsync(lockKey(input.vaultId), LOCKED_STATE, {
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
   })
 
@@ -48,9 +48,9 @@ export async function finalizeVaultMnemonicVault(input: VaultMnemonicLockInput):
 }
 
 /** Fail closed if no local lock marker exists or secure storage is unavailable. */
-export async function isVaultMnemonicVaultLocked(shareSetId: string): Promise<boolean> {
+export async function isVaultMnemonicVaultLocked(vaultId: string): Promise<boolean> {
   if (!(await SecureStore.isAvailableAsync())) return true
-  return (await SecureStore.getItemAsync(lockKey(shareSetId))) === LOCKED_STATE
+  return (await SecureStore.getItemAsync(lockKey(vaultId))) === LOCKED_STATE
 }
 
 /** No UI, API, or export path may reveal a completed Vault's share phrases again. */
