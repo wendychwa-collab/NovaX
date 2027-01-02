@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "prebuild": "expo prebuild",
     "typecheck": "tsc --noEmit",
-    "build:wdk": "wdk-worklet-bundler generate --install"
+    "build:wdk": "wdk-worklet-bundler generate --install",
+    "test": "node --test"
   },
   "dependencies": {
     "@novax/shield": "0.1.0",
