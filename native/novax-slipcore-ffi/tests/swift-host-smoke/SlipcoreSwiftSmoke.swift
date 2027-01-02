@@ -28,6 +28,8 @@ struct SlipcoreSwiftSmoke {
         let shareCount = try NovaXSlipcoreNativeBridge.shareCount(session: session)
         precondition(shareCount == 3)
         let originalVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: session)
+        let originalThreshold = try NovaXSlipcoreNativeBridge.vaultMemberThreshold(session: session)
+        precondition(originalThreshold == 2, "created Vault must retain its SLIP-0039 Member threshold")
         precondition(originalVaultID.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil)
         let independent = try NovaXSlipcoreNativeBridge.createVault(
           threshold: 2, totalShares: 3, iterationExponent: 1
@@ -75,6 +77,8 @@ struct SlipcoreSwiftSmoke {
         precondition(input.allSatisfy { $0 == 0 },
                      "restore input buffer was not wiped")
         let restoredVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: restored)
+        let restoredThreshold = try NovaXSlipcoreNativeBridge.vaultMemberThreshold(session: restored)
+        precondition(restoredThreshold == originalThreshold, "restored Vault must preserve its SLIP-0039 Member threshold")
         precondition(restoredVaultID == originalVaultID,
                      "restored shares must reproduce the original Vault ID")
 
