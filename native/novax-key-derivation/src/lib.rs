@@ -2,7 +2,7 @@
 
 //! NovaX Vault Derivation Profile v1 (Scheme A).
 //!
-//! This module derives public addresses from the 32-byte NXMS Vault root.
+//! This module derives public addresses from a 32-byte NovaX Vault root.
 //! Secret keys never leave this module. The C ABI remains fail-closed until
 //! independent KATs, transaction signing, native authorization and platform
 //! parity gates are complete.
