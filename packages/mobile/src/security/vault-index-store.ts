@@ -18,6 +18,8 @@ export type VaultIndexEntry = Readonly<{
 
 const SCOPE_KEY_PREFIX = 'novax.wallet-scope.v1.'
 const VAULT_INDEX_KEY_PREFIX = 'novax.vault-index.slip39.v1.'
+const VAULT_ENTRY_KEY_PREFIX = 'novax.vault-entry.slip39.v1.'
+const IDS_PER_PAGE = 32
 const WRITE_QUEUES = new Map<string, Promise<void>>()
 
 function assertWalletProfileKey(value: string): void {
@@ -32,9 +34,17 @@ function assertWalletScopeId(value: string): void {
   }
 }
 
-function storageKey(scopeId: string): string {
+function scopeKey(scopeId: string, suffix: string): string {
   assertWalletScopeId(scopeId)
-  return VAULT_INDEX_KEY_PREFIX + scopeId
+  return `${VAULT_INDEX_KEY_PREFIX}${scopeId}.${suffix}`
+}
+
+function entryKey(scopeId: string, vaultId: string): string {
+  assertWalletScopeId(scopeId)
+  if (typeof vaultId !== 'string' || !/^[a-f0-9]{32}$/.test(vaultId)) {
+    throw new Error('Invalid public Vault ID')
+  }
+  return `${VAULT_ENTRY_KEY_PREFIX}${scopeId}.${vaultId}`
 }
 
 function validateEntry(value: unknown): VaultIndexEntry {
@@ -64,19 +74,6 @@ function validateEntry(value: unknown): VaultIndexEntry {
   })
 }
 
-async function readIndex(scopeId: string): Promise<VaultIndexEntry[]> {
-  const raw = await SecureStore.getItemAsync(storageKey(scopeId))
-  if (!raw) return []
-  let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { throw new Error('Local Vault index is corrupt; no secret material was stored there') }
-  if (!Array.isArray(parsed)) throw new Error('Local Vault index has an invalid shape')
-  const entries = parsed.map(validateEntry)
-  if (new Set(entries.map(entry => entry.vaultId)).size !== entries.length) {
-    throw new Error('Local Vault index contains duplicate Vault IDs')
-  }
-  return entries
-}
-
 async function serializeKeyWrite<T>(key: string, operation: () => Promise<T>): Promise<T> {
   const previous = WRITE_QUEUES.get(key) ?? Promise.resolve()
   let release!: () => void
@@ -92,7 +89,67 @@ async function serializeKeyWrite<T>(key: string, operation: () => Promise<T>): P
 }
 
 async function serializeWrite<T>(scopeId: string, operation: () => Promise<T>): Promise<T> {
-  return serializeKeyWrite(storageKey(scopeId), operation)
+  return serializeKeyWrite(scopeKey(scopeId, 'write-lock'), operation)
+}
+
+async function readVaultIds(scopeId: string): Promise<string[]> {
+  const rawCount = await SecureStore.getItemAsync(scopeKey(scopeId, 'count'))
+  if (rawCount === null) return []
+  const count = Number(rawCount)
+  if (!Number.isSafeInteger(count) || count < 0) throw new Error('Local Vault index has an invalid item count')
+  const pageCount = Math.ceil(count / IDS_PER_PAGE)
+  const ids: string[] = []
+  for (let page = 0; page < pageCount; page += 1) {
+    const raw = await SecureStore.getItemAsync(scopeKey(scopeId, `ids.${page}`))
+    if (raw === null) throw new Error('Local Vault index is incomplete')
+    let values: unknown
+    try { values = JSON.parse(raw) } catch { throw new Error('Local Vault index page is corrupt') }
+    const expectedLength = Math.min(IDS_PER_PAGE, count - page * IDS_PER_PAGE)
+    if (!Array.isArray(values) || values.length !== expectedLength ||
+        values.some(value => typeof value !== 'string' || !/^[a-f0-9]{32}$/.test(value))) {
+      throw new Error('Local Vault index page failed validation')
+    }
+    ids.push(...values)
+  }
+  if (new Set(ids).size !== ids.length) throw new Error('Local Vault index contains duplicate Vault IDs')
+  return ids
+}
+
+async function readIndex(scopeId: string): Promise<VaultIndexEntry[]> {
+  const ids = await readVaultIds(scopeId)
+  const rawEntries = await Promise.all(ids.map(id => SecureStore.getItemAsync(entryKey(scopeId, id))))
+  return rawEntries.map((raw, index) => {
+    if (raw === null) throw new Error('Local Vault index references a missing public Vault record')
+    let parsed: unknown
+    try { parsed = JSON.parse(raw) } catch { throw new Error('Local public Vault record is corrupt') }
+    const entry = validateEntry(parsed)
+    if (entry.vaultId !== ids[index]) throw new Error('Local Vault public record ID does not match its index')
+    return entry
+  })
+}
+
+async function writeVaultIds(scopeId: string, ids: readonly string[]): Promise<void> {
+  const countKey = scopeKey(scopeId, 'count')
+  const previousRaw = await SecureStore.getItemAsync(countKey)
+  const previousCount = previousRaw === null ? 0 : Number(previousRaw)
+  if (!Number.isSafeInteger(previousCount) || previousCount < 0) {
+    throw new Error('Cannot update a corrupt local Vault index')
+  }
+  const nextPageCount = Math.ceil(ids.length / IDS_PER_PAGE)
+  const previousPageCount = Math.ceil(previousCount / IDS_PER_PAGE)
+
+  for (let page = 0; page < nextPageCount; page += 1) {
+    const start = page * IDS_PER_PAGE
+    await SecureStore.setItemAsync(
+      scopeKey(scopeId, `ids.${page}`),
+      JSON.stringify(ids.slice(start, start + IDS_PER_PAGE))
+    )
+  }
+  for (let page = nextPageCount; page < previousPageCount; page += 1) {
+    await SecureStore.deleteItemAsync(scopeKey(scopeId, `ids.${page}`))
+  }
+  if (ids.length === 0) await SecureStore.deleteItemAsync(countKey)
+  else await SecureStore.setItemAsync(countKey, String(ids.length))
 }
 
 /** Return a stable random public namespace for one local wallet profile.
@@ -116,11 +173,13 @@ export async function getOrCreateWalletScopeId(localWalletProfileKey: string): P
 
 /** List all independent Vaults associated with one public wallet scope. */
 export async function listWalletVaults(walletScopeId: string): Promise<readonly VaultIndexEntry[]> {
-  const entries = await readIndex(walletScopeId)
-  return Object.freeze(entries.sort((a, b) => a.createdAt - b.createdAt))
+  return serializeWrite(walletScopeId, async () => {
+    const entries = await readIndex(walletScopeId)
+    return Object.freeze(entries.sort((a, b) => a.createdAt - b.createdAt))
+  })
 }
 
-/** Add or update only public metadata; a wallet can hold an unbounded product-level N. */
+/** Add or update public metadata; pages avoid a single growing SecureStore item per wallet. */
 export async function upsertWalletVault(
   walletScopeId: string,
   input: Omit<VaultIndexEntry, 'createdAt' | 'updatedAt'> & Partial<Pick<VaultIndexEntry, 'createdAt' | 'updatedAt'>>
@@ -134,9 +193,10 @@ export async function upsertWalletVault(
       createdAt: input.createdAt ?? previous?.createdAt ?? now,
       updatedAt: now
     })
+    await SecureStore.setItemAsync(entryKey(walletScopeId, candidate.vaultId), JSON.stringify(candidate))
     const next = [...current.filter(entry => entry.vaultId !== candidate.vaultId), candidate]
       .sort((a, b) => a.createdAt - b.createdAt)
-    await SecureStore.setItemAsync(storageKey(walletScopeId), JSON.stringify(next))
+    await writeVaultIds(walletScopeId, next.map(entry => entry.vaultId))
     return Object.freeze(next)
   })
 }
@@ -146,13 +206,11 @@ export async function removeWalletVaultIndexEntry(
   walletScopeId: string,
   vaultId: string
 ): Promise<readonly VaultIndexEntry[]> {
-  if (typeof vaultId !== 'string' || !/^[a-f0-9]{32}$/.test(vaultId)) {
-    throw new Error('Invalid public Vault ID')
-  }
   return serializeWrite(walletScopeId, async () => {
-    const next = (await readIndex(walletScopeId)).filter(entry => entry.vaultId !== vaultId)
-    if (next.length === 0) await SecureStore.deleteItemAsync(storageKey(walletScopeId))
-    else await SecureStore.setItemAsync(storageKey(walletScopeId), JSON.stringify(next))
+    const current = await readIndex(walletScopeId)
+    const next = current.filter(entry => entry.vaultId !== vaultId)
+    await writeVaultIds(walletScopeId, next.map(entry => entry.vaultId))
+    await SecureStore.deleteItemAsync(entryKey(walletScopeId, vaultId))
     return Object.freeze(next)
   })
 }
