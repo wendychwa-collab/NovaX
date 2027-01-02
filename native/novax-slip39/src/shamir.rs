@@ -395,6 +395,40 @@ mod tests {
         }
     }
 
+    fn decode_hex_fixture(value: &str) -> Vec<u8> {
+        value.as_bytes().chunks_exact(2).map(|pair| {
+            let pair = std::str::from_utf8(pair).unwrap();
+            u8::from_str_radix(pair, 16).unwrap()
+        }).collect()
+    }
+
+    #[test]
+    fn deterministic_three_of_five_split_matches_reference_algorithm_fixture() {
+        let secret = fixture_secret();
+        let mut counter = 1u8;
+        let shares = split_secret_with_rng(
+            3,
+            5,
+            &secret,
+            &mut deterministic_rng(&mut counter),
+        ).unwrap();
+
+        // Fixed outputs independently calculated from the pinned Trezor
+        // reference algorithm (GF(256), polynomial 0x11b, digest at 254,
+        // secret at 255) with deterministic random bytes 0x01..0x3c.
+        const EXPECTED: [&str; 5] = [
+            "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+            "80624241697a4bacbd8e9fe0f1c2d33425160768794a5bbc8d9eeff0c1d22304",
+            "efa547f5529dd3ec216da061ace02d31fcb07d8f420ec3fcb27d2e713ff099e4",
+            "6ec506b03ee19f4895e9348d502cf115c8b469f32e528f5826f9da9de33ca5c0",
+            "37d0be0aa1bc9f312e0f1058476679edf2d3ccaeb1908f21021f44486b76ddb5",
+        ];
+        assert_eq!(shares.len(), EXPECTED.len());
+        for (share, expected) in shares.iter().zip(EXPECTED) {
+            assert_eq!(share.value, decode_hex_fixture(expected));
+        }
+    }
+
     #[test]
     fn duplicate_indices_and_mixed_lengths_are_rejected() {
         let secret = fixture_secret();
