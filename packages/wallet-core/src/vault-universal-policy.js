@@ -58,7 +58,7 @@ export function createVaultBackupInstructionSheet(threshold, totalShares) {
     'This page records the original k-of-n configuration. It is public metadata, not a mnemonic, not a key, and cannot recover the Vault.',
     'Keep this page separate from the individual share mnemonics. Never combine all share phrases into one copy.',
     `Share labels: ${shareLabels.join(', ')}`
-  ].join('\\n')
+  ].join('\n')
   return Object.freeze({
     version: 1,
     scheme: 'SLIP-0039',
