@@ -26,6 +26,7 @@ pub struct RawShare {
 
 impl RawShare {
     /// Construct a raw share from validated native share metadata.
+    #[cfg(test)]
     pub(crate) fn from_parts(index: u8, value: Vec<u8>) -> Self {
         Self { index, value }
     }
@@ -47,6 +48,7 @@ pub struct RecoveredSecret(Vec<u8>);
 
 impl RecoveredSecret {
     /// Compare a recovered value with a known-answer test value without exporting it.
+    #[cfg(test)]
     pub(crate) fn matches(&self, expected: &[u8]) -> bool {
         bool::from(self.0.as_slice().ct_eq(expected))
     }
