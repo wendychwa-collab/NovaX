@@ -1,8 +1,8 @@
-# NovaX SLIP-0039 Native Module
+# NovaX Slipcore — Rust Native SLIP-0039 Core
 
-Status: **initial native primitives implemented; NOT YET ACCEPTED or enabled**.
+Status: **Slipcore naming adopted; initial native primitives implemented; NOT YET ACCEPTED or enabled**.
 
-This directory is the dedicated home for NovaX's standards-conformant SLIP-0039 module. The intended implementation is a NovaX-owned, security-hardened Rust implementation that follows the normative SLIP-0039 specification exactly for mnemonic encoding, metadata, Shamir sharing, encryption/decryption, checksum, and recovery.
+This directory contains **Slipcore**, NovaX's own Rust-native secret-sharing and recovery core. Slipcore implements the normative SLIP-0039 standard exactly for mnemonic encoding, metadata, Shamir sharing, encryption/decryption, checksum, and recovery. “Slipcore” is the NovaX module name; “SLIP-0039” remains the unmodified interoperability standard. The current source path is retained during this migration to avoid breaking in-flight references; the Cargo package and Rust library identity are `slipcore`.
 
 ## Non-negotiable boundaries
 
