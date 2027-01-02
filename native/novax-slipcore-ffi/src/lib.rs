@@ -337,7 +337,7 @@ pub unsafe extern "C" fn slipcore_ffi_copy_share_phrase(
         let mut phrase = Zeroizing::new([0u8; MAX_PHRASE_BUFFER]);
         let length = match entry.vault.write_share_phrase(share_index, phrase.as_mut()) {
             Ok(value) => value,
-            Err(VaultSessionError::BufferTooSmall(required)) => {
+            Err(VaultCoreError::Session(VaultSessionError::BufferTooSmall(required))) => {
                 // SAFETY: The C ABI requires inout_phrase_len to be writable for one usize.
                 unsafe { inout_phrase_len.write(required) };
                 return SlipcoreStatus::BufferTooSmall;
