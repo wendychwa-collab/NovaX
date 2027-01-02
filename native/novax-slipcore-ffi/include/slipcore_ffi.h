@@ -46,6 +46,11 @@ slipcore_status slipcore_ffi_copy_share_phrase(
     slipcore_session_handle session, uint8_t share_index,
     uint8_t *out_phrase, size_t *inout_phrase_len);
 
+/* Returns the stable public 16-byte Vault identifier; not a recovery credential. */
+slipcore_status slipcore_ffi_vault_id(
+    slipcore_session_handle session, uint8_t *out_vault_id,
+    size_t *inout_vault_id_len);
+
 /* Chain selectors: 1=Ethereum, 2=BNB, 3=TRON, 4=Bitcoin, 5=Solana. */
 /* Network selectors: 1=Sepolia, 2=BNB testnet, 3=Shasta, 4=BTC testnet, 5=Devnet. */
 /* Only the public address is returned; root/private-key bytes never cross this ABI. */
