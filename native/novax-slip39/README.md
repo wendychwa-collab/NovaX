@@ -148,3 +148,16 @@ This is a stricter, controlling clarification of the offline secret-domain rule 
 - Public blockchain connectivity is a separate application capability. It must not be co-resident with or reachable from the mnemonic/secret vault. If NovaX later needs online chain queries or broadcasts, that separate subsystem may handle public data and already-authorized signed transactions only; it must never receive mnemonic words, shares, EMS, Master Secret, Vault root, private keys, or handles capable of reading them.
 
 This rule is mandatory for product architecture and release acceptance. The current native crate is only a profile-policy scaffold; it does not yet technically enforce OS-level air-gapping, Bluetooth denial, or zero-communication behavior.
+
+
+## Implemented primitives (initial, not yet full SLIP-0039)
+
+The current branch now vendors the normative 1,024-entry English SLIP-0039 wordlist from the Trezor reference repository and includes native Rust primitives for word/index lookup and RS1024 checksum creation/verification. The parser is strict about the expected word count and exact wordlist membership. A Trezor vector is used as a checksum known-answer test, with corruption and customization-string negative tests.
+
+Source provenance:
+- Normative specification: https://github.com/satoshilabs/slips/blob/master/slip-0039.md
+- Reference wordlist: https://github.com/trezor/python-shamir-mnemonic/blob/master/shamir_mnemonic/wordlist.txt
+- Reference vectors: https://github.com/trezor/python-shamir-mnemonic/blob/master/vectors.json
+- Reference RS1024 implementation: https://github.com/trezor/python-shamir-mnemonic/blob/master/shamir_mnemonic/rs1024.py
+
+Important limits: the current mnemonic code only maps words and indices; it does not yet encode/decode complete SLIP-0039 share bitfields or validate share metadata. RS1024 primitives are not yet evidence of full share compatibility. Shamir split/recovery, mixed-share rejection, EMS cipher, secure zeroization, FFI isolation, and Vault-root integration remain unimplemented. Keep the module fail-closed and do not use it to create or recover a production Vault.
