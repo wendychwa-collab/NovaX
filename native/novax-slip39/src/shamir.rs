@@ -54,6 +54,11 @@ impl Drop for RawShare {
 pub struct RecoveredSecret(Vec<u8>);
 
 impl RecoveredSecret {
+    /// Borrow recovered EMS only inside another Slipcore module.
+    pub(crate) fn with_bytes<R>(&self, operation: impl FnOnce(&[u8]) -> R) -> R {
+        operation(&self.0)
+    }
+
     #[cfg(test)]
     pub(crate) fn as_bytes(&self) -> &[u8] {
         &self.0
