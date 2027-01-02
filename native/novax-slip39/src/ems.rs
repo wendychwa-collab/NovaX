@@ -33,7 +33,8 @@ pub enum EmsError {
 pub struct EncryptedMasterSecret(Vec<u8>);
 
 impl EncryptedMasterSecret {
-    /// Borrow ciphertext for native SLIP-0039 share splitting.
+    /// Borrow ciphertext for native SLIP-0039 share splitting in tests.
+    #[cfg(test)]
     pub(crate) fn as_bytes(&self) -> &[u8] {
         &self.0
     }
@@ -56,11 +57,6 @@ impl Drop for EncryptedMasterSecret {
 pub struct MasterSecret(Vec<u8>);
 
 impl MasterSecret {
-    /// Borrow only inside the native crate for Vault-root initialization.
-    pub(crate) fn as_bytes(&self) -> &[u8] {
-        &self.0
-    }
-
     /// Compare against a known-answer test value without exposing Debug output.
     #[cfg(test)]
     fn matches(&self, expected: &[u8]) -> bool {
