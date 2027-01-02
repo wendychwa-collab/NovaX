@@ -48,6 +48,14 @@ for name, mnemonics, expected_hex, _ in VECTORS:
     )
     assert recovered.ciphertext == expected_ems, f"EMS ciphertext mismatch: {name}"
     assert recovered.decrypt(PASSPHRASE) == expected, f"EMS decrypt mismatch: {name}"
+    if name.startswith("20."):
+        empty_profile_ems = encrypt(
+            expected, b"", first.iteration_exponent, first.identifier, first.extendable
+        )
+        assert empty_profile_ems.hex() == (
+            "8ef284e640a42cca8156e17c3f6fc535"
+            "cb2f730f07d85ad6e77483cf701ba783"
+        ), "empty-passphrase product EMS KAT mismatch"
     valid += 1
 
 assert (applicable, valid, invalid) == (13, 7, 6), (
