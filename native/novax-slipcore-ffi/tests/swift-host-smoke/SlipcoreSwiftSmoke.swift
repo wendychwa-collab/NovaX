@@ -27,6 +27,14 @@ struct SlipcoreSwiftSmoke {
         )
         let shareCount = try NovaXSlipcoreNativeBridge.shareCount(session: session)
         precondition(shareCount == 3)
+        let originalVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: session)
+        precondition(originalVaultID.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil)
+        let independent = try NovaXSlipcoreNativeBridge.createVault(
+          threshold: 2, totalShares: 3, iterationExponent: 1
+        )
+        precondition(try NovaXSlipcoreNativeBridge.vaultId(session: independent) != originalVaultID,
+                     "independent Vault roots must have different IDs")
+        try NovaXSlipcoreNativeBridge.disposeSession(session: independent)
 
         let first = try NovaXSlipcoreNativeBridge.copySharePhrase(session: session, shareIndex: 0)
         let second = try NovaXSlipcoreNativeBridge.copySharePhrase(session: session, shareIndex: 1)
@@ -65,6 +73,8 @@ struct SlipcoreSwiftSmoke {
         let restored = try NovaXSlipcoreNativeBridge.restoreVault(records: &input)
         precondition(input.allSatisfy { $0 == 0 },
                      "restore input buffer was not wiped")
+        precondition(try NovaXSlipcoreNativeBridge.vaultId(session: restored) == originalVaultID,
+                     "restored shares must reproduce the original Vault ID")
 
         let selectors: [(UInt32, UInt32)] = [
           (1, 1), // Ethereum / Sepolia
