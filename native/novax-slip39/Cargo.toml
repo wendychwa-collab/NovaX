@@ -6,7 +6,7 @@ license = "MIT"
 publish = false
 
 [lib]
-name = "slipcore"
+name = "nova_slip39_core"
 path = "src/lib.rs"
 
 [dependencies]
