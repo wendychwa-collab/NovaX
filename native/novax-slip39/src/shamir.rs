@@ -25,6 +25,11 @@ pub struct RawShare {
 }
 
 impl RawShare {
+    /// Construct a raw share from validated native share metadata.
+    pub(crate) fn from_parts(index: u8, value: Vec<u8>) -> Self {
+        Self { index, value }
+    }
+
     /// Return the standard Shamir x-coordinate.
     pub fn index(&self) -> u8 {
         self.index
@@ -39,6 +44,13 @@ impl Drop for RawShare {
 
 /// Recovered secret bytes held only in a zeroize-on-drop native wrapper.
 pub struct RecoveredSecret(Vec<u8>);
+
+impl RecoveredSecret {
+    /// Compare a recovered value with a known-answer test value without exporting it.
+    pub(crate) fn matches(&self, expected: &[u8]) -> bool {
+        bool::from(self.0.as_slice().ct_eq(expected))
+    }
+}
 
 impl Drop for RecoveredSecret {
     fn drop(&mut self) {
@@ -125,7 +137,13 @@ fn split_secret_with_rng(
             return Err(error);
         }
     };
-    let mut digest_value = allocate_secret_buffer(secret.len())?;
+    let mut digest_value = match allocate_secret_buffer(secret.len()) {
+        Ok(value) => value,
+        Err(error) => {
+            digest.zeroize();
+            return Err(error);
+        }
+    };
     digest_value[..DIGEST_BYTES].copy_from_slice(&digest);
     digest_value[DIGEST_BYTES..].copy_from_slice(&random_part);
     digest.zeroize();
