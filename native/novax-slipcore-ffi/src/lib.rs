@@ -113,9 +113,12 @@ pub extern "C" fn slipcore_ffi_core_is_available() -> u8 {
 
 /// Create a native Vault ceremony and return a random opaque session handle.
 ///
+/// # Safety
+/// `out_session` must point to a writable `u64`.
+///
 /// The Master Secret, EMS and shares remain in the Rust session registry.
 #[unsafe(no_mangle)]
-pub extern "C" fn slipcore_ffi_create_vault(
+pub unsafe extern "C" fn slipcore_ffi_create_vault(
     threshold: u8,
     total_shares: u8,
     iteration_exponent: u8,
@@ -145,10 +148,14 @@ pub extern "C" fn slipcore_ffi_create_vault(
 
 /// Restore a native session from original 33-word SLIP-0039 phrases.
 ///
+/// # Safety
+/// `phrase_records` must be readable for `phrase_records_len` bytes and
+/// `out_session` must point to a writable `u64`.
+///
 /// The input is UTF-8, newline-separated and bounded to 8192 bytes. The buffer
 /// is borrowed only during this call and is never retained by the registry.
 #[unsafe(no_mangle)]
-pub extern "C" fn slipcore_ffi_restore_vault(
+pub unsafe extern "C" fn slipcore_ffi_restore_vault(
     phrase_records: *const u8,
     phrase_records_len: usize,
     out_session: *mut u64,
@@ -186,8 +193,11 @@ pub extern "C" fn slipcore_ffi_restore_vault(
 }
 
 /// Return the share count without exposing any share values.
+///
+/// # Safety
+/// `out_count` must point to one writable byte.
 #[unsafe(no_mangle)]
-pub extern "C" fn slipcore_ffi_share_count(
+pub unsafe extern "C" fn slipcore_ffi_share_count(
     session: u64,
     out_count: *mut u8,
 ) -> SlipcoreStatus {
@@ -219,10 +229,14 @@ pub extern "C" fn slipcore_ffi_share_count(
 
 /// Copy one share phrase into trusted caller-owned native memory.
 ///
+/// # Safety
+/// `inout_phrase_len` must point to one readable/writable `usize`. When its
+/// input capacity is nonzero, `out_phrase` must be writable for that capacity.
+///
 /// This API exports one phrase per invocation only. Set inout_phrase_len to
 /// buffer capacity; on BUFFER_TOO_SMALL it is overwritten with the required size.
 #[unsafe(no_mangle)]
-pub extern "C" fn slipcore_ffi_copy_share_phrase(
+pub unsafe extern "C" fn slipcore_ffi_copy_share_phrase(
     session: u64,
     share_index: u8,
     out_phrase: *mut u8,
@@ -367,13 +381,13 @@ mod tests {
     fn opaque_session_create_export_ack_restore_and_dispose() {
         let mut session = 0u64;
         assert_eq!(
-            slipcore_ffi_create_vault(2, 3, 1, &mut session),
+            unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut session) },
             SlipcoreStatus::Ok
         );
         assert_ne!(session, 0);
 
         let mut count = 0u8;
-        assert_eq!(slipcore_ffi_share_count(session, &mut count), SlipcoreStatus::Ok);
+        assert_eq!(unsafe { slipcore_ffi_share_count(session, &mut count) }, SlipcoreStatus::Ok);
         assert_eq!(count, 3);
 
         let mut phrase_buffers: Vec<Zeroizing<[u8; MAX_PHRASE_BUFFER]>> =
@@ -381,12 +395,12 @@ mod tests {
         let mut phrase_lengths = [MAX_PHRASE_BUFFER; 2];
         for index in 0..2u8 {
             assert_eq!(
-                slipcore_ffi_copy_share_phrase(
+                unsafe { slipcore_ffi_copy_share_phrase(
                     session,
                     index,
                     phrase_buffers[usize::from(index)].as_mut_ptr(),
                     &mut phrase_lengths[usize::from(index)],
-                ),
+                ) },
                 SlipcoreStatus::Ok
             );
             let phrase_text = core::str::from_utf8(
@@ -399,12 +413,12 @@ mod tests {
             );
             let mut required = MAX_PHRASE_BUFFER;
             assert_eq!(
-                slipcore_ffi_copy_share_phrase(
+                unsafe { slipcore_ffi_copy_share_phrase(
                     session,
                     index,
                     phrase_buffers[usize::from(index)].as_mut_ptr(),
                     &mut required,
-                ),
+                ) },
                 SlipcoreStatus::InvalidArgument
             );
         }
@@ -418,7 +432,7 @@ mod tests {
         let mut records = Zeroizing::new(format!("{first}\n{second}"));
         let mut restored = 0u64;
         assert_eq!(
-            slipcore_ffi_restore_vault(records.as_ptr(), records.len(), &mut restored),
+            unsafe { slipcore_ffi_restore_vault(records.as_ptr(), records.len(), &mut restored) },
             SlipcoreStatus::Ok
         );
         assert_ne!(restored, 0);
@@ -432,7 +446,7 @@ mod tests {
     fn invalid_and_stale_handles_fail_closed() {
         let mut length = 0usize;
         assert_eq!(
-            slipcore_ffi_copy_share_phrase(0, 0, core::ptr::null_mut(), &mut length),
+            unsafe { slipcore_ffi_copy_share_phrase(0, 0, core::ptr::null_mut(), &mut length) },
             SlipcoreStatus::InvalidArgument
         );
         assert_eq!(slipcore_ffi_session_lock(u64::MAX), SlipcoreStatus::SessionNotFound);
