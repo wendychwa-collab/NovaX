@@ -212,7 +212,7 @@ impl VaultInstance {
 }
 
 fn derive_vault_id(session: &VaultSession) -> Result<VaultId, VaultCoreError> {
-    let derived = session.with_master_secret(|root| {
+    session.with_master_secret(|root| {
         let mut mac = HmacSha256::new_from_slice(root)
             .map_err(|_| VaultCoreError::IdentifierDerivationFailure)?;
         mac.update(VAULT_ID_DOMAIN);
@@ -220,8 +220,7 @@ fn derive_vault_id(session: &VaultSession) -> Result<VaultId, VaultCoreError> {
         let mut identifier = [0u8; 16];
         identifier.copy_from_slice(&digest[..16]);
         Ok(VaultId(identifier))
-    })?;
-    derived
+    })?
 }
 
 /// In-memory collection of independent Vaults belonging to one wallet namespace.
