@@ -102,6 +102,11 @@ test('backup instructions preserve the original k-of-n label without changing SL
     assert.equal(sheet.label,`${k}-of-${n}`)
     assert.equal(sheet.threshold,k)
     assert.equal(sheet.totalShares,n)
+    const identified=createVaultBackupInstructionSheet(k,n,{vaultId:'0123456789abcdef0123456789abcdef',backupIdentifier:1234})
+    assert.equal(identified.vaultId,'0123456789abcdef0123456789abcdef')
+    assert.equal(identified.backupIdentifier,1234)
+    assert.match(identified.plainText,/Vault ID: 0123456789abcdef0123456789abcdef/)
+    assert.match(identified.plainText,/SLIP-0039 backup identifier: 1234/)
     assert.equal(sheet.shareWordCount,33)
     assert.equal(sheet.shareLabels.length,n)
     assert.equal(sheet.mnemonicEncodesOriginalN,false)
@@ -114,6 +119,11 @@ test('backup instructions preserve the original k-of-n label without changing SL
     assert.equal(Object.isFrozen(sheet),true)
     assert.equal(Object.isFrozen(sheet.shareLabels),true)
   }
+})
+
+test('backup instructions validate optional public Vault identity metadata',()=>{
+  assert.throws(()=>createVaultBackupInstructionSheet(2,3,{vaultId:'invalid'}),/Vault ID/)
+  assert.throws(()=>createVaultBackupInstructionSheet(2,3,{backupIdentifier:32768}),/backup identifier/)
 })
 
 test('backup instructions reject unsupported k-of-n profiles',()=>{
