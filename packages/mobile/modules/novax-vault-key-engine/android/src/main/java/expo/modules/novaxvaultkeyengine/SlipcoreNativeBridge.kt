@@ -46,6 +46,8 @@ internal object SlipcoreNativeBridge {
   @JvmStatic private external fun lockSessionNative(session: Long)
   @JvmStatic private external fun lockAllSessionsNative()
   @JvmStatic private external fun disposeSessionNative(session: Long)
+  @JvmStatic private external fun appWillResignActiveNative()
+  @JvmStatic private external fun appDidBecomeActiveNative()
   
   @Synchronized fun copySharePhrase(session: Long, shareIndex: Int): ByteArray? {
     val phrase = copySharePhraseNative(session, shareIndex) ?: return null
@@ -72,6 +74,16 @@ internal object SlipcoreNativeBridge {
   @Synchronized fun disposeSession(session: Long) {
     wipeSessionBuffers(session)
     disposeSessionNative(session)
+  }
+
+  @Synchronized fun appWillResignActive() {
+    activePhraseBuffers.keys.toList().forEach { it.fill(0) }
+    activePhraseBuffers.clear()
+    appWillResignActiveNative()
+  }
+
+  fun appDidBecomeActive() {
+    appDidBecomeActiveNative()
   }
 
   @Synchronized fun wipePhrase(phrase: ByteArray) {
