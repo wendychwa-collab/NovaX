@@ -1,0 +1,171 @@
+import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// Mutable phrase bytes owned by trusted native Vault UI. The buffer is wiped
+/// on acknowledgement, explicit lock, app backgrounding, and deinitialization.
+final class NovaXSlipcoreSecretPhrase {
+  private let storage: NSMutableData
+  let sessionID: UInt64
+  let shareIndex: UInt8
+
+  init(sessionID: UInt64, shareIndex: UInt8, bytes: inout [UInt8]) throws {
+    guard let owned = NSMutableData(length: bytes.count) else {
+      bytes.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) }
+      throw NSError(domain: "NovaXSlipcoreSecretPhrase", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    bytes.withUnsafeBytes { source in
+      if let base = source.baseAddress, !bytes.isEmpty {
+        owned.mutableBytes.copyMemory(from: base, byteCount: bytes.count)
+      }
+    }
+    bytes.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) }
+    self.storage = owned
+    self.sessionID = sessionID
+    self.shareIndex = shareIndex
+  }
+
+  var count: Int { storage.length }
+
+  func copyForTrustedNativeDisplay() -> String {
+    String(decoding: UnsafeBufferPointer(
+      start: storage.bytes.assumingMemoryBound(to: UInt8.self),
+      count: storage.length
+    ), as: UTF8.self)
+  }
+
+  func appendTo(_ destination: NSMutableData) {
+    destination.append(storage.bytes, length: storage.length)
+  }
+
+  func wipe() {
+    guard storage.length > 0 else { return }
+    storage.mutableBytes.assumingMemoryBound(to: UInt8.self)
+      .update(repeating: 0, count: storage.length)
+  }
+
+  deinit { wipe() }
+}
+
+/// Private Swift wrapper around the independent SLIP-0039 C ABI.
+/// It is not registered as an Expo AsyncFunction and must not be surfaced to JS.
+enum NovaXSlipcoreNativeBridge {
+  private static let phraseBufferLimit = 512
+  private static let lock = NSRecursiveLock()
+  private static var activePhrases: [NovaXSlipcoreSecretPhrase] = []
+
+  #if canImport(UIKit)
+  private static let lifecycleObserver: NSObjectProtocol? = {
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.willResignActiveNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      try? lockAllSessions()
+    }
+  }()
+  #else
+  private static let lifecycleObserver: NSObjectProtocol? = nil
+  #endif
+
+  private static func check(_ status: slipcore_status) throws {
+    guard status == SLIPCORE_STATUS_OK else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(status.rawValue))
+    }
+  }
+
+  static var isAvailable: Bool {
+    slipcore_ffi_core_is_available() == 1
+  }
+
+  static func createVault(threshold: UInt8, totalShares: UInt8, iterationExponent: UInt8) throws -> UInt64 {
+    lock.lock()
+    defer { lock.unlock() }
+    _ = lifecycleObserver
+    var session: slipcore_session_handle = 0
+    try check(slipcore_ffi_create_vault(threshold, totalShares, iterationExponent, &session))
+    guard session != 0 else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    return session
+  }
+
+  static func restoreVault(records: inout [UInt8]) throws -> UInt64 {
+    lock.lock()
+    defer { lock.unlock() }
+    _ = lifecycleObserver
+    defer {
+      records.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) }
+    }
+    guard !records.isEmpty, records.count <= 8192 else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INVALID_ARGUMENT.rawValue))
+    }
+    var session: slipcore_session_handle = 0
+    let status = records.withUnsafeBufferPointer { input in
+      slipcore_ffi_restore_vault(input.baseAddress, input.count, &session)
+    }
+    try check(status)
+    return session
+  }
+
+  static func shareCount(session: UInt64) throws -> UInt8 {
+    lock.lock()
+    defer { lock.unlock() }
+    var count: UInt8 = 0
+    try check(slipcore_ffi_share_count(session, &count))
+    return count
+  }
+
+  static func copySharePhrase(session: UInt64, shareIndex: UInt8) throws -> NovaXSlipcoreSecretPhrase {
+    lock.lock()
+    defer { lock.unlock() }
+    var bytes = [UInt8](repeating: 0, count: phraseBufferLimit)
+    defer { bytes.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) } }
+    var length = bytes.count
+    let status = bytes.withUnsafeMutableBufferPointer { output in
+      slipcore_ffi_copy_share_phrase(session, shareIndex, output.baseAddress, &length)
+    }
+    try check(status)
+    guard length > 0, length <= bytes.count else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    var exact = Array(bytes[..<length])
+    let phrase = try NovaXSlipcoreSecretPhrase(
+      sessionID: session, shareIndex: shareIndex, bytes: &exact
+    )
+    activePhrases.removeAll { $0.sessionID == session && $0.shareIndex == shareIndex }
+    activePhrases.append(phrase)
+    exact.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) }
+    return phrase
+  }
+
+  static func acknowledgeShareBackup(session: UInt64, shareIndex: UInt8) throws {
+    lock.lock()
+    defer { lock.unlock() }
+    try check(slipcore_ffi_acknowledge_share_backup(session, shareIndex))
+    activePhrases.filter { $0.sessionID == session && $0.shareIndex == shareIndex }
+      .forEach { $0.wipe() }
+    activePhrases.removeAll { $0.sessionID == session && $0.shareIndex == shareIndex }
+  }
+
+  static func lockSession(session: UInt64) throws {
+    lock.lock()
+    defer { lock.unlock() }
+    activePhrases.filter { $0.sessionID == session }.forEach { $0.wipe() }
+    activePhrases.removeAll { $0.sessionID == session }
+    try check(slipcore_ffi_session_lock(session))
+  }
+
+  static func lockAllSessions() throws {
+    lock.lock()
+    defer { lock.unlock() }
+    activePhrases.forEach { $0.wipe() }
+    activePhrases.removeAll()
+    try check(slipcore_ffi_sessions_lock_all())
+  }
+
+  static func disposeSession(session: UInt64) throws {
+    try lockSession(session: session)
+  }
+}
