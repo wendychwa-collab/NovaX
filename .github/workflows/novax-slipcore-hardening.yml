@@ -76,3 +76,28 @@ jobs:
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_copy_share_phrase
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_derive_address
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_sessions_lock
+
+  shared-key-derivation:
+    name: Shared five-chain derivation crate tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Format shared derivation crate
+        run: cargo fmt --manifest-path native/novax-key-derivation/Cargo.toml
+      - name: Clippy shared derivation crate with warnings denied
+        run: cargo clippy --manifest-path native/novax-key-derivation/Cargo.toml --all-targets -- -D warnings
+      - name: Run independent five-chain address known-answer tests
+        run: cargo test --manifest-path native/novax-key-derivation/Cargo.toml
+      - name: Verify the new Slipcore FFI does not link the legacy NXMS core
+        run: |
+          set -euo pipefail
+          tree="$(cargo tree --manifest-path native/novax-slipcore-ffi/Cargo.toml --edges normal --prefix none)"
+          printf '%s\\n' "$tree"
+          if printf '%s\\n' "$tree" | grep -q '^novax-crypto-core '; then
+            echo 'Slipcore FFI must not depend on the legacy NXMS V2 crate.' >&2
+            exit 1
+          fi
