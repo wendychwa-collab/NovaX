@@ -92,7 +92,9 @@ fn value_to_indices(value: &[u8]) -> Result<Vec<u16>, ShareError> {
             bits.push(((byte >> shift) & 1) != 0);
         }
     }
-    Ok(bits.chunks_exact(10).map(|chunk| {
+    let (chunks, remainder) = bits.as_chunks::<10>();
+    debug_assert!(remainder.is_empty());
+    Ok(chunks.iter().map(|chunk| {
         chunk.iter().fold(0u16, |acc, bit| (acc << 1) | u16::from(*bit))
     }).collect())
 }
@@ -114,7 +116,9 @@ fn indices_to_value(indices: &[u16]) -> Result<Vec<u8>, ShareError> {
         return Err(ShareError::InvalidPadding);
     }
     let mut bytes = Vec::with_capacity(32);
-    for chunk in bits[4..].chunks_exact(8) {
+    let (chunks, remainder) = bits[4..].as_chunks::<8>();
+    debug_assert!(remainder.is_empty());
+    for chunk in chunks {
         bytes.push(chunk.iter().fold(0u8, |acc, bit| (acc << 1) | u8::from(*bit)));
     }
     Ok(bytes)
