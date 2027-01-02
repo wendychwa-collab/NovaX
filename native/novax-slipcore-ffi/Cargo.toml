@@ -11,5 +11,5 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 
 [dependencies]
 getrandom = "=0.4.4"
-novax-vault-core = { path = "../novax-vault-core" }
+nova-vault-core = { path = "../novax-vault-core" }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
