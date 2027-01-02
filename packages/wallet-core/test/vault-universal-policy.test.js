@@ -88,6 +88,6 @@ test('only the original SLIP-0039 recovery credential is accepted',()=>{
 })
 
 test('restore rejects duplicate/out-of-range GF(256) member coordinates',()=>{
-  const invalid=shares(2); invalid[1]={...invalid[1],memberIndex:16}
+  const invalid=shares(2); invalid[1]={...invalid[1],memberIndex:8}
   assert.throws(()=>assertVaultRestoreShares(invalid),/valid and unique/)
 })
