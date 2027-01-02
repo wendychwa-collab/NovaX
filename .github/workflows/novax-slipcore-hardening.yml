@@ -1,4 +1,4 @@
-name: NovaX Slipcore hardening
+name: NOVA Vault Core Hardening
 
 on:
   pull_request:
@@ -49,7 +49,7 @@ jobs:
           retention-days: 30
 
   slipcore-ffi-host:
-    name: Slipcore C ABI host build and tests
+    name: NOVA Vault FFI host build and tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,9 +63,9 @@ jobs:
         run: cargo clippy --manifest-path native/novax-vault-core/Cargo.toml --all-targets -- -D warnings
       - name: Test NovaX Vault Core multi-Vault collection and recovery
         run: cargo test --manifest-path native/novax-vault-core/Cargo.toml
-      - name: Format native Slipcore FFI
+      - name: Format native NOVA SLIP-0039 FFI
         run: cargo fmt --manifest-path native/novax-slipcore-ffi/Cargo.toml
-      - name: Clippy native Slipcore FFI with warnings denied
+      - name: Clippy native NOVA SLIP-0039 FFI with warnings denied
         run: cargo clippy --manifest-path native/novax-slipcore-ffi/Cargo.toml --all-targets -- -D warnings
       - name: Run opaque-session create, export, restore and lock tests
         run: cargo test --manifest-path native/novax-slipcore-ffi/Cargo.toml
@@ -99,12 +99,12 @@ jobs:
         run: cargo clippy --manifest-path native/novax-key-derivation/Cargo.toml --all-targets -- -D warnings
       - name: Run independent five-chain address known-answer tests
         run: cargo test --manifest-path native/novax-key-derivation/Cargo.toml
-      - name: Verify the new Slipcore FFI does not link the legacy NXMS core
+      - name: Verify the new NOVA SLIP-0039 FFI does not link the legacy NXMS core
         run: |
           set -euo pipefail
           tree="$(cargo tree --manifest-path native/novax-slipcore-ffi/Cargo.toml --edges normal --prefix none)"
           printf '%s\\n' "$tree"
           if printf '%s\\n' "$tree" | grep -q '^novax-crypto-core '; then
-            echo 'Slipcore FFI must not depend on the legacy NXMS V2 crate.' >&2
+            echo 'NOVA SLIP-0039 FFI must not depend on the legacy NXMS V2 crate.' >&2
             exit 1
           fi
