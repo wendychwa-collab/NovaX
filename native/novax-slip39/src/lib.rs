@@ -32,7 +32,7 @@ impl ShareProfile {
     /// Construct a profile only when it is in NovaX's explicit allowlist.
     pub const fn new(threshold: u8, total: u8) -> Option<Self> {
         match (threshold, total) {
-            (2, 3) | (3, 3) | (3, 5) | (5, 5) | (5, 8) | (8, 8) => {
+            (1, 1) | (2, 2) | (2, 3) | (3, 3) | (3, 5) | (5, 5) | (5, 8) | (8, 8) => {
                 Some(Self { threshold, total })
             }
             _ => None,
@@ -73,7 +73,7 @@ impl ShareProfile {
 /// Errors from NovaX product-profile validation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProfileError {
-    /// The threshold/total combination is not one of the six approved profiles.
+    /// The threshold/total combination is not one of the eight approved profiles.
     UnsupportedProfile,
     /// NovaX Pro is required to create/configure this profile.
     ProRequired,
@@ -101,13 +101,11 @@ mod tests {
 
     #[test]
     fn only_six_profiles_are_accepted() {
-        let allowed = [(2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)];
+        let allowed = [(1, 1), (2, 2), (2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)];
         for (threshold, total) in allowed {
             assert!(ShareProfile::new(threshold, total).is_some());
         }
         for (threshold, total) in [
-            (1, 1),
-            (2, 2),
             (2, 4),
             (3, 4),
             (4, 5),
