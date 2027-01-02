@@ -107,6 +107,8 @@ jobs:
         run: npm run typecheck --workspace @novax/mobile
       - name: Test wallet-core Vault policy
         run: npm test --workspace @novax/wallet-core
+      - name: Test NovaX Shield advisory-only transaction policy
+        run: npm test --workspace @novax/shield
       - name: Generate Android native project
         working-directory: packages/mobile
         run: npx expo prebuild --platform android --no-install
