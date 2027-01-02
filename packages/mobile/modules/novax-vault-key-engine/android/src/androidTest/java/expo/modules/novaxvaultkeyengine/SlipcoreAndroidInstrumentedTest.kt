@@ -1,10 +1,17 @@
 package expo.modules.novaxvaultkeyengine
 
-import android.test.InstrumentationTestCase
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicReference
 
-class SlipcoreAndroidInstrumentedTest : InstrumentationTestCase() {
-  fun testNativeCreateExportRestoreFiveChainAddressesAndLifecycle() {
+@RunWith(AndroidJUnit4::class)
+class SlipcoreAndroidInstrumentedTest {
+  @Test
+  fun nativeCreateExportRestoreFiveChainAddressesAndLifecycle() {
     val failure = AtomicReference<Throwable?>(null)
     val worker = Thread {
       try {
@@ -84,6 +91,7 @@ class SlipcoreAndroidInstrumentedTest : InstrumentationTestCase() {
       records?.fill(0)
       if (restored > 0) runCatching { SlipcoreNativeBridge.disposeSession(restored) }
       runCatching { SlipcoreNativeBridge.disposeSession(session) }
+      runCatching { SlipcoreNativeBridge.appDidBecomeActive() }
     }
   }
 }
