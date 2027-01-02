@@ -389,7 +389,10 @@ mod tests {
                 ),
                 SlipcoreStatus::Ok
             );
-            assert_eq!(phrase_lengths[usize::from(index)], 33 * 9 - 1);
+            let phrase_text = core::str::from_utf8(
+                &phrase_buffers[usize::from(index)][..phrase_lengths[usize::from(index)]]
+            ).unwrap();
+            assert_eq!(phrase_text.split_whitespace().count(), 33);
             assert_eq!(
                 slipcore_ffi_acknowledge_share_backup(session, index),
                 SlipcoreStatus::Ok
