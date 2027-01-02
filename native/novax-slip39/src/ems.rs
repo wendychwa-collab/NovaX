@@ -62,6 +62,16 @@ impl Drop for EncryptedMasterSecret {
 pub struct MasterSecret(Vec<u8>);
 
 impl MasterSecret {
+    /// Construct a native-only secret owner from fresh random bytes.
+    pub(crate) fn from_bytes(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    /// Borrow root bytes only inside another Slipcore module.
+    pub(crate) fn with_bytes<R>(&self, operation: impl FnOnce(&[u8]) -> R) -> R {
+        operation(&self.0)
+    }
+
     /// Compare against a known-answer test value without exposing Debug output.
     #[cfg(test)]
     fn matches(&self, expected: &[u8]) -> bool {
