@@ -397,6 +397,37 @@ mod tests {
     }
 
     #[test]
+    fn all_eight_profiles_create_33_word_shares_and_restore_from_exact_k() {
+        let profiles = [(1, 1), (2, 2), (2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)];
+        for (threshold, total) in profiles {
+            let mut original = VaultInstance::create(threshold, total, 1)
+                .expect("approved product profile must create");
+            let original_id = original.id();
+            let original_addresses = five_addresses(&original);
+            let indexes: Vec<u8> = (0..threshold).collect();
+            let phrases = collect_phrases(&mut original, &indexes);
+            assert_eq!(phrases.len(), usize::from(threshold));
+
+            for phrase in &phrases {
+                let share = Share::from_mnemonic(phrase.as_str())
+                    .expect("created phrase must be standard SLIP-0039");
+                assert_eq!(share.group_threshold, 1);
+                assert_eq!(share.group_count, 1);
+                assert_eq!(share.group_index, 0);
+                assert_eq!(share.member_threshold, threshold);
+                assert_eq!(share.to_mnemonic().unwrap().split_whitespace().count(), 33);
+            }
+
+            let phrase_refs: Vec<&str> = phrases.iter().map(|value| value.as_str()).collect();
+            let restored = VaultInstance::restore(&phrase_refs)
+                .expect("exact k original shares must restore the product Vault");
+            assert_eq!(restored.id(), original_id);
+            assert_eq!(restored.recovery_threshold(), threshold);
+            assert_eq!(five_addresses(&restored), original_addresses);
+        }
+    }
+
+    #[test]
     fn one_wallet_scope_can_hold_n_independent_vaults() {
         let scope = WalletScopeId::from_bytes([0x42; 16]);
         let mut collection = WalletVaultCollection::new(scope);
@@ -414,7 +445,13 @@ mod tests {
         for left in 0..ids.len() {
             for right in (left + 1)..ids.len() {
                 assert_ne!(ids[left], ids[right]);
-                assert_ne!(addresses[left][0], addresses[right][0]);
+                for chain_index in 0..5 {
+                    assert_ne!(
+                        addresses[left][chain_index],
+                        addresses[right][chain_index],
+                        "independent Vault roots must differ on every supported chain"
+                    );
+                }
             }
         }
         assert_eq!(collection.wallet_scope(), scope);
