@@ -29,10 +29,6 @@ impl RawShare {
     pub fn index(&self) -> u8 {
         self.index
     }
-
-    pub(crate) fn value(&self) -> &[u8] {
-        &self.value
-    }
 }
 
 impl Drop for RawShare {
