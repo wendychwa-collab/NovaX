@@ -60,6 +60,7 @@ export interface NativeVaultKeyEngine {
  getNextShare(input:Readonly<{sessionId:string}>):Promise<NativeVaultShareView|null>
  finalizeCreateShares(input:Readonly<{sessionId:string;totalShares:number;confirmedShareIndexes:readonly number[]}>):Promise<void>
  beginRestoreFromOriginalShares():Promise<Readonly<{sessionId:string}>>
+ getVaultPublicMetadata(input:Readonly<{sessionId:string}>):Promise<Readonly<{vaultId:string;memberThreshold:number}>>
  deriveAddress(input:Readonly<{sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;accountIndex:number}>):Promise<string>
  authorizeAndSignTransaction(input:VaultTransactionRequest):Promise<VaultSignedArtifact>
  dispose(input:Readonly<{sessionId:string}>):Promise<void>
