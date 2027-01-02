@@ -42,6 +42,8 @@ pub enum GroupError {
     InvalidIterationExponent,
     /// No mnemonic shares were supplied.
     EmptyShareSet,
+    /// More than the standard maximum of 16 groups × 16 member shares were supplied.
+    TooManyShares,
     /// Shares do not belong to the same backup.
     MismatchedCommonParameters,
     /// Shares within one group disagree on member threshold.
@@ -180,6 +182,9 @@ pub fn recover_ems(shares: &[Share]) -> Result<RecoveredSecret, GroupError> {
     if shares.is_empty() {
         return Err(GroupError::EmptyShareSet);
     }
+    if shares.len() > (MAX_GROUPS as usize) * (MAX_MEMBERS_PER_GROUP as usize) {
+        return Err(GroupError::TooManyShares);
+    }
 
     let first = &shares[0];
     first.validate().map_err(GroupError::Share)?;
@@ -221,6 +226,9 @@ pub fn recover_ems(shares: &[Share]) -> Result<RecoveredSecret, GroupError> {
             return Err(GroupError::DuplicateMemberIndex);
         }
         seen[group_index][member_index] = true;
+        grouped[group_index]
+            .try_reserve(1)
+            .map_err(|_| GroupError::AllocationFailure)?;
         grouped[group_index].push(share);
     }
 
@@ -254,6 +262,9 @@ pub fn recover_ems(shares: &[Share]) -> Result<RecoveredSecret, GroupError> {
 /// Decode mnemonic strings and recover the EMS without decrypting it.
 pub fn recover_ems_from_mnemonics(phrases: &[&str]) -> Result<RecoveredSecret, GroupError> {
     if phrases.is_empty() { return Err(GroupError::EmptyShareSet); }
+    if phrases.len() > (MAX_GROUPS as usize) * (MAX_MEMBERS_PER_GROUP as usize) {
+        return Err(GroupError::TooManyShares);
+    }
     let mut shares = Vec::new();
     shares.try_reserve_exact(phrases.len()).map_err(|_| GroupError::AllocationFailure)?;
     for phrase in phrases {
@@ -447,4 +458,182 @@ mod tests {
             Some(GroupError::InvalidMemberThreshold)
         );
     }
+
+    fn combinations(n: usize, k: usize) -> Vec<Vec<usize>> {
+        fn visit(
+            n: usize,
+            k: usize,
+            start: usize,
+            current: &mut Vec<usize>,
+            output: &mut Vec<Vec<usize>>,
+        ) {
+            if current.len() == k {
+                output.push(current.clone());
+                return;
+            }
+            for index in start..n {
+                current.push(index);
+                visit(n, k, index + 1, current, output);
+                current.pop();
+            }
+        }
+
+        let mut output = Vec::new();
+        visit(n, k, 0, &mut Vec::new(), &mut output);
+        output
+    }
+
+    #[test]
+    fn every_member_threshold_subset_recovers_across_mixed_group_profiles() {
+        // Three groups use different member thresholds/counts. Every pair of
+        // complete groups and every threshold-sized member subset is tested.
+        let ems = fixture_ems();
+        let configs = [
+            GroupConfig { member_threshold: 2, member_count: 3 },
+            GroupConfig { member_threshold: 3, member_count: 5 },
+            GroupConfig { member_threshold: 5, member_count: 8 },
+        ];
+        let mut counter = 101u8;
+        let shares = split_ems_with_rng(
+            2,
+            &configs,
+            ShareMetadata { identifier: 0x3456, extendable: true, iteration_exponent: 1 },
+            &ems,
+            &mut deterministic_rng(&mut counter),
+        ).unwrap();
+
+        let group_pairs = combinations(3, 2);
+        let member_sets: Vec<Vec<Vec<usize>>> = configs
+            .iter()
+            .map(|config| combinations(config.member_count as usize, config.member_threshold as usize))
+            .collect();
+
+        let mut tested = 0usize;
+        for pair in group_pairs {
+            for left in &member_sets[pair[0]] {
+                for right in &member_sets[pair[1]] {
+                    let mut selected = Vec::new();
+                    for &index in left {
+                        selected.push(shares[pair[0]][index].to_mnemonic().unwrap());
+                    }
+                    for &index in right {
+                        selected.push(shares[pair[1]][index].to_mnemonic().unwrap());
+                    }
+                    let refs: Vec<&str> = selected.iter().map(String::as_str).collect();
+                    let recovered = recover_ems_from_mnemonics(&refs).unwrap();
+                    assert!(recovered.matches(&ems), "failed group pair {:?}, member sets {:?}/{:?}", pair, left, right);
+                    tested += 1;
+                }
+            }
+        }
+        assert_eq!(tested, 758);
+    }
+
+    #[test]
+    fn every_approved_member_profile_recovers_from_each_threshold_subset() {
+        let ems = fixture_ems();
+        for (threshold, count) in [(2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)] {
+            let configs = [
+                GroupConfig { member_threshold: threshold, member_count: count },
+                GroupConfig { member_threshold: threshold, member_count: count },
+            ];
+            let mut counter = threshold.wrapping_mul(17).wrapping_add(count);
+            let shares = split_ems_with_rng(
+                2,
+                &configs,
+                ShareMetadata { identifier: 0x4567, extendable: false, iteration_exponent: 0 },
+                &ems,
+                &mut deterministic_rng(&mut counter),
+            ).unwrap();
+            let subsets = combinations(count as usize, threshold as usize);
+            for left in &subsets {
+                for right in &subsets {
+                    let mut selected = Vec::new();
+                    for &index in left {
+                        selected.push(shares[0][index].to_mnemonic().unwrap());
+                    }
+                    for &index in right {
+                        selected.push(shares[1][index].to_mnemonic().unwrap());
+                    }
+                    let refs: Vec<&str> = selected.iter().map(String::as_str).collect();
+                    let recovered = recover_ems_from_mnemonics(&refs).unwrap();
+                    assert!(recovered.matches(&ems), "profile {threshold}/{count}, subsets {:?}/{:?}", left, right);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inconsistent_member_threshold_within_one_group_is_rejected() {
+        let ems = fixture_ems();
+        let metadata = ShareMetadata { identifier: 0x2222, extendable: true, iteration_exponent: 0 };
+        let mut counter_a = 5u8;
+        let mut counter_b = 77u8;
+        let a = split_ems_with_rng(
+            1,
+            &[GroupConfig { member_threshold: 2, member_count: 3 }],
+            metadata,
+            &ems,
+            &mut deterministic_rng(&mut counter_a),
+        ).unwrap();
+        let b = split_ems_with_rng(
+            1,
+            &[GroupConfig { member_threshold: 3, member_count: 5 }],
+            metadata,
+            &ems,
+            &mut deterministic_rng(&mut counter_b),
+        ).unwrap();
+        let first = a[0][0].to_mnemonic().unwrap();
+        let second = b[0][1].to_mnemonic().unwrap();
+        assert_eq!(
+            recover_ems_from_mnemonics(&[&first, &second]).err(),
+            Some(GroupError::MismatchedMemberThreshold)
+        );
+    }
+
+    #[test]
+    fn mismatched_group_threshold_and_group_count_are_rejected() {
+        let ems = fixture_ems();
+        let metadata = ShareMetadata { identifier: 0x3333, extendable: false, iteration_exponent: 0 };
+        let mut counter_a = 11u8;
+        let mut counter_b = 91u8;
+        let two_groups = split_ems_with_rng(
+            1,
+            &[
+                GroupConfig { member_threshold: 1, member_count: 1 },
+                GroupConfig { member_threshold: 1, member_count: 1 },
+            ],
+            metadata,
+            &ems,
+            &mut deterministic_rng(&mut counter_a),
+        ).unwrap();
+        let three_groups = split_ems_with_rng(
+            1,
+            &[
+                GroupConfig { member_threshold: 1, member_count: 1 },
+                GroupConfig { member_threshold: 1, member_count: 1 },
+                GroupConfig { member_threshold: 1, member_count: 1 },
+            ],
+            metadata,
+            &ems,
+            &mut deterministic_rng(&mut counter_b),
+        ).unwrap();
+        let a = two_groups[0][0].to_mnemonic().unwrap();
+        let b = three_groups[1][0].to_mnemonic().unwrap();
+        assert_eq!(
+            recover_ems_from_mnemonics(&[&a, &b]).err(),
+            Some(GroupError::MismatchedCommonParameters)
+        );
+    }
+
+    #[test]
+    fn share_input_is_bounded_to_standard_maximum() {
+        assert_eq!(recover_ems(&[]).err(), Some(GroupError::EmptyShareSet));
+        let phrases = vec!["not a share"; 257];
+        assert_eq!(
+            recover_ems_from_mnemonics(&phrases).err(),
+            Some(GroupError::TooManyShares)
+        );
+    }
+
 }
