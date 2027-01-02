@@ -114,21 +114,24 @@ export async function executeWithShield({intent,assessRisk,verifyReceipt,onWarni
  // Schedule the first visible advisory without synchronously invoking UI code.
  notifyAdvisory(initialResult,null)
  if(typeof assessRisk==='function'){
-  const riskWork=(async()=>{
-   const candidate=await assessRisk({intent,structural})
-   let advisory=assessmentAdvisory(candidate)
-   if(validAssessment(candidate)){
-    if(typeof verifyReceipt!=='function'){
-     advisory=warn('shield_receipt_verifier_not_connected',ShieldSeverity.HIGH)
-    }else{
-     let receiptValid=false
-     try{receiptValid=await verifyReceipt({assessment:candidate,intent})===true}catch{}
-     if(!receiptValid)advisory=warn('shield_receipt_signature_invalid_or_unverified',ShieldSeverity.HIGH)
+  // Defer even invoking the provider until after execute has been entered.
+  void Promise.resolve().then(()=>{
+   const riskWork=(async()=>{
+    const candidate=await assessRisk({intent,structural})
+    let advisory=assessmentAdvisory(candidate)
+    if(validAssessment(candidate)){
+     if(typeof verifyReceipt!=='function'){
+      advisory=warn('shield_receipt_verifier_not_connected',ShieldSeverity.HIGH)
+     }else{
+      let receiptValid=false
+      try{receiptValid=await verifyReceipt({assessment:candidate,intent})===true}catch{}
+      if(!receiptValid)advisory=warn('shield_receipt_signature_invalid_or_unverified',ShieldSeverity.HIGH)
+     }
     }
-   }
-   return {assessment:candidate,result:advisory}
-  })()
-  void settleAdvisoryWithin(riskWork).then(settled=>{
+    return {assessment:candidate,result:advisory}
+   })()
+   return settleAdvisoryWithin(riskWork)
+  }).then(settled=>{
    if(settled.timedOut){
     notifyAdvisory(warn('risk_assessment_timed_out',ShieldSeverity.HIGH),null)
    }else if(settled.error){
