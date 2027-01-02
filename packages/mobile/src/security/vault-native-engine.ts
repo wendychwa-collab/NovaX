@@ -31,7 +31,7 @@ function assertDescriptor(d:VaultPublicDescriptor):void{
 function assertConfirmedShareCoordinates(totalShares:number,coordinates:readonly number[]):number[]{
  if(!Number.isSafeInteger(totalShares)||totalShares<1||totalShares>8||
   !Array.isArray(coordinates)||coordinates.length!==totalShares||
-  coordinates.some(x=>!Number.isSafeInteger(x)||x<1||x>255)||
+  coordinates.some(x=>!Number.isSafeInteger(x)||x<1||x>totalShares)||
   new Set(coordinates).size!==totalShares){
   throw new Error('Every original Vault share coordinate must be independently confirmed exactly once')
  }
