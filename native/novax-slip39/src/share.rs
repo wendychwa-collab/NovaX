@@ -9,7 +9,6 @@ use crate::SHARE_MNEMONIC_WORDS;
 
 const RADIX_BITS: usize = 10;
 const ID_BITS: u32 = 15;
-const EXTENDABLE_BITS: u32 = 1;
 const ITERATION_BITS: u32 = 4;
 const CHECKSUM_WORDS: usize = 3;
 const METADATA_WORDS: usize = 7;
@@ -202,7 +201,7 @@ mod tests {
 
     #[test]
     fn rejects_noncanonical_padding_and_wrong_word_count() {
-        assert_eq!(Share::from_mnemonic("academic"), Err(ShareError::Mnemonic(MnemonicError::WrongWordCount)));
+        assert!(matches!(Share::from_mnemonic("academic"), Err(ShareError::Mnemonic(MnemonicError::WrongWordCount))));
         let mut share = Share::from_mnemonic(VALID_256).unwrap();
         share.value.pop();
         assert_eq!(share.to_mnemonic(), Err(ShareError::InvalidMetadata));
