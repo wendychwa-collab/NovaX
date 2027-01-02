@@ -1,0 +1,92 @@
+import Foundation
+import Dispatch
+
+@main
+struct SlipcoreSwiftSmoke {
+  static func countWords(_ buffer: UnsafeBufferPointer<UInt8>) -> Int {
+    var count = 0
+    var inside = false
+    for byte in buffer {
+      let whitespace = byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
+      if !whitespace && !inside { count += 1 }
+      inside = !whitespace
+    }
+    return count
+  }
+
+  static func main() {
+    precondition(!NovaXSlipcoreNativeBridge.isAvailable,
+                 "production capability must remain fail-closed")
+
+    let completed = DispatchSemaphore(value: 0)
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let session = try NovaXSlipcoreNativeBridge.createVault(
+          threshold: 2, totalShares: 3, iterationExponent: 1
+        )
+        precondition(try NovaXSlipcoreNativeBridge.shareCount(session: session) == 3)
+
+        let first = try NovaXSlipcoreNativeBridge.copySharePhrase(session: session, shareIndex: 0)
+        let second = try NovaXSlipcoreNativeBridge.copySharePhrase(session: session, shareIndex: 1)
+        let records = NSMutableData()
+        defer {
+          if records.length > 0 {
+            records.mutableBytes.assumingMemoryBound(to: UInt8.self)
+              .update(repeating: 0, count: records.length)
+          }
+          first.wipe()
+          second.wipe()
+        }
+
+        let firstWordCount = first.withBytes { Self.countWords($0) }
+        let secondWordCount = second.withBytes { Self.countWords($0) }
+        precondition(firstWordCount == 33 && secondWordCount == 33,
+                     "native phrase buffer must hold exactly 33 words")
+
+        first.appendTo(records)
+        var newline: UInt8 = 0x0A
+        records.append(&newline, length: 1)
+        second.appendTo(records)
+
+        try NovaXSlipcoreNativeBridge.acknowledgeShareBackup(
+          session: session, shareIndex: 0
+        )
+        precondition(first.withBytes { $0.allSatisfy { $0 == 0 } },
+                     "acknowledged phrase buffer was not wiped")
+
+        var input = [UInt8](repeating: 0, count: records.length)
+        input.withUnsafeMutableBytes { output in
+          if let base = output.baseAddress, output.count > 0 {
+            records.getBytes(base, length: output.count)
+          }
+        }
+        let restored = try NovaXSlipcoreNativeBridge.restoreVault(records: &input)
+        precondition(input.allSatisfy { $0 == 0 },
+                     "restore input buffer was not wiped")
+
+        let selectors: [(UInt32, UInt32)] = [
+          (1, 1), // Ethereum / Sepolia
+          (2, 2), // BNB / testnet
+          (3, 3), // TRON / Shasta
+          (4, 4), // Bitcoin / testnet
+          (5, 5)  // Solana / Devnet
+        ]
+        for (chain, network) in selectors {
+          let address = try NovaXSlipcoreNativeBridge.deriveAddress(
+            session: restored, chain: chain, network: network, accountIndex: 0
+          )
+          precondition(!address.isEmpty, "empty public address result")
+        }
+
+        try NovaXSlipcoreNativeBridge.disposeSession(session: restored)
+        try NovaXSlipcoreNativeBridge.disposeSession(session: session)
+        print("Slipcore Swift create/export/ack/restore/five-chain-address/lock smoke: PASS")
+      } catch {
+        fputs("Slipcore Swift smoke failed: \(error)\n", stderr)
+        exit(1)
+      }
+      completed.signal()
+    }
+    completed.wait()
+  }
+}
