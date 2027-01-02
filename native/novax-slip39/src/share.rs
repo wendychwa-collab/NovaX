@@ -6,6 +6,8 @@
 use crate::mnemonic::{indices_to_words, words_to_indices, MnemonicError};
 use crate::rs1024::{create_checksum, verify_checksum};
 use crate::SHARE_MNEMONIC_WORDS;
+use crate::shamir::RawShare;
+use zeroize::Zeroize;
 
 const RADIX_BITS: usize = 10;
 const ID_BITS: u32 = 15;
@@ -125,6 +127,54 @@ fn indices_to_value(indices: &[u16]) -> Result<Vec<u8>, ShareError> {
 }
 
 impl Share {
+    pub(crate) fn from_parts(
+        identifier: u16,
+        extendable: bool,
+        iteration_exponent: u8,
+        group_index: u8,
+        group_threshold: u8,
+        group_count: u8,
+        member_index: u8,
+        member_threshold: u8,
+        value: Vec<u8>,
+    ) -> Result<Self, ShareError> {
+        let share = Self {
+            identifier,
+            extendable,
+            iteration_exponent,
+            group_index,
+            group_threshold,
+            group_count,
+            member_index,
+            member_threshold,
+            value,
+        };
+        share.validate()?;
+        Ok(share)
+    }
+
+    pub(crate) fn to_raw_share(&self) -> RawShare {
+        RawShare::from_parts(self.member_index, self.value.clone())
+    }
+
+    fn validate(&self) -> Result<(), ShareError> {
+        if self.identifier >= (1 << ID_BITS)
+            || self.iteration_exponent >= (1 << ITERATION_BITS)
+            || self.group_count == 0
+            || self.group_count > MAX_SHARES
+            || self.group_threshold == 0
+            || self.group_threshold > self.group_count
+            || self.group_index >= self.group_count
+            || self.member_threshold == 0
+            || self.member_threshold > MAX_SHARES
+            || self.member_index >= MAX_SHARES
+            || self.value.len() != 32
+        {
+            return Err(ShareError::InvalidMetadata);
+        }
+        Ok(())
+    }
+
     /// Decode and validate one 33-word 256-bit SLIP-0039 mnemonic.
     pub fn from_mnemonic(phrase: &str) -> Result<Self, ShareError> {
         let indices = words_to_indices(phrase, SHARE_MNEMONIC_WORDS)?;
@@ -162,16 +212,7 @@ impl Share {
 
     /// Encode this share into the normative 33-word mnemonic representation.
     pub fn to_mnemonic(&self) -> Result<String, ShareError> {
-        if self.identifier >= (1 << ID_BITS)
-            || self.iteration_exponent >= (1 << ITERATION_BITS)
-            || self.group_count == 0 || self.group_count > MAX_SHARES
-            || self.group_threshold == 0 || self.group_threshold > self.group_count
-            || self.group_index >= self.group_count
-            || self.member_threshold == 0 || self.member_threshold > MAX_SHARES
-            || self.member_index >= MAX_SHARES || self.value.len() != 32
-        {
-            return Err(ShareError::InvalidMetadata);
-        }
+        self.validate()?;
         let id_exp = (u32::from(self.identifier) << 5)
             | (u32::from(self.extendable) << 4)
             | u32::from(self.iteration_exponent);
@@ -187,6 +228,12 @@ impl Share {
             .ok_or(ShareError::InvalidMetadata)?;
         indices.extend(checksum);
         indices_to_words(&indices).map_err(ShareError::from)
+    }
+}
+
+impl Drop for Share {
+    fn drop(&mut self) {
+        self.value.zeroize();
     }
 }
 
