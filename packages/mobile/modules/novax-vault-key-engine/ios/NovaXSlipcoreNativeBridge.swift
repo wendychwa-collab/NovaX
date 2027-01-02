@@ -57,17 +57,24 @@ enum NovaXSlipcoreNativeBridge {
   private static var activePhrases: [NovaXSlipcoreSecretPhrase] = []
 
   #if canImport(UIKit)
-  private static let lifecycleObserver: NSObjectProtocol? = {
+  private static let lifecycleObservers: [NSObjectProtocol] = [
     NotificationCenter.default.addObserver(
       forName: UIApplication.willResignActiveNotification,
       object: nil,
       queue: .main
     ) { _ in
-      try? lockAllSessions()
+      try? appWillResignActive()
+    },
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      try? appDidBecomeActive()
     }
-  }()
+  ]
   #else
-  private static let lifecycleObserver: NSObjectProtocol? = nil
+  private static let lifecycleObservers: [NSObjectProtocol] = []
   #endif
 
   private static func requireBackgroundThread() throws {
@@ -90,7 +97,7 @@ enum NovaXSlipcoreNativeBridge {
     try requireBackgroundThread()
     lock.lock()
     defer { lock.unlock() }
-    _ = lifecycleObserver
+    _ = lifecycleObservers
     var session: slipcore_session_handle = 0
     try check(slipcore_ffi_create_vault(threshold, totalShares, iterationExponent, &session))
     guard session != 0 else {
@@ -192,6 +199,18 @@ enum NovaXSlipcoreNativeBridge {
     activePhrases.forEach { $0.wipe() }
     activePhrases.removeAll()
     try check(slipcore_ffi_sessions_lock_all())
+  }
+
+  static func appWillResignActive() throws {
+    lock.lock()
+    defer { lock.unlock() }
+    activePhrases.forEach { $0.wipe() }
+    activePhrases.removeAll()
+    try check(slipcore_ffi_app_will_resign_active())
+  }
+
+  static func appDidBecomeActive() throws {
+    try check(slipcore_ffi_app_did_become_active())
   }
 
   static func disposeSession(session: UInt64) throws {
