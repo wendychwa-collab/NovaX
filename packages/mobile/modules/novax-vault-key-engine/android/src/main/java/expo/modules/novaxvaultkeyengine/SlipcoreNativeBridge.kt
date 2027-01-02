@@ -23,6 +23,9 @@ internal object SlipcoreNativeBridge {
   @JvmStatic external fun isAvailable(): Boolean
   @JvmStatic external fun vaultId(session: Long): String
   @JvmStatic external fun vaultMemberThreshold(session: Long): Int
+  /** Returns zero when original N is unknowable after SLIP-0039 recovery. */
+  @JvmStatic external fun vaultIssuedTotalShares(session: Long): Int
+  @JvmStatic external fun vaultBackupIdentifier(session: Long): Int
   private fun requireBackgroundThread() {
     check(Looper.myLooper() != Looper.getMainLooper()) {
       "Slipcore PBKDF2 must run off the Android main thread"
