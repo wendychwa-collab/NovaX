@@ -22,3 +22,5 @@ novax-key-derivation = { path = "../novax-key-derivation" }
 
 [features]
 default = []
+# Deliberately opt-in; production Vault and Slipcore builds must not compile legacy signing.
+legacy-evm-signing = []
