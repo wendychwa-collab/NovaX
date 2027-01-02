@@ -5,6 +5,8 @@
 
 /// Strict SLIP-0039 mnemonic word/index conversion.
 pub mod mnemonic;
+/// Normative SLIP-0039 EMS encryption and decryption.
+pub mod ems;
 /// SLIP-0039 RS1024 checksum primitives.
 pub mod rs1024;
 /// Native GF(256) Shamir split and recovery primitives.
