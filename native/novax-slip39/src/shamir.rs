@@ -50,6 +50,8 @@ pub enum ShamirError {
     InsufficientShares,
     /// A share coordinate occurs more than once.
     DuplicateIndex,
+    /// A coordinate is outside the standard member-share index range 0..16.
+    InvalidIndex,
     /// Share values have inconsistent lengths.
     MixedShareLengths,
     /// A reconstructed secret failed the SLIP-0039 digest check.
@@ -155,6 +157,9 @@ pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<Vec<u8>, Sha
     }
     let mut seen = [false; 256];
     for share in shares {
+        if share.index >= MAX_SHARES {
+            return Err(ShamirError::InvalidIndex);
+        }
         if share.value.len() != length {
             return Err(ShamirError::MixedShareLengths);
         }
@@ -382,6 +387,15 @@ mod tests {
             RawShare { index: set_b[1].index, value: set_b[1].value.clone() },
         ];
         assert_eq!(recover_secret(2, &mixed).unwrap_err(), ShamirError::DigestMismatch);
+    }
+
+    #[test]
+    fn reserved_digest_and_secret_coordinates_are_not_member_indices() {
+        let invalid = vec![
+            RawShare { index: DIGEST_INDEX, value: vec![0; SECRET_BYTES] },
+            RawShare { index: 1, value: vec![0; SECRET_BYTES] },
+        ];
+        assert_eq!(recover_secret(2, &invalid).unwrap_err(), ShamirError::InvalidIndex);
     }
 
     #[test]
