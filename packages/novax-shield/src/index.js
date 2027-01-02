@@ -79,9 +79,8 @@ function assessmentAdvisory(assessment){
  return warn(reason,severity)
 }
 /**
- * Reports Shield findings on a best-effort basis, then always delegates to the underlying
- * signer/broadcaster. Cryptographic integrity, account authorization, chain validation and
- * signer policy must be enforced independently by that trusted execution boundary.
+ * Bound advisory work in the background. The timer only limits how long
+ * Shield continues waiting for risk data; it is never on the transaction path.
  */
 const ADVISORY_TIMEOUT_MS=1200
 async function settleAdvisoryWithin(promise){
@@ -95,17 +94,27 @@ async function settleAdvisoryWithin(promise){
  }finally{clearTimeout(timer)}
 }
 /**
- * Risk analysis and its UI are best-effort only. A stalled risk service or warning
- * callback must never hold up a user-authorized transfer. The trusted signer remains
- * responsible for cryptographic integrity, account authorization and chain validity.
+ * Shield is genuinely non-blocking: invoke the transaction executor immediately,
+ * while risk-service and receipt work completes independently and can only emit
+ * later advisory updates. No Shield result or warning UI can authorize or veto.
+ * The native signer must still independently validate the exact transaction.
  */
 export async function executeWithShield({intent,assessRisk,verifyReceipt,onWarning,confirm,execute}){
  if(typeof execute!=='function')throw new Error('A transaction execution callback is required')
  const structural=evaluateTransaction(intent)
- let assessment=null
- let result=structural
+ const notify=onWarning||confirm
+ const notifyAdvisory=(result,assessment=null)=>{
+  if(typeof notify==='function'){
+   try{Promise.resolve().then(()=>notify({intent,result,assessment})).catch(()=>{})}catch{}
+  }
+ }
+ const initialResult=typeof assessRisk==='function'
+  ?structural
+  :warn('risk_engine_not_connected',ShieldSeverity.HIGH)
+ // Schedule the first visible advisory without synchronously invoking UI code.
+ notifyAdvisory(initialResult,null)
  if(typeof assessRisk==='function'){
-  const check=settleAdvisoryWithin((async()=>{
+  const riskWork=(async()=>{
    const candidate=await assessRisk({intent,structural})
    let advisory=assessmentAdvisory(candidate)
    if(validAssessment(candidate)){
@@ -118,22 +127,19 @@ export async function executeWithShield({intent,assessRisk,verifyReceipt,onWarni
     }
    }
    return {assessment:candidate,result:advisory}
-  })())
-  const settled=await check
-  if(settled.timedOut){
-   result=warn('risk_assessment_timed_out',ShieldSeverity.HIGH)
-  }else if(settled.error){
-   result=warn('risk_assessment_failed',ShieldSeverity.HIGH)
-  }else{
-   assessment=settled.value.assessment
-   result=settled.value.result
-  }
- }else{
-  result=warn('risk_engine_not_connected',ShieldSeverity.HIGH)
+  })()
+  void settleAdvisoryWithin(riskWork).then(settled=>{
+   if(settled.timedOut){
+    notifyAdvisory(warn('risk_assessment_timed_out',ShieldSeverity.HIGH),null)
+   }else if(settled.error){
+    notifyAdvisory(warn('risk_assessment_failed',ShieldSeverity.HIGH),null)
+   }else{
+    notifyAdvisory(settled.value.result,settled.value.assessment)
+   }
+  }).catch(()=>{
+   notifyAdvisory(warn('risk_assessment_failed',ShieldSeverity.HIGH),null)
+  })
  }
- const notify=onWarning||confirm
- if(typeof notify==='function'){
-  try{Promise.resolve(notify({intent,result,assessment})).catch(()=>{})}catch{}
- }
- return execute({assessment,result})
+ // No await on Shield. The user's transaction path starts now.
+ return execute({assessment:null,result:initialResult})
 }
