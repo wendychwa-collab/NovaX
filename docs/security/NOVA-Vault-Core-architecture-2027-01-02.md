@@ -9,7 +9,7 @@ Status: architecture and native Rust integration in progress; production disable
 - Rust product crate: `nova-vault-core`.
 - Rust standard primitive crate: `nova-slip39-core` (library import alias retained as `slipcore` during ABI migration).
 - The cryptographic backup format remains **SLIP-0039**. This implementation does not invent or rename the SLIP-0039 standard.
-- C ABI symbols retain the `slipcore_ffi_*` prefix during this compatibility phase. Android JNI and iOS Swift entry names will be migrated only with matching ABI and platform tests.
+- The C ABI adapter Cargo package is `nova-vault-ffi`; the exported library filename and symbols retain `slipcore_ffi_*` during this compatibility phase. Android JNI and iOS Swift entry names will be migrated only with matching ABI and platform tests.
 
 ## Active Vault creation and recovery
 
