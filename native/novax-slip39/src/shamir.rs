@@ -37,6 +37,23 @@ impl Drop for RawShare {
     }
 }
 
+/// Recovered secret bytes held only in a zeroize-on-drop native wrapper.
+pub struct RecoveredSecret(Vec<u8>);
+
+impl RecoveredSecret {
+    /// Borrow recovered bytes only from another module in this Rust crate.
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for RecoveredSecret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+
 /// Errors from SLIP-0039's first-level GF(256) Shamir primitive.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShamirError {
@@ -138,7 +155,7 @@ fn split_secret_with_rng(
 ///
 /// Extra supplied shares are rejected rather than silently ignored. Duplicate
 /// coordinates and unequal value lengths always fail closed.
-pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<Vec<u8>, ShamirError> {
+pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<RecoveredSecret, ShamirError> {
     if shares.is_empty() {
         return Err(ShamirError::EmptyShareSet);
     }
@@ -172,7 +189,7 @@ pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<Vec<u8>, Sha
     if threshold == 1 {
         let mut secret = allocate_secret_buffer(length)?;
         secret.copy_from_slice(&shares[0].value);
-        return Ok(secret);
+        return Ok(RecoveredSecret(secret));
     }
 
     let mut secret = interpolate(shares, SECRET_INDEX, length)?;
@@ -197,7 +214,7 @@ pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<Vec<u8>, Sha
         secret.zeroize();
         return Err(ShamirError::DigestMismatch);
     }
-    Ok(secret)
+    Ok(RecoveredSecret(secret))
 }
 
 fn validate_parameters(threshold: u8, share_count: u8, secret: &[u8]) -> Result<(), ShamirError> {
@@ -351,7 +368,7 @@ mod tests {
                     value: shares[i].value.clone(),
                 }).collect();
                 let recovered = recover_secret(threshold, &selected).unwrap();
-                assert_eq!(recovered.as_slice(), secret.as_slice());
+                assert_eq!(recovered.as_bytes(), secret.as_slice());
             }
         }
     }
