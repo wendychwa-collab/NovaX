@@ -241,6 +241,17 @@ mod tests {
     }
 
     #[test]
+    fn official_256_bit_single_share_vector_24_is_rejected_as_insufficient() {
+        use crate::shamir::{recover_secret, RawShare, ShamirError};
+
+        const PHRASE: &str = "humidity disease academic always aluminum jewelry energy woman receiver strategy amuse duckling lying evidence network walnut tactics forget hairy rebound impulse brother survive clothes stadium mailman rival ocean reward venture always armed unwrap";
+        let share = Share::from_mnemonic(PHRASE).unwrap();
+        assert_eq!(share.member_threshold, 2);
+        let raw = [RawShare::from_parts(share.member_index, share.value.clone())];
+        assert_eq!(recover_secret(2, &raw).err(), Some(ShamirError::InsufficientShares));
+    }
+
+    #[test]
     fn official_256_bit_extendable_2_of_3_vector_recovers_reference_ems() {
         use crate::shamir::{recover_secret, RawShare};
 
