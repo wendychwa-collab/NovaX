@@ -16,13 +16,16 @@ function assertSessionId(value:string):void{
  if(typeof value!=='string'||value.length<16||value.length>256)throw new Error('Invalid native Vault session identifier')
 }
 function assertDescriptor(d:VaultPublicDescriptor):void{
- if(!d||d.scheme!=='NOVAX-NXMS-2'||d.version!==2||d.wordlistId!=='novax-nxms2-en-2048-v3'||
-  !/^[a-f0-9]{32}$/.test(d.shareSetId)||!/^[a-f0-9]{64}$/.test(d.rootCommitment)||
-  !Number.isSafeInteger(d.threshold)||!Number.isSafeInteger(d.totalShares)||d.threshold<2||
-  d.totalShares<d.threshold||d.totalShares>255||!Number.isSafeInteger(d.shareIndex)||
-  d.shareIndex<1||d.shareIndex>255||d.byteLength!==56||d.wordCount!==41){
-  throw new Error('Native Vault returned an invalid public share descriptor')
- }
+ const valid=d&&d.scheme==='SLIP-0039'&&d.version===1&&/^[a-f0-9]{32}$/.test(d.vaultId)&&
+  Number.isSafeInteger(d.backupIdentifier)&&d.backupIdentifier>=0&&d.backupIdentifier<32768&&
+  typeof d.extendable==='boolean'&&Number.isSafeInteger(d.iterationExponent)&&d.iterationExponent>=0&&d.iterationExponent<=15&&
+  Number.isSafeInteger(d.groupIndex)&&Number.isSafeInteger(d.groupThreshold)&&Number.isSafeInteger(d.groupCount)&&
+  d.groupCount>=1&&d.groupCount<=16&&d.groupThreshold>=1&&d.groupThreshold<=d.groupCount&&d.groupIndex>=0&&d.groupIndex<d.groupCount&&
+  Number.isSafeInteger(d.memberIndex)&&d.memberIndex>=0&&d.memberIndex<16&&
+  Number.isSafeInteger(d.memberThreshold)&&d.memberThreshold>=1&&d.memberThreshold<=16&&
+  Number.isSafeInteger(d.shareIndex)&&d.shareIndex===d.memberIndex+1&&d.shareIndex<=16&&d.wordCount===33&&
+  (d.issuedTotalShares===undefined||(Number.isSafeInteger(d.issuedTotalShares)&&d.issuedTotalShares>=d.memberThreshold&&d.issuedTotalShares<=16&&d.shareIndex<=d.issuedTotalShares))
+ if(!valid)throw new Error('Native Vault returned invalid standard SLIP-0039 share metadata')
 }
 function assertConfirmedShareCoordinates(totalShares:number,coordinates:readonly number[]):number[]{
  if(!Number.isSafeInteger(totalShares)||totalShares<2||totalShares>255||
@@ -39,7 +42,7 @@ export const vaultNativeEngine=Object.freeze({
   if(!Number.isSafeInteger(input.threshold)||!Number.isSafeInteger(input.totalShares)||input.threshold<2||input.totalShares<input.threshold||input.totalShares>255)throw new Error('Invalid original Vault k-of-n profile')
   const result=await nativeModule().beginCreateShares(input)
   assertSessionId(result.sessionId)
-  if(!/^[a-f0-9]{32}$/.test(result.shareSetId))throw new Error('Native Vault returned an invalid share-set identifier')
+  if(!/^[a-f0-9]{32}$/.test(result.vaultId))throw new Error('Native Vault returned an invalid public Vault ID')
   return result
  },
  async getNextShare(sessionId:string):Promise<NativeVaultShareView|null>{
