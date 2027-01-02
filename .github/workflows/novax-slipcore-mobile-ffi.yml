@@ -53,6 +53,7 @@ jobs:
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_copy_share_phrase
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_derive_address
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_vault_id
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_vault_member_threshold
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_sessions_lock_all
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_will_resign_active
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_did_become_active
@@ -166,6 +167,7 @@ jobs:
           grep -q slipcore_ffi_copy_share_phrase /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_derive_address /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_vault_id /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_vault_member_threshold /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_sessions_lock_all /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_app_will_resign_active /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_app_did_become_active /tmp/novax-slipcore-ios-symbols.txt
