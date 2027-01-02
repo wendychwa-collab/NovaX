@@ -6,7 +6,8 @@
 
 use getrandom::fill as random_fill;
 use crate::shamir::{recover_secret, split_secret_with_rng, RawShare, RecoveredSecret, ShamirError};
-use crate::share::{Share, ShareError};
+use crate::share::{Share, ShareError, ShareGroupMetadata, ShareMemberMetadata};
+pub use crate::share::ShareMetadata;
 
 const MAX_GROUPS: u8 = 16;
 const MAX_MEMBERS_PER_GROUP: u8 = 16;
@@ -18,17 +19,6 @@ pub struct GroupConfig {
     pub member_threshold: u8,
     /// Number of member shares generated for this group.
     pub member_count: u8,
-}
-
-/// Public metadata shared by every mnemonic in one backup set.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct ShareMetadata {
-    /// Standard 15-bit backup identifier.
-    pub identifier: u16,
-    /// Standard extendable-backup flag.
-    pub extendable: bool,
-    /// Standard four-bit iteration exponent.
-    pub iteration_exponent: u8,
 }
 
 /// Errors from standard two-level Group / Member Threshold processing.
@@ -162,14 +152,16 @@ fn split_ems_with_rng(
 
         for member_share in member_shares {
             encoded_group.push(Share::from_parts(
-                metadata.identifier,
-                metadata.extendable,
-                metadata.iteration_exponent,
-                group_index as u8,
-                group_threshold,
-                groups.len() as u8,
-                member_share.index(),
-                config.member_threshold,
+                metadata,
+                ShareGroupMetadata {
+                    group_index: group_index as u8,
+                    group_threshold,
+                    group_count: groups.len() as u8,
+                },
+                ShareMemberMetadata {
+                    member_index: member_share.index(),
+                    member_threshold: config.member_threshold,
+                },
                 member_share.into_value(),
             )?);
         }
