@@ -55,10 +55,13 @@ passing does not mean mobile integration or security acceptance has passed.
 ## Secret clearing review
 
 The EMS code now wraps PBKDF2 password, salt, round output, Feistel halves and
-temporary result buffers in Zeroizing so early returns and unwind paths have
-drop-based clearing protection in addition to explicit clearing at the earliest
-safe point. This is a targeted hardening change, not completion of the full
-secret-lifetime audit.
+temporary result buffers in Zeroizing. The Share codec also wraps the decoded
+word-index list, packed bit buffers, reconstructed byte buffer, encoded index
+buffer and value-to-index scratch list. RS1024 checksum creation and verification
+wrap their combined input vectors in Zeroizing. The word parser clears a
+partially built index vector on malformed-word early return. These targeted
+changes add drop-based clearing protection alongside explicit clearing where
+appropriate; they are not completion of the full secret-lifetime audit.
 
 The full review must also inspect Shamir and Group implementation details,
 allocator/Vec reallocations, clones, secret-bearing error paths, platform byte
