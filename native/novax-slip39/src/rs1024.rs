@@ -1,4 +1,6 @@
 //! RS1024 checksum as specified by SLIP-0039.
+
+use zeroize::Zeroizing;
 #![allow(clippy::needless_range_loop)]
 
 const GENERATORS: [u32; 10] = [
@@ -23,7 +25,7 @@ pub fn polymod(values: &[u16]) -> Option<u32> {
 /// Create the three RS1024 checksum words.
 pub fn create_checksum(data: &[u16], customization: &[u8]) -> Option<[u16; 3]> {
     if data.iter().any(|&v| v > 1023) { return None; }
-    let mut values: Vec<u16> = customization.iter().map(|&v| u16::from(v)).collect();
+    let mut values = Zeroizing::new(customization.iter().map(|&v| u16::from(v)).collect::<Vec<u16>>());
     values.extend_from_slice(data);
     values.extend_from_slice(&[0, 0, 0]);
     let value = polymod(&values)? ^ 1;
