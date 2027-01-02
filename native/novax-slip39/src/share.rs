@@ -295,13 +295,13 @@ mod tests {
     #[test]
     fn official_256_bit_invalid_checksum_vector_21_is_rejected() {
         const PHRASE: &str = "theory painting academic academic armed sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips brave detect lunar";
-        assert_eq!(Share::from_mnemonic(PHRASE), Err(ShareError::InvalidChecksum));
+        assert!(matches!(Share::from_mnemonic(PHRASE), Err(ShareError::InvalidChecksum)));
     }
 
     #[test]
     fn official_256_bit_invalid_padding_vector_22_is_rejected() {
         const PHRASE: &str = "theory painting academic academic campus sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips facility obtain sister";
-        assert_eq!(Share::from_mnemonic(PHRASE), Err(ShareError::InvalidPadding));
+        assert!(matches!(Share::from_mnemonic(PHRASE), Err(ShareError::InvalidPadding)));
     }
 
     #[test]
