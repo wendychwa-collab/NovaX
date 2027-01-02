@@ -172,7 +172,7 @@ impl Share {
         Ok(share)
     }
 
-    pub(crate) fn to_raw_share(&self) -> RawShare {
+    pub(crate) fn value(&self) -> &[u8] {\n        &self.value\n    }\n\n    pub(crate) fn to_raw_share(&self) -> RawShare {
         RawShare::from_parts(self.member_index, self.value.clone())
     }
 
