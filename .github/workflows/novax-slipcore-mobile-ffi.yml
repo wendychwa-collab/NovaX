@@ -71,6 +71,25 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Build host Slipcore FFI and host JNI adapter
+        run: |
+          set -euo pipefail
+          cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
+          g++ -shared -fPIC -std=c++17 \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            -Ipackages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/include \
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeSlipcoreJni.cpp \
+            -Lnative/novax-slipcore-ffi/target/release -lslipcore_ffi \
+            -Wl,-rpath,"$PWD/native/novax-slipcore-ffi/target/release" \
+            -o /tmp/libnovax_slipcore_jni.so
+      - name: Run JVM JNI create, restore and five-chain address parity smoke
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/novax-slipcore-jni-classes
+          javac -d /tmp/novax-slipcore-jni-classes \
+            native/novax-slipcore-ffi/tests/jni-host-smoke/SlipcoreNativeBridge.java
+          java -Djava.library.path=/tmp -cp /tmp/novax-slipcore-jni-classes \
+            expo.modules.novaxvaultkeyengine.SlipcoreNativeBridge
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -121,6 +140,19 @@ jobs:
           swiftc -typecheck \
             -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
             packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift
+      - name: Build host Slipcore FFI for Swift runtime smoke
+        run: cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Run Swift native create, restore and five-chain address parity smoke
+        run: |
+          set -euo pipefail
+          swiftc \
+            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift \
+            native/novax-slipcore-ffi/tests/swift-host-smoke/SlipcoreSwiftSmoke.swift \
+            -L native/novax-slipcore-ffi/target/release -lslipcore_ffi \
+            -Xlinker -rpath -Xlinker "$PWD/native/novax-slipcore-ffi/target/release" \
+            -o /tmp/novax-slipcore-swift-smoke
+          /tmp/novax-slipcore-swift-smoke
       - uses: actions/upload-artifact@v4
         with:
           name: novax-slipcore-ios-swift-ffi
