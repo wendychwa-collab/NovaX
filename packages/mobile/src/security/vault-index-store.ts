@@ -20,6 +20,8 @@ const SCOPE_KEY_PREFIX = 'novax.wallet-scope.v1.'
 const VAULT_INDEX_KEY_PREFIX = 'novax.vault-index.slip39.v1.'
 const VAULT_ENTRY_KEY_PREFIX = 'novax.vault-entry.slip39.v1.'
 const IDS_PER_PAGE = 32
+const ALLOWED_MEMBER_THRESHOLDS = new Set([1,2,3,5,8])
+const ALLOWED_PROFILES = new Set(['1/1','2/2','2/3','3/3','3/5','5/5','5/8','8/8'])
 const WRITE_QUEUES = new Map<string, Promise<void>>()
 
 function assertWalletProfileKey(value: string): void {
@@ -52,12 +54,11 @@ function validateEntry(value: unknown): VaultIndexEntry {
   const entry = value as Record<string, unknown>
   if (entry.scheme !== 'SLIP-0039' ||
       typeof entry.vaultId !== 'string' || !/^[a-f0-9]{32}$/.test(entry.vaultId) ||
-      !Number.isSafeInteger(entry.memberThreshold) || Number(entry.memberThreshold) < 1 ||
-      Number(entry.memberThreshold) > 16 ||
+      !Number.isSafeInteger(entry.memberThreshold) || !ALLOWED_MEMBER_THRESHOLDS.has(Number(entry.memberThreshold)) ||
       (entry.issuedTotalShares !== undefined &&
         (!Number.isSafeInteger(entry.issuedTotalShares) ||
           Number(entry.issuedTotalShares) < Number(entry.memberThreshold) ||
-          Number(entry.issuedTotalShares) > 16)) ||
+          Number(entry.issuedTotalShares) > 8 || !ALLOWED_PROFILES.has(Number(entry.memberThreshold)+'/'+Number(entry.issuedTotalShares)))) ||
       (entry.displayName !== undefined &&
         (typeof entry.displayName !== 'string' || entry.displayName.length > 64)) ||
       !Number.isSafeInteger(entry.createdAt) || !Number.isSafeInteger(entry.updatedAt)) {
