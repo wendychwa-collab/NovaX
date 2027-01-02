@@ -52,7 +52,7 @@ export function VaultV2RestoreFlow({walletScopeId,onAuthorize,onRecovered,onCanc
  return <View style={styles.page}>
   <Text style={styles.kicker}>NOVAX VAULT · SLIP-0039 NATIVE RESTORE</Text>
   <Text style={styles.title}>使用原始分片恢復</Text>
-  <Text style={styles.body}>恢復必須使用同一 Vault 原始 share-set 的 SLIP-0039 分片助記詞，並達到建立時的原始 k-of-n 門檻。分片輸入、驗證與根密鑰重建都必須在原生安全介面及原生記憶體內完成。普通 BIP-39、密碼、雲端備份或裝置密鑰均不能代替。</Text>
+  <Text style={styles.body}>恢復必須使用同一 Vault 原始 share-set 的 SLIP-0039 分片助記詞；每個 Group 必須選擇恰好 k 份有效、不同 Member index 的分片。若持有多於 k 份，可從原始份額中任選 k 份提交。分片輸入、驗證與根密鑰重建都必須在原生安全介面及原生記憶體內完成。普通 BIP-39、密碼、雲端備份或裝置密鑰均不能代替。</Text>
   {error?<Text style={styles.error}>{error}</Text>:null}
   <Pressable style={styles.primary} disabled={busy} onPress={()=>{void restore()}}>
    {busy?<ActivityIndicator color="#0c1724"/>:<Text style={styles.primaryText}>開啟原生分片恢復</Text>}
