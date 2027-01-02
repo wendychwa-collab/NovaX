@@ -360,6 +360,58 @@ pub unsafe extern "C" fn slipcore_ffi_copy_share_phrase(
     })
 }
 
+/// Return the stable public 16-byte Vault identifier (not a recovery credential).
+///
+/// # Safety
+/// `out_vault_id` must be writable for the supplied capacity when capacity is
+/// nonzero, and `inout_vault_id_len` must point to a readable/writable usize.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slipcore_ffi_vault_id(
+    session: u64,
+    out_vault_id: *mut u8,
+    inout_vault_id_len: *mut usize,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 || inout_vault_id_len.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        // SAFETY: The C ABI contract requires a readable/writable usize.
+        let capacity = unsafe { inout_vault_id_len.read() };
+        if capacity > 16 || (capacity > 0 && out_vault_id.is_null()) {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+        let identifier = entry.vault.id();
+        let bytes = identifier.as_bytes();
+        if capacity < bytes.len() {
+            // SAFETY: The C ABI contract requires a writable usize.
+            unsafe { inout_vault_id_len.write(bytes.len()) };
+            return SlipcoreStatus::BufferTooSmall;
+        }
+        // SAFETY: Caller provided a writable buffer with capacity >= 16.
+        unsafe {
+            core::ptr::copy_nonoverlapping(bytes.as_ptr(), out_vault_id, bytes.len());
+            inout_vault_id_len.write(bytes.len());
+        }
+        SlipcoreStatus::Ok
+    })
+}
+
 /// Derive and return one public address from the in-session Master Secret.
 ///
 /// The root and child private key remain inside Rust. Only the public address
