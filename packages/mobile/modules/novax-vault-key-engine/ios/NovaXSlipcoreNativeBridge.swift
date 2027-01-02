@@ -28,11 +28,12 @@ final class NovaXSlipcoreSecretPhrase {
 
   var count: Int { storage.length }
 
-  func copyForTrustedNativeDisplay() -> String {
-    String(decoding: UnsafeBufferPointer(
+  func withBytes<R>(_ operation: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R {
+    let buffer = UnsafeBufferPointer(
       start: storage.bytes.assumingMemoryBound(to: UInt8.self),
       count: storage.length
-    ), as: UTF8.self)
+    )
+    return try operation(buffer)
   }
 
   func appendTo(_ destination: NSMutableData) {
