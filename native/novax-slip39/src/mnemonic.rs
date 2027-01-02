@@ -1,5 +1,6 @@
 //! Strict SLIP-0039 word/index conversion. This module does not yet parse share metadata.
 use crate::SHARE_MNEMONIC_WORDS;
+use zeroize::Zeroizing;
 
 const WORDLIST: &str = include_str!("../data/slip39-wordlist.txt");
 
@@ -17,7 +18,14 @@ pub fn index_of(word: &str) -> Option<u16> {
 pub fn words_to_indices(phrase: &str, expected_words: usize) -> Result<Vec<u16>, MnemonicError> {
     let words: Vec<&str> = phrase.split_whitespace().collect();
     if words.len() != expected_words { return Err(MnemonicError::WrongWordCount); }
-    words.into_iter().map(|word| index_of(word).ok_or(MnemonicError::UnknownWord)).collect()
+    let mut indices = Zeroizing::new(Vec::with_capacity(words.len()));
+    for word in words {
+        match index_of(word) {
+            Some(index) => indices.push(index),
+            None => return Err(MnemonicError::UnknownWord),
+        }
+    }
+    Ok(core::mem::take(&mut *indices))
 }
 
 /// Convert indices to a space-separated mnemonic.
