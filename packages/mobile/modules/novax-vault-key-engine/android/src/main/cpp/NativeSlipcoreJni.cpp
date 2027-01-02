@@ -66,6 +66,23 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_vaultId(
   return env->NewStringUTF(hex.data());
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_vaultMemberThreshold(
+    JNIEnv* env, jclass, jlong session) {
+  if (session <= 0) {
+    throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
+    return 0;
+  }
+  uint8_t threshold = 0;
+  const auto status = slipcore_ffi_vault_member_threshold(
+      static_cast<slipcore_session_handle>(session), &threshold);
+  if (status != SLIPCORE_STATUS_OK) {
+    throw_status(env, status);
+    return 0;
+  }
+  return static_cast<jint>(threshold);
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_createVaultNative(
     JNIEnv* env, jclass, jint threshold, jint total_shares,
