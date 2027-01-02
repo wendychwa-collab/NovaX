@@ -40,10 +40,11 @@ test('approved member profiles include 1/1 and 2/2 without changing group thresh
   assert.equal(NOVAX_VAULT_POLICY.groupCount,1)
 })
 
-test('restore requires exactly the encoded member threshold from one original group',()=>{
+test('restore requires at least the encoded member threshold and accepts additional valid shares',()=>{
   assert.equal(assertVaultRestoreShares(shares(2)),true)
+  assert.equal(assertVaultRestoreShares(shares(2,3)),true)
   assert.throws(()=>assertVaultRestoreShares(shares(3,2)),/Insufficient/)
-  assert.throws(()=>assertVaultRestoreShares(shares(2,3)),/Too many/)
+  assert.throws(()=>assertVaultRestoreShares(shares(2,17)),/Too many/)
 })
 
 test('restore rejects mixed backups, duplicate member indexes and invalid standard group metadata',()=>{
