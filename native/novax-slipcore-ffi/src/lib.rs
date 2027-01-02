@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use getrandom::fill as random_fill;
 use slipcore::vault::{VaultSession, VaultSessionError};
+use novax_crypto_core::{derive_public_address, DerivationChain, DerivationNetwork};
 use zeroize::Zeroizing;
 
 const ABI_VERSION: u32 = 1;
@@ -290,6 +291,86 @@ pub unsafe extern "C" fn slipcore_ffi_copy_share_phrase(
     })
 }
 
+/// Derive and return one public address from the in-session Master Secret.
+///
+/// The root and child private key remain inside Rust. Only the public address
+/// is written to the caller's native buffer.
+///
+/// # Safety
+/// `out_address` must be writable for the supplied capacity when capacity is
+/// nonzero, and `inout_address_len` must point to a readable/writable usize.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slipcore_ffi_derive_address(
+    session: u64,
+    chain: u32,
+    network: u32,
+    account_index: u32,
+    out_address: *mut u8,
+    inout_address_len: *mut usize,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 || inout_address_len.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        // SAFETY: The C ABI contract requires a readable/writable usize.
+        let capacity = unsafe { inout_address_len.read() };
+        if capacity > 128 || (capacity > 0 && out_address.is_null()) {
+            return SlipcoreStatus::InvalidArgument;
+        }
+
+        let chain = match chain {
+            1 => DerivationChain::Ethereum,
+            2 => DerivationChain::BnbSmartChain,
+            3 => DerivationChain::Tron,
+            4 => DerivationChain::Bitcoin,
+            5 => DerivationChain::Solana,
+            _ => return SlipcoreStatus::InvalidArgument,
+        };
+        let network = match network {
+            1 => DerivationNetwork::EthereumSepolia,
+            2 => DerivationNetwork::BnbTestnet,
+            3 => DerivationNetwork::TronShasta,
+            4 => DerivationNetwork::BitcoinTestnet,
+            5 => DerivationNetwork::SolanaDevnet,
+            _ => return SlipcoreStatus::InvalidArgument,
+        };
+
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+
+        let address = match entry.vault.with_master_secret(|root| {
+            derive_public_address(root, chain, network, account_index)
+        }) {
+            Ok(Ok(value)) => value,
+            Ok(Err(_)) => return SlipcoreStatus::InvalidArgument,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        let bytes = address.as_bytes();
+        if capacity < bytes.len() {
+            // SAFETY: The C ABI contract requires a writable usize.
+            unsafe { inout_address_len.write(bytes.len()) };
+            return SlipcoreStatus::BufferTooSmall;
+        }
+        // SAFETY: Caller provided a writable buffer with capacity >= bytes.len().
+        unsafe {
+            core::ptr::copy_nonoverlapping(bytes.as_ptr(), out_address, bytes.len());
+            inout_address_len.write(bytes.len());
+        }
+        SlipcoreStatus::Ok
+    })
+}
+
 /// Acknowledge one independent share backup and disable re-export in this session.
 #[unsafe(no_mangle)]
 pub extern "C" fn slipcore_ffi_acknowledge_share_backup(
@@ -440,6 +521,47 @@ mod tests {
         assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::SessionNotFound);
         assert_eq!(slipcore_ffi_session_dispose(restored), SlipcoreStatus::Ok);
         records.zeroize();
+    }
+
+ 
+    #[test]
+    fn public_addresses_are_derived_inside_the_opaque_session_for_all_five_chains() {
+        let mut session = 0u64;
+        assert_eq!(
+            unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut session) },
+            SlipcoreStatus::Ok
+        );
+        let cases = [(1u32, 1u32), (2, 2), (3, 3), (4, 4), (5, 5)];
+        for (chain, network) in cases {
+            let mut output = [0u8; 128];
+            let mut length = output.len();
+            assert_eq!(
+                unsafe {
+                    slipcore_ffi_derive_address(
+                        session, chain, network, 0,
+                        output.as_mut_ptr(), &mut length
+                    )
+                },
+                SlipcoreStatus::Ok
+            );
+            assert!(length > 20 && length < output.len());
+            assert!(core::str::from_utf8(&output[..length]).is_ok());
+            output.zeroize();
+        }
+
+        // A chain/network mismatch must not leak a different address.
+        let mut output = [0u8; 128];
+        let mut length = output.len();
+        assert_eq!(
+            unsafe {
+                slipcore_ffi_derive_address(
+                    session, 1, 2, 0, output.as_mut_ptr(), &mut length
+                )
+            },
+            SlipcoreStatus::InvalidArgument
+        );
+        output.zeroize();
+        assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::Ok);
     }
 
     #[test]
