@@ -11,10 +11,10 @@ type Props = Readonly<{ onCancel: () => void }>
 export function VaultBackupTestScreen({ onCancel }: Props) {
   return (
     <View style={styles.page}>
-      <Text style={styles.kicker}>NOVAX VAULT · V2 SECURITY GATE</Text>
+      <Text style={styles.kicker}>NOVAX VAULT · SLIP-0039 SECURITY GATE</Text>
       <Text style={styles.title}>Vault 建立暫時停用</Text>
       <Text style={styles.body}>
-        舊版 BIP-39 分片及 HMAC 備份流程已永久禁止用於 Vault。V2 必須使用獨立隨機根密鑰，
+        舊版 BIP-39 分片及 HMAC 備份流程已永久禁止用於 Vault。SLIP-0039 必須使用獨立隨機根密鑰，
         並只以原始 Vault k-of-n 分片助記詞恢復。在完成安全審核前，不會建立或保存任何 Vault 秘密。
       </Text>
       <Text style={styles.warning}>普通錢包助記詞仍只用於普通錢包，不能建立、解鎖或恢復 Vault。</Text>
