@@ -54,6 +54,14 @@ slipcore_status slipcore_ffi_vault_id(
 /* Reads the standard SLIP-0039 Member threshold embedded in the active Vault. */
 slipcore_status slipcore_ffi_vault_member_threshold(
     slipcore_session_handle session, uint8_t *out_member_threshold);
+/* Creation-time N is marked unknown after standard share-only recovery. */
+slipcore_status slipcore_ffi_vault_issued_total_shares(
+    slipcore_session_handle session, uint8_t *out_total_shares,
+    uint8_t *out_is_known);
+
+/* Standard public 15-bit SLIP-0039 backup-set identifier. */
+slipcore_status slipcore_ffi_vault_backup_identifier(
+    slipcore_session_handle session, uint16_t *out_identifier);
 
 /* Chain selectors: 1=Ethereum, 2=BNB, 3=TRON, 4=Bitcoin, 5=Solana. */
 /* Network selectors: 1=Sepolia, 2=BNB testnet, 3=Shasta, 4=BTC testnet, 5=Devnet. */
