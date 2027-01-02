@@ -1,0 +1,16 @@
+[package]
+name = "novax-vault-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "novax_vault_core"
+
+[dependencies]
+slipcore = { path = "../novax-slip39" }
+novax-key-derivation = { path = "../novax-key-derivation" }
+hmac = { version = "=0.12.1", default-features = false }
+sha2 = { version = "=0.10.9", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
