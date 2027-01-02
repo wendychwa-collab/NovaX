@@ -6,7 +6,7 @@
 //! used only by in-module conformance tests.
 use pbkdf2::pbkdf2_hmac;
 use sha2::Sha256;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::share::ShareMetadata;
 
@@ -134,11 +134,13 @@ fn round_function(
     salt_prefix: &[u8],
     right: &[u8],
 ) -> Result<Vec<u8>, EmsError> {
-    let mut password = Vec::with_capacity(1 + passphrase.len());
+    // Wrap secret-bearing intermediates immediately so early returns and
+    // unwinding also erase their allocations.
+    let mut password = Zeroizing::new(Vec::with_capacity(1 + passphrase.len()));
     password.push(round);
     password.extend_from_slice(passphrase);
 
-    let mut salt = Vec::with_capacity(salt_prefix.len() + right.len());
+    let mut salt = Zeroizing::new(Vec::with_capacity(salt_prefix.len() + right.len()));
     salt.extend_from_slice(salt_prefix);
     salt.extend_from_slice(right);
 
@@ -147,11 +149,9 @@ fn round_function(
         .ok_or(EmsError::InvalidIterationExponent)?
         / u32::from(ROUND_COUNT);
 
-    let mut output = vec![0u8; right.len()];
-    pbkdf2_hmac::<Sha256>(&password, &salt, iterations, &mut output);
+    let mut output = Zeroizing::new(vec![0u8; right.len()]);
+    pbkdf2_hmac::<Sha256>(&password, &salt, iterations, output.as_mut_slice());
 
-    password.zeroize();
-    salt.zeroize();
     Ok(output)
 }
 
@@ -169,8 +169,8 @@ fn encrypt_with_passphrase(
     validate(master_secret.len(), metadata.identifier, metadata.iteration_exponent, passphrase)?;
     let prefix = salt_prefix(metadata)?;
     let half = master_secret.len() / 2;
-    let mut left = master_secret[..half].to_vec();
-    let mut right = master_secret[half..].to_vec();
+    let mut left = Zeroizing::new(master_secret[..half].to_vec());
+    let mut right = Zeroizing::new(master_secret[half..].to_vec());
 
     for round in 0..ROUND_COUNT {
         let mut f = round_function(round, passphrase, metadata.iteration_exponent, &prefix, &right)?;
@@ -179,12 +179,12 @@ fn encrypt_with_passphrase(
         core::mem::swap(&mut left, &mut right);
     }
 
-    let mut ciphertext = Vec::with_capacity(master_secret.len());
+    let mut ciphertext = Zeroizing::new(Vec::with_capacity(master_secret.len()));
     ciphertext.extend_from_slice(&right);
     ciphertext.extend_from_slice(&left);
     left.zeroize();
     right.zeroize();
-    Ok(EncryptedMasterSecret(ciphertext))
+    Ok(EncryptedMasterSecret(core::mem::take(&mut *ciphertext)))
 }
 
 fn decrypt_with_passphrase(
@@ -198,8 +198,8 @@ fn decrypt_with_passphrase(
     validate(encrypted_master_secret.len(), metadata.identifier, metadata.iteration_exponent, passphrase)?;
     let prefix = salt_prefix(metadata)?;
     let half = encrypted_master_secret.len() / 2;
-    let mut left = encrypted_master_secret[..half].to_vec();
-    let mut right = encrypted_master_secret[half..].to_vec();
+    let mut left = Zeroizing::new(encrypted_master_secret[..half].to_vec());
+    let mut right = Zeroizing::new(encrypted_master_secret[half..].to_vec());
 
     for round in (0..ROUND_COUNT).rev() {
         let mut f = round_function(round, passphrase, metadata.iteration_exponent, &prefix, &right)?;
@@ -208,12 +208,12 @@ fn decrypt_with_passphrase(
         core::mem::swap(&mut left, &mut right);
     }
 
-    let mut plaintext = Vec::with_capacity(encrypted_master_secret.len());
+    let mut plaintext = Zeroizing::new(Vec::with_capacity(encrypted_master_secret.len()));
     plaintext.extend_from_slice(&right);
     plaintext.extend_from_slice(&left);
     left.zeroize();
     right.zeroize();
-    Ok(MasterSecret(plaintext))
+    Ok(MasterSecret(core::mem::take(&mut *plaintext)))
 }
 
 #[cfg(test)]
