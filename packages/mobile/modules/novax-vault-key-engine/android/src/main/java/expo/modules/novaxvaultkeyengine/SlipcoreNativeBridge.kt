@@ -1,6 +1,7 @@
 package expo.modules.novaxvaultkeyengine
 
 import android.os.Looper
+import java.util.IdentityHashMap
 
 /**
  * Private JNI boundary for the SLIP-0039 Slipcore implementation.
@@ -11,6 +12,9 @@ import android.os.Looper
  * caller immediately after the trusted local Vault UI has finished with them.
  */
 internal object SlipcoreNativeBridge {
+  private data class PhraseOwner(val session: Long, val shareIndex: Int)
+  private val activePhraseBuffers = IdentityHashMap<ByteArray, PhraseOwner>()
+
   init {
     System.loadLibrary("novax_slipcore_jni")
   }
@@ -37,11 +41,57 @@ internal object SlipcoreNativeBridge {
   }
   @JvmStatic external fun deriveAddress(session: Long, chain: Int, network: Int, accountIndex: Int): String
   @JvmStatic external fun shareCount(session: Long): Int
-  @JvmStatic external fun copySharePhrase(session: Long, shareIndex: Int): ByteArray?
-  @JvmStatic external fun acknowledgeShareBackup(session: Long, shareIndex: Int)
-  @JvmStatic external fun lockSession(session: Long)
-  @JvmStatic external fun lockAllSessions()
-  @JvmStatic external fun disposeSession(session: Long)
+  @JvmStatic private external fun copySharePhraseNative(session: Long, shareIndex: Int): ByteArray?
+  @JvmStatic private external fun acknowledgeShareBackupNative(session: Long, shareIndex: Int)
+  @JvmStatic private external fun lockSessionNative(session: Long)
+  @JvmStatic private external fun lockAllSessionsNative()
+  @JvmStatic private external fun disposeSessionNative(session: Long)
+  
+  @Synchronized fun copySharePhrase(session: Long, shareIndex: Int): ByteArray? {
+    val phrase = copySharePhraseNative(session, shareIndex) ?: return null
+    activePhraseBuffers[phrase] = PhraseOwner(session, shareIndex)
+    return phrase
+  }
+
+  @Synchronized fun acknowledgeShareBackup(session: Long, shareIndex: Int) {
+    acknowledgeShareBackupNative(session, shareIndex)
+    wipeShareBuffers(session, shareIndex)
+  }
+
+  @Synchronized fun lockSession(session: Long) {
+    wipeSessionBuffers(session)
+    lockSessionNative(session)
+  }
+
+  @Synchronized fun lockAllSessions() {
+    activePhraseBuffers.keys.toList().forEach { it.fill(0) }
+    activePhraseBuffers.clear()
+    lockAllSessionsNative()
+  }
+
+  @Synchronized fun disposeSession(session: Long) {
+    wipeSessionBuffers(session)
+    disposeSessionNative(session)
+  }
+
+  @Synchronized fun wipePhrase(phrase: ByteArray) {
+    phrase.fill(0)
+    activePhraseBuffers.remove(phrase)
+  }
+
+  private fun wipeShareBuffers(session: Long, shareIndex: Int) {
+    val buffers = activePhraseBuffers.entries
+      .filter { it.value.session == session && it.value.shareIndex == shareIndex }
+      .map { it.key }
+    buffers.forEach { it.fill(0); activePhraseBuffers.remove(it) }
+  }
+
+  private fun wipeSessionBuffers(session: Long) {
+    val buffers = activePhraseBuffers.entries
+      .filter { it.value.session == session }
+      .map { it.key }
+    buffers.forEach { it.fill(0); activePhraseBuffers.remove(it) }
+  }
   /** Wipes the managed native bridge buffer immediately after local consumption. */
   fun withSharePhrase(session: Long, shareIndex: Int, consume: (ByteArray) -> Unit) {
     val phrase = copySharePhrase(session, shareIndex)
@@ -49,7 +99,7 @@ internal object SlipcoreNativeBridge {
     try {
       consume(phrase)
     } finally {
-      phrase.fill(0)
+      wipePhrase(phrase)
     }
   }
 
