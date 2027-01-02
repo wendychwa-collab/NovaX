@@ -33,6 +33,11 @@ pub enum EmsError {
 pub struct EncryptedMasterSecret(Vec<u8>);
 
 impl EncryptedMasterSecret {
+    /// Borrow encrypted bytes only inside the native Slipcore crate.
+    pub(crate) fn as_bytes_internal(&self) -> &[u8] {
+        &self.0
+    }
+
     /// Borrow ciphertext for native SLIP-0039 share splitting in tests.
     #[cfg(test)]
     pub(crate) fn as_bytes(&self) -> &[u8] {
