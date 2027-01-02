@@ -1,105 +1,85 @@
 # NovaX First-Stage Screen Flows
 
-This is the framework-neutral screen map for Android and iOS. All three product areas are designed in parallel and share the same Minimal Light/Dark design system.
+This screen map is implemented as an initial Expo Router / React Native scaffold in `packages/mobile/app/`. All three product areas share the Minimal Light/Dark design system.
 
 ## 1. Navigation map
 
-- **Home**
-  - Portfolio overview
-  - Chain selector: Ethereum, BNB Smart Chain, TRON, Bitcoin, Solana
-  - Asset list and per-chain account details
-  - Recent activity (read-only until verified transaction history exists)
-- **Vault**
-  - Vault status / create or recover entry
-  - Threshold profile selection
-  - Backup preparation and warnings
-  - One-share-at-a-time backup flow
-  - Backup confirmation per share
-  - Recovery entry and validation
-  - Seven-day share-vault lock status and re-authentication
-  - Five-chain address comparison after recovery
-- **Nova Shield**
-  - Advisory overview
-  - Transaction/authorization review
-  - Risk explanation and evidence
-  - User decision / confirmation
-  - Broadcast verification status (only when real evidence exists)
-- **Settings**
-  - Appearance: System / Light / Dark
-  - Security and privacy explanations
-  - App information
+- **Home**: five-chain network status, Vault status, signing readiness.
+- **Vault**: recovery-profile reference, backup safety rules, creation/recovery unavailable states.
+- **Nova Shield**: advisory status, scan categories, explicit advisory-only guarantee.
+- **Settings**: System / Light / Dark appearance selector and privacy notes.
+
+The current implementation is intentionally a shell. It does not claim that balances, scans, Vault creation, or recovery are connected.
 
 ## 2. Home screen
 
-### Overview
-- Display total portfolio value only when source data and valuation timestamp are available.
-- Show five chain cards/rows with explicit chain names and network identifiers.
-- ETH and BNB may share an EVM address, but the UI must keep their chain identity, balances, fees, network IDs, and transaction history separate.
-- Never infer that two chains are interchangeable because an address string matches.
-- Empty, disconnected, stale-data, and loading states must be visually distinct.
+- Five separate network cards: Ethereum Sepolia, BNB Smart Chain Testnet, TRON Shasta, Bitcoin Testnet, and Solana Devnet.
+- No placeholder balances or fabricated transaction history.
+- Vault is clearly marked not initialized until native Slipcore integration is accepted.
+- Signing is visibly disabled pending five-chain transaction, authorization, signer, and device gates.
+- ETH and BNB remain separate network identities even when their EVM address derivation matches.
+- The active Home route no longer exposes the legacy BIP-39 create/import controls.
 
-### Chain detail
-- Chain/network name and account address.
-- Native asset balance and token list.
-- Fee estimate with freshness indicator.
-- Receive address/QR is a public address only; do not encode or expose secret material.
-- Send action remains disabled until transaction review, native authorization, signer and testnet gates are implemented and accepted.
+## 3. Vault
 
-## 3. Vault creation and backup
-
-1. Explain Vault creation and the selected recovery threshold in plain language.
-2. Present only the six approved profiles: 2/3, 3/3, 3/5, 5/5, 5/8, 8/8. Non-Pro creation choices are 2/3 and 3/3; Pro is required to create the other four profiles. Existing Vault recovery must remain available regardless of subscription expiry.
-3. Clearly state that the first number is the minimum number of shares needed to recover and the second is the total number of shares generated.
-4. Show the complete warning sequence before generating shares. No skip, swipe-to-dismiss, or back navigation through the mandatory warning sequence.
-5. Show exactly one share on its own dedicated screen. Mask by default. Reveal only after explicit user action.
+1. Explain Vault recovery and threshold shares.
+2. Show only six approved profiles: 2/3, 3/3, 3/5, 5/5, 5/8, 8/8. Non-Pro creation: 2/3 and 3/3. Pro required to create the other four. Subscription expiry must not disable recovery of an existing Vault.
+3. Clearly explain minimum shares versus total shares.
+4. Require the complete warning sequence before share generation; no skip or swipe dismissal.
+5. Present exactly one share on its own page, masked by default and revealed only through explicit user action.
 6. Re-mask on navigation away, app background, focus loss, and idle timeout.
-7. Require an independent backup confirmation for each share before proceeding to the next share.
-8. After backup is confirmed, disable future mnemonic/key export for that backup flow. Never offer copy, download, screenshot, share sheet, or network transfer.
+7. Require independent backup confirmation for each share.
+8. No copy, download, screenshot, share sheet, cloud, Bluetooth/BLE, NFC, UWB, Wi-Fi Direct, messaging, or network transfer.
+
+Current UI state: profile rules and security guidance are displayed, but Vault creation/recovery controls are disabled. Share display is not implemented and must not be mocked.
 
 ## 4. Vault recovery
 
-1. Explain that recovery requires the original SLIP-0039 shares and the selected threshold.
-2. Accept local manual entry of shares only; do not offer cloud, Bluetooth, NFC, messaging, clipboard, or network relay.
-3. Validate share format and metadata locally through the native boundary.
-4. Reject mixed-format, duplicate, inconsistent, insufficient, or invalid shares with a clear non-secret error. Do not silently fall back to NXMS V2 decoding.
-5. Keep Master Secret and derived key material inside native Rust. The UI receives only an opaque scoped result/status.
-6. After recovery, show the seven-day share-vault lock state and require the approved re-authentication flow when the lock expires.
-7. Compare recovered addresses on Ethereum, BNB, TRON, Bitcoin, and Solana against the expected address set before any legacy backup retirement decision.
+- Original SLIP-0039 shares and the selected threshold are the only new-format recovery authority.
+- Local manual entry only; no wireless or network transfer of shares.
+- Reject mixed-format, duplicate, inconsistent, insufficient, or invalid shares. No silent NXMS V2 decoder fallback.
+- Master Secret and derived key material stay inside native Rust; UI receives only an opaque scoped result/status.
+- Show the seven-day share-vault lock and approved re-authentication flow.
+- Compare recovered addresses on Ethereum, BNB, TRON, Bitcoin, and Solana before any legacy backup retirement.
+- Current UI does not yet implement these native operations.
 
 ## 5. Nova Shield
 
-- Shield is an advisory review surface, not a transaction gatekeeper.
-- Show the action summary before credential entry: chain/network, account, destination/beneficiary, asset/contract, amount/value/allowance, fee limits, nonce or chain-specific replay context, and operation type.
-- Display findings with severity, plain-language explanation, affected field, and evidence source/freshness.
-- Distinguish "not checked", "checking", "no finding detected", and "risk detected". Never imply that no finding means guaranteed safety.
-- Do not rewrite the transaction or silently block the user's intent.
-- The user must explicitly confirm their choice. Only then may the native one-time authorization path be invoked when it is implemented and accepted.
-- Any change to reviewed transaction details invalidates the prior review and requires a fresh review and credential.
+- Shield is advisory, never a transaction gatekeeper.
+- Explain token impersonation, approvals/allowances, contract permissions, mint/control risks, signature/QR intent, and broadcast evidence.
+- Distinguish not checked, checking, no finding detected, and risk detected. No scan is currently claimed.
+- Never silently rewrite, intercept, cancel, or block the user's transfer intent.
+- The user explicitly decides whether to proceed.
+- Any change to reviewed transaction details invalidates the prior review and credential.
+
+Current UI state: scanner integration is explicitly marked pending; no transaction has been scanned.
 
 ## 6. Credential and confirmation flow
 
-- Support exactly the approved three-segment or five-segment credential modes; no other segment counts.
-- 5/8 share profile uses five-segment credential. Other profiles require an explicit versioned Vault security profile to choose three or five segments.
-- Credential entry occurs immediately before each external payment, external authorization, or asset-affecting protected action.
-- One successful credential authorizes one operation on one selected chain only. No batch, multi-chain, future, or replay authorization.
-- Present all operation details before credential entry.
-- The UI passes only the user-reviewed operation context and opaque authorization result across the native bridge. It never receives the credential's derived secret, Master Secret, or private key.
+- Exactly three-segment or five-segment credential modes.
+- 5/8 share profile uses five-segment credential. Other profiles require an explicit versioned Vault security profile.
+- Credential is required immediately before every external payment, external authorization, or asset-affecting protected action.
+- One successful credential authorizes one operation on one chain only; no batch, multi-chain, future, or replay authorization.
+- Show all operation details before credential entry.
+- UI never receives credential-derived secrets, Master Secret, or private keys.
+- Credential entry and native authorization are not yet implemented in this scaffold.
 
 ## 7. First-stage acceptance checklist
 
 - [ ] Both Light and Dark themes cover every screen and state.
 - [ ] Android and iOS navigation and accessibility behavior reviewed.
 - [ ] All five chains remain visibly distinct in all views.
-- [ ] No normal BIP39 recovery path exists.
+- [x] Active Home route no longer offers normal BIP-39 create/import.
 - [ ] No Passphrase UI exists for the fixed empty-Passphrase profile.
 - [ ] One-share-per-screen and independent backup confirmation enforced.
 - [ ] Re-mask lifecycle behavior tested.
-- [ ] No secret-bearing clipboard, screenshot, share sheet, cloud, wireless, or network path.
-- [ ] Shield remains advisory and does not intercept or block transfer intent.
-- [ ] Credential mode and one-operation/one-chain authorization semantics represented accurately.
-- [ ] All unavailable/incomplete backend capabilities are shown as unavailable, not mocked as passed.
+- [x] No secret-bearing clipboard, screenshot, share sheet, cloud, wireless, or network transfer controls added.
+- [x] Shield screen states advisory-only behavior and pending scan status.
+- [ ] Credential mode and one-operation/one-chain authorization semantics implemented and tested.
+- [x] Unavailable backend capabilities are shown as unavailable, not mocked as passed.
 - [ ] UI tests and accessibility checks pass on both platforms.
+- [ ] Android APK and iOS Simulator builds installed and launched.
 
 ## 8. Current status
 
-Design and screen-flow specifications are committed as the first UI workstream deliverable. This does not yet mean a native UI application has been implemented, built, or installed. The next implementation step is repository app-shell discovery and selection of the existing supported UI framework.
+A first Expo Router / React Native UI scaffold is committed: Home, Vault, Shield, Settings, shared theme provider, and shared UI primitives. The UI is not yet built or installed on Android/iOS, and no UI test or device acceptance is claimed. Next: run mobile typecheck and CI, resolve any issues, then add UI interaction tests and visual verification.
