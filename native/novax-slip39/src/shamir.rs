@@ -54,6 +54,7 @@ impl Drop for RawShare {
 pub struct RecoveredSecret(Vec<u8>);
 
 impl RecoveredSecret {
+    #[cfg(test)]
     pub(crate) fn as_bytes(&self) -> &[u8] {
         &self.0
     }
