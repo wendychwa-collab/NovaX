@@ -84,6 +84,13 @@ fn purge_expired(registry: &mut HashMap<u64, SessionEntry>) {
     registry.retain(|_, entry| now.duration_since(entry.last_activity) < IDLE_TTL);
 }
 
+/// Opaque handles cross the Android JNI and iOS Swift bridges as signed 64-bit
+/// integers. Keep the high bit clear so Java/Kotlin Long and Swift Int64 never
+/// reinterpret a valid Rust u64 handle as a negative value.
+fn session_handle_from_random_bytes(bytes: [u8; 8]) -> u64 {
+    u64::from_ne_bytes(bytes) & (i64::MAX as u64)
+}
+
 fn insert_session(vault: VaultSession) -> Result<u64, SlipcoreStatus> {
     let registry = sessions()?;
     let mut guard = registry.lock().map_err(|_| SlipcoreStatus::InternalError)?;
@@ -92,7 +99,7 @@ fn insert_session(vault: VaultSession) -> Result<u64, SlipcoreStatus> {
     for _ in 0..16 {
         let mut bytes = Zeroizing::new([0u8; 8]);
         random_fill(bytes.as_mut()).map_err(|_| SlipcoreStatus::InternalError)?;
-        let handle = u64::from_ne_bytes(*bytes);
+        let handle = session_handle_from_random_bytes(*bytes);
         if handle != 0 && !guard.contains_key(&handle) {
             guard.insert(handle, SessionEntry {
                 vault,
@@ -540,6 +547,14 @@ mod tests {
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
+    fn opaque_handles_fit_signed_mobile_integer_types() {
+        assert_eq!(session_handle_from_random_bytes([0xff; 8]), i64::MAX as u64);
+        assert_eq!(session_handle_from_random_bytes([0; 8]), 0);
+        let handle = session_handle_from_random_bytes([0x80, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+        assert!(handle > 0 && handle <= i64::MAX as u64);
+    }
+
+    #[test]
     fn abi_stays_fail_closed() {
         let _serial = TEST_LOCK.lock().unwrap();
         assert_eq!(slipcore_ffi_abi_version(), ABI_VERSION);
@@ -554,7 +569,7 @@ mod tests {
             unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut session) },
             SlipcoreStatus::Ok
         );
-        assert_ne!(session, 0);
+        assert!(session > 0 && session <= i64::MAX as u64);
 
         let mut count = 0u8;
         assert_eq!(unsafe { slipcore_ffi_share_count(session, &mut count) }, SlipcoreStatus::Ok);
@@ -605,7 +620,7 @@ mod tests {
             unsafe { slipcore_ffi_restore_vault(records.as_ptr(), records.len(), &mut restored) },
             SlipcoreStatus::Ok
         );
-        assert_ne!(restored, 0);
+        assert!(restored > 0 && restored <= i64::MAX as u64);
         assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::Ok);
         assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::SessionNotFound);
         assert_eq!(slipcore_ffi_session_dispose(restored), SlipcoreStatus::Ok);
