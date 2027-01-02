@@ -1,4 +1,5 @@
 import React from 'react'
+import { Link } from 'expo-router'
 import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useNovaTheme } from './theme'
 
@@ -33,14 +34,14 @@ export function Eyebrow({ children }: { children: React.ReactNode }) {
 export function ActionButton({ label, onPress, secondary = false, disabled = false }: {
   label: string; onPress: () => void; secondary?: boolean; disabled?: boolean
 }) {
-  const { colors } = useNovaTheme()
+  const { colors, mode } = useNovaTheme()
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.button, {
       backgroundColor: secondary ? colors.muted : colors.accent,
       borderColor: secondary ? colors.border : colors.accent,
       opacity: disabled ? 0.45 : pressed ? 0.78 : 1,
     }]}>
-    <Text style={{ color: secondary ? colors.text : (colors === undefined ? '#fff' : '#FFFFFF'), fontWeight: '700', fontSize: 14 }}>{label}</Text>
+    <Text style={{ color: secondary ? colors.text : (mode === 'dark' ? '#101216' : '#FFFFFF'), fontWeight: '700', fontSize: 14 }}>{label}</Text>
   </Pressable>
 }
 
@@ -54,7 +55,6 @@ export function StatusPill({ label, tone = 'neutral' }: { label: string; tone?: 
 
 export function NavLink({ label, href }: { label: string; href: '/vault' | '/shield' | '/settings' }) {
   const { colors } = useNovaTheme()
-  const { Link } = require('expo-router') as typeof import('expo-router')
   return <Link href={href} asChild><Pressable accessibilityRole="button" style={[styles.navLink, { borderColor: colors.border, backgroundColor: colors.surface }]}>
     <Text style={{ color: colors.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
     <Text style={{ color: colors.secondary, fontSize: 18 }}>›</Text>
