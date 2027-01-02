@@ -200,6 +200,17 @@ mod tests {
     }
 
     #[test]
+    fn official_256_bit_2_of_3_share_vectors_round_trip() {
+        const SHARE_A: &str = "humidity disease academic always aluminum jewelry energy woman receiver strategy amuse duckling lying evidence network walnut tactics forget hairy rebound impulse brother survive clothes stadium mailman rival ocean reward venture always armed unwrap";
+        const SHARE_B: &str = "humidity disease academic agency actress jacket gross physics cylinder solution fake mortgage benefit public busy prepare sharp friar change work slow purchase ruler again tricycle involve viral wireless mixture anatomy desert cargo upgrade";
+        for phrase in [SHARE_A, SHARE_B] {
+            let share = Share::from_mnemonic(phrase).unwrap();
+            assert_eq!(share.value.len(), 32);
+            assert_eq!(share.to_mnemonic().unwrap(), phrase);
+        }
+    }
+
+    #[test]
     fn rejects_noncanonical_padding_and_wrong_word_count() {
         assert!(matches!(Share::from_mnemonic("academic"), Err(ShareError::Mnemonic(MnemonicError::WrongWordCount))));
         let mut share = Share::from_mnemonic(VALID_256).unwrap();
