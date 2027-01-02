@@ -280,4 +280,60 @@ mod tests {
         let metadata = ShareMetadata { identifier: 0x1234, extendable: false, iteration_exponent: 0 };
         assert_eq!(encrypt_with_passphrase(&VECTOR_20_MASTER_SECRET, b"bad\nphrase", metadata).err(), Some(EmsError::InvalidPassphrase));
     }
+    fn decode_hex(input: &str) -> Vec<u8> {
+        input.as_bytes().chunks_exact(2).map(|pair| {
+            let digit = |byte: u8| match byte {
+                b'0'..=b'9' => byte - b'0',
+                b'a'..=b'f' => byte - b'a' + 10,
+                b'A'..=b'F' => byte - b'A' + 10,
+                _ => panic!("invalid hex in pinned official vector"),
+            };
+            (digit(pair[0]) << 4) | digit(pair[1])
+        }).collect()
+    }
+
+    #[test]
+    fn all_pinned_official_256_bit_vectors_pass_or_reject_as_expected() {
+        let vectors: serde_json::Value =
+            serde_json::from_str(include_str!("../testdata/trezor-vectors.json")).unwrap();
+        let cases = vectors.as_array().unwrap();
+        let mut applicable = 0usize;
+        let mut valid = 0usize;
+        let mut invalid = 0usize;
+
+        for case in cases {
+            let name = case[0].as_str().unwrap();
+            let mnemonics: Vec<&str> = case[1].as_array().unwrap()
+                .iter().map(|value| value.as_str().unwrap()).collect();
+            if mnemonics.first().map(|phrase| phrase.split_whitespace().count()) != Some(33) {
+                continue;
+            }
+            applicable += 1;
+            let expected_hex = case[2].as_str().unwrap();
+            if expected_hex.is_empty() {
+                let result = crate::group::recover_ems_from_mnemonics(&mnemonics);
+                assert!(result.is_err(), "official invalid vector unexpectedly accepted: {name}");
+                invalid += 1;
+            } else {
+                let recovered_ems = crate::group::recover_ems_from_mnemonics(&mnemonics)
+                    .unwrap_or_else(|error| panic!("official valid vector rejected ({name}): {error:?}"));
+                let first = Share::from_mnemonic(mnemonics[0]).unwrap();
+                let metadata = ShareMetadata {
+                    identifier: first.identifier,
+                    extendable: first.extendable,
+                    iteration_exponent: first.iteration_exponent,
+                };
+                let decrypted = decrypt_with_passphrase(recovered_ems.as_bytes(), b"TREZOR", metadata)
+                    .unwrap_or_else(|error| panic!("official EMS decrypt failed ({name}): {error:?}"));
+                let expected = decode_hex(expected_hex);
+                assert!(decrypted.matches(&expected), "official master-secret mismatch: {name}");
+                valid += 1;
+            }
+        }
+
+        assert_eq!(applicable, 13, "unexpected pinned 256-bit vector count");
+        assert_eq!(valid, 7, "unexpected valid 256-bit vector count");
+        assert_eq!(invalid, 6, "unexpected invalid 256-bit vector count");
+    }
+
 }
