@@ -340,6 +340,30 @@ mod tests {
     }
 
     #[test]
+    fn groups_can_use_different_member_thresholds() {
+        let ems = fixture_ems();
+        let configs = [
+            GroupConfig { member_threshold: 2, member_count: 3 },
+            GroupConfig { member_threshold: 3, member_count: 5 },
+            GroupConfig { member_threshold: 1, member_count: 1 },
+        ];
+        let mut counter = 13u8;
+        let shares = split_ems_with_rng(
+            2, &configs,
+            ShareMetadata { identifier: 0x2345, extendable: true, iteration_exponent: 2 },
+            &ems, &mut deterministic_rng(&mut counter),
+        ).unwrap();
+        let phrases = phrases_for(&shares);
+        let selected = [
+            phrases[0][0].as_str(), phrases[0][2].as_str(),
+            phrases[1][0].as_str(), phrases[1][2].as_str(), phrases[1][4].as_str(),
+        ];
+        let recovered = recover_ems_from_mnemonics(&selected).unwrap();
+        assert!(recovered.matches(&ems));
+    }
+
+
+    #[test]
     fn insufficient_complete_groups_are_rejected() {
         let ems = fixture_ems();
         let configs = [
