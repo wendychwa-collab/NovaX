@@ -445,6 +445,83 @@ pub unsafe extern "C" fn slipcore_ffi_vault_member_threshold(
     })
 }
 
+/// Return the creation-time total N when known; restored sessions return unknown.
+///
+/// # Safety
+/// Both output pointers must be writable for one byte.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slipcore_ffi_vault_issued_total_shares(
+    session: u64,
+    out_total_shares: *mut u8,
+    out_is_known: *mut u8,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 || out_total_shares.is_null() || out_is_known.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+        let issued = entry.vault.issued_total_shares();
+        // SAFETY: The C ABI contract requires both output pointers writable.
+        unsafe {
+            out_total_shares.write(issued.unwrap_or(0));
+            out_is_known.write(u8::from(issued.is_some()));
+        }
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Return the standard public 15-bit SLIP-0039 backup identifier.
+///
+/// # Safety
+/// out_identifier must point to a writable u16.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slipcore_ffi_vault_backup_identifier(
+    session: u64,
+    out_identifier: *mut u16,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 || out_identifier.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+        let Some(identifier) = entry.vault.backup_identifier() else {
+            return SlipcoreStatus::InternalError;
+        };
+        // SAFETY: Caller guarantees a writable u16.
+        unsafe { out_identifier.write(identifier) };
+        SlipcoreStatus::Ok
+    })
+}
 /// Derive and return one public address from the in-session Master Secret.
 ///
 /// The root and child private key remain inside Rust. Only the public address
