@@ -7,8 +7,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use getrandom::fill as random_fill;
-use slipcore::vault::{VaultSession, VaultSessionError};
-use novax_key_derivation::{derive_public_address, DerivationChain, DerivationNetwork};
+use novax_key_derivation::{DerivationChain, DerivationNetwork};
+use novax_vault_core::{VaultCoreError, VaultInstance};
+use slipcore::vault::VaultSessionError;
 use zeroize::Zeroizing;
 
 const ABI_VERSION: u32 = 1;
@@ -30,7 +31,7 @@ pub enum SlipcoreStatus {
 }
 
 struct SessionEntry {
-    vault: VaultSession,
+    vault: VaultInstance,
     last_activity: Instant,
 }
 
@@ -91,7 +92,7 @@ fn session_handle_from_random_bytes(bytes: [u8; 8]) -> u64 {
     u64::from_ne_bytes(bytes) & (i64::MAX as u64)
 }
 
-fn insert_session(vault: VaultSession) -> Result<u64, SlipcoreStatus> {
+fn insert_session(vault: VaultInstance) -> Result<u64, SlipcoreStatus> {
     let registry = sessions()?;
     let mut guard = registry.lock().map_err(|_| SlipcoreStatus::InternalError)?;
     purge_expired(&mut guard);
@@ -111,7 +112,7 @@ fn insert_session(vault: VaultSession) -> Result<u64, SlipcoreStatus> {
     Err(SlipcoreStatus::InternalError)
 }
 
-fn map_vault_error(error: VaultSessionError) -> SlipcoreStatus {
+fn map_session_error(error: VaultSessionError) -> SlipcoreStatus {
     match error {
         VaultSessionError::BufferTooSmall(_) => SlipcoreStatus::BufferTooSmall,
         VaultSessionError::InvalidShareIndex
@@ -123,6 +124,17 @@ fn map_vault_error(error: VaultSessionError) -> SlipcoreStatus {
         VaultSessionError::RandomnessFailure
         | VaultSessionError::RecoveryFailed(_)
         | VaultSessionError::InternalError => SlipcoreStatus::InternalError,
+    }
+}
+
+fn map_vault_error(error: VaultCoreError) -> SlipcoreStatus {
+    match error {
+        VaultCoreError::UnsupportedProfile => SlipcoreStatus::InvalidArgument,
+        VaultCoreError::Session(error) => map_session_error(error),
+        VaultCoreError::Derivation(_) => SlipcoreStatus::InvalidArgument,
+        VaultCoreError::AllocationFailure
+        | VaultCoreError::DuplicateVault
+        | VaultCoreError::IdentifierDerivationFailure => SlipcoreStatus::InternalError,
     }
 }
 
@@ -162,7 +174,7 @@ pub unsafe extern "C" fn slipcore_ffi_create_vault(
             return SlipcoreStatus::AppInactive;
         }
 
-        let vault = match VaultSession::create(threshold, total_shares, iteration_exponent) {
+        let vault = match VaultInstance::create(threshold, total_shares, iteration_exponent) {
             Ok(value) => value,
             Err(error) => return map_vault_error(error),
         };
@@ -224,7 +236,7 @@ pub unsafe extern "C" fn slipcore_ffi_restore_vault(
         if phrases.is_empty() || phrases.iter().any(|phrase| phrase.is_empty()) {
             return SlipcoreStatus::InvalidArgument;
         }
-        let vault = match VaultSession::restore(&phrases) {
+        let vault = match VaultInstance::restore(&phrases) {
             Ok(value) => value,
             Err(error) => return map_vault_error(error),
         };
@@ -409,12 +421,9 @@ pub unsafe extern "C" fn slipcore_ffi_derive_address(
         };
         entry.last_activity = Instant::now();
 
-        let address = match entry.vault.with_master_secret(|root| {
-            derive_public_address(root, chain, network, account_index)
-        }) {
-            Ok(Ok(value)) => value,
-            Ok(Err(_)) => return SlipcoreStatus::InvalidArgument,
-            Err(_) => return SlipcoreStatus::InternalError,
+        let address = match entry.vault.derive_public_address(chain, network, account_index) {
+            Ok(value) => value,
+            Err(error) => return map_vault_error(error),
         };
         let bytes = address.as_bytes();
         if capacity < bytes.len() {
