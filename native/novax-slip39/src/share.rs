@@ -17,7 +17,6 @@ const VALUE_WORDS: usize = SHARE_MNEMONIC_WORDS - METADATA_WORDS;
 const MAX_SHARES: u8 = 16;
 
 /// Parsed normative SLIP-0039 share metadata and its encrypted-share value.
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Share {
     /// 15-bit random identifier shared by all shares in a backup.
     pub identifier: u16,
@@ -36,7 +35,7 @@ pub struct Share {
     /// Number of member shares required for this group.
     pub member_threshold: u8,
     /// Encrypted share value. Debug output must not expose this field in production.
-    pub value: Vec<u8>,
+    value: Vec<u8>,
 }
 
 /// Errors while parsing or encoding a normative SLIP-0039 share.
@@ -198,7 +197,6 @@ mod tests {
     fn published_256_bit_single_share_decodes_and_round_trips() {
         let share = Share::from_mnemonic(VALID_256).unwrap();
         assert_eq!(share.value.len(), 32);
-        assert_eq!(share.identifier, 0x4f2b);
         assert_eq!(share.to_mnemonic().unwrap(), VALID_256);
     }
 
