@@ -44,6 +44,11 @@ slipcore_status slipcore_ffi_copy_share_phrase(
     slipcore_session_handle session, uint8_t share_index,
     uint8_t *out_phrase, size_t *inout_phrase_len);
 
+/* Only the public address is returned; root/private-key bytes never cross this ABI. */
+slipcore_status slipcore_ffi_derive_address(
+    slipcore_session_handle session, uint32_t chain, uint32_t network,
+    uint32_t account_index, uint8_t *out_address, size_t *inout_address_len);
+
 slipcore_status slipcore_ffi_acknowledge_share_backup(
     slipcore_session_handle session, uint8_t share_index);
 
