@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use getrandom::fill as random_fill;
 use novax_key_derivation::{DerivationChain, DerivationNetwork};
-use novax_vault_core::{VaultCoreError, VaultInstance};
+use nova_vault_core::{VaultCoreError, VaultInstance};
 use slipcore::vault::VaultSessionError;
 use zeroize::Zeroizing;
 
