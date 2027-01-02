@@ -53,8 +53,8 @@ export function assertVaultRestoreShares(shares) {
   if (shares.length < first.memberThreshold) {
     throw new Error('Insufficient original SLIP-0039 shares for the encoded member threshold')
   }
-  if (shares.length > first.memberThreshold) {
-    throw new Error('Too many shares supplied for the encoded SLIP-0039 member threshold')
+  if (shares.length > 16) {
+    throw new Error('Too many SLIP-0039 member shares supplied for one group')
   }
   if (shares.some(share => !share || share.scheme !== 'SLIP-0039' || share.version !== 1 ||
       share.backupIdentifier !== first.backupIdentifier || share.extendable !== first.extendable ||
