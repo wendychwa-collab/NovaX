@@ -125,6 +125,23 @@ enum NovaXSlipcoreNativeBridge {
     return session
   }
 
+  /// Returns the stable public Vault ID without exposing any root or key material.
+  static func vaultId(session: UInt64) throws -> String {
+    lock.lock()
+    defer { lock.unlock() }
+    var bytes = [UInt8](repeating: 0, count: 16)
+    defer { bytes.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) } }
+    var length = bytes.count
+    let status = bytes.withUnsafeMutableBufferPointer { output in
+      slipcore_ffi_vault_id(session, output.baseAddress, &length)
+    }
+    try check(status)
+    guard length == 16 else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    return bytes.map { String(format: "%02x", $0) }.joined()
+  }
+
   static func deriveAddress(
     session: UInt64, chain: UInt32, network: UInt32, accountIndex: UInt32
   ) throws -> String {
