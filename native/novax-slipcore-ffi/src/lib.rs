@@ -701,6 +701,7 @@ mod tests {
             SlipcoreStatus::Ok
         );
         assert!(restored > 0 && restored <= i64::MAX as u64);
+        assert_eq!(read_vault_id(restored), original_vault_id);
         assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::Ok);
         assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::SessionNotFound);
         assert_eq!(slipcore_ffi_session_dispose(restored), SlipcoreStatus::Ok);
