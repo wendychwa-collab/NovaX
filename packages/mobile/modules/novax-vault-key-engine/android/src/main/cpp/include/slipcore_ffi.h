@@ -1,0 +1,54 @@
+#ifndef NOVAX_SLIPCORE_FFI_H
+#define NOVAX_SLIPCORE_FFI_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define SLIPCORE_FFI_ABI_VERSION 1u
+#define SLIPCORE_PHRASE_BUFFER_MAX 512u
+
+typedef uint64_t slipcore_session_handle;
+
+typedef enum slipcore_status {
+  SLIPCORE_STATUS_OK = 0,
+  SLIPCORE_STATUS_INVALID_ARGUMENT = 1,
+  SLIPCORE_STATUS_SESSION_NOT_FOUND = 2,
+  SLIPCORE_STATUS_BUFFER_TOO_SMALL = 3,
+  SLIPCORE_STATUS_INTERNAL_ERROR = 4,
+  SLIPCORE_STATUS_NOT_IMPLEMENTED = 127
+} slipcore_status;
+
+uint32_t slipcore_ffi_abi_version(void);
+uint8_t slipcore_ffi_core_is_available(void);
+
+slipcore_status slipcore_ffi_create_vault(
+    uint8_t threshold, uint8_t total_shares, uint8_t iteration_exponent,
+    slipcore_session_handle *out_session);
+
+slipcore_status slipcore_ffi_restore_vault(
+    const uint8_t *phrase_records, size_t phrase_records_len,
+    slipcore_session_handle *out_session);
+
+slipcore_status slipcore_ffi_share_count(
+    slipcore_session_handle session, uint8_t *out_count);
+
+/* One share per invocation. Output memory must stay in trusted native UI code. */
+slipcore_status slipcore_ffi_copy_share_phrase(
+    slipcore_session_handle session, uint8_t share_index,
+    uint8_t *out_phrase, size_t *inout_phrase_len);
+
+slipcore_status slipcore_ffi_acknowledge_share_backup(
+    slipcore_session_handle session, uint8_t share_index);
+
+slipcore_status slipcore_ffi_session_lock(slipcore_session_handle session);
+slipcore_status slipcore_ffi_sessions_lock_all(void);
+slipcore_status slipcore_ffi_session_dispose(slipcore_session_handle session);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
