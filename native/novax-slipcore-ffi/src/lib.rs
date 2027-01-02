@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -23,6 +24,8 @@ pub enum SlipcoreStatus {
     SessionNotFound = 2,
     BufferTooSmall = 3,
     InternalError = 4,
+    Cancelled = 5,
+    AppInactive = 6,
     NotImplemented = 127,
 }
 
@@ -33,6 +36,8 @@ struct SessionEntry {
 
 static SESSIONS: OnceLock<Mutex<HashMap<u64, SessionEntry>>> = OnceLock::new();
 static SESSION_REAPER: OnceLock<bool> = OnceLock::new();
+static APP_ACTIVE: AtomicBool = AtomicBool::new(true);
+static LIFECYCLE_EPOCH: AtomicU64 = AtomicU64::new(1);
 
 fn sessions() -> Result<&'static Mutex<HashMap<u64, SessionEntry>>, SlipcoreStatus> {
     let registry = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
@@ -131,6 +136,10 @@ pub unsafe extern "C" fn slipcore_ffi_create_vault(
         }
         // SAFETY: The C ABI requires out_session to be writable for one u64.
         unsafe { out_session.write(0) };
+        let start_epoch = LIFECYCLE_EPOCH.load(Ordering::Acquire);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
 
         let vault = match VaultSession::create(threshold, total_shares, iteration_exponent) {
             Ok(value) => value,
@@ -140,6 +149,15 @@ pub unsafe extern "C" fn slipcore_ffi_create_vault(
             Ok(value) => value,
             Err(error) => return error,
         };
+
+        // The app may have backgrounded while PBKDF2 / share encoding ran.
+        // Remove the just-created session if a lifecycle transition raced it.
+        if !APP_ACTIVE.load(Ordering::Acquire)
+            || LIFECYCLE_EPOCH.load(Ordering::Acquire) != start_epoch
+        {
+            remove_session(handle);
+            return SlipcoreStatus::Cancelled;
+        }
 
         // SAFETY: The C ABI requires out_session to be writable for one u64.
         unsafe { out_session.write(handle) };
@@ -169,6 +187,12 @@ pub unsafe extern "C" fn slipcore_ffi_restore_vault(
         {
             return SlipcoreStatus::InvalidArgument;
         }
+        // SAFETY: The C ABI requires out_session to be writable for one u64.
+        unsafe { out_session.write(0) };
+        let start_epoch = LIFECYCLE_EPOCH.load(Ordering::Acquire);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
         // SAFETY: The C ABI requires a readable input buffer of phrase_records_len bytes.
         let input = unsafe { core::slice::from_raw_parts(phrase_records, phrase_records_len) };
         let text = match core::str::from_utf8(input) {
@@ -187,6 +211,12 @@ pub unsafe extern "C" fn slipcore_ffi_restore_vault(
             Ok(value) => value,
             Err(error) => return error,
         };
+        if !APP_ACTIVE.load(Ordering::Acquire)
+            || LIFECYCLE_EPOCH.load(Ordering::Acquire) != start_epoch
+        {
+            remove_session(handle);
+            return SlipcoreStatus::Cancelled;
+        }
         // SAFETY: The C ABI requires out_session to be writable for one u64.
         unsafe { out_session.write(handle) };
         SlipcoreStatus::Ok
@@ -439,6 +469,49 @@ pub extern "C" fn slipcore_ffi_sessions_lock_all() -> SlipcoreStatus {
         guard.clear();
         SlipcoreStatus::Ok
     })
+}
+
+/// Notify the native core that the app is leaving the active state.
+///
+/// This invalidates in-flight create/restore operations and clears all active
+/// sessions. A Vault operation completing after this transition is discarded.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_app_will_resign_active() -> SlipcoreStatus {
+    ffi_guard(|| {
+        APP_ACTIVE.store(false, Ordering::Release);
+        LIFECYCLE_EPOCH.fetch_add(1, Ordering::AcqRel);
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        guard.clear();
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Notify the native core that the app has returned to the active state.
+///
+/// Previously locked sessions are not restored; original shares are required.
+#[unsafe(no_mangle)]
+pub extern "C" fn slipcore_ffi_app_did_become_active() -> SlipcoreStatus {
+    ffi_guard(|| {
+        LIFECYCLE_EPOCH.fetch_add(1, Ordering::AcqRel);
+        APP_ACTIVE.store(true, Ordering::Release);
+        SlipcoreStatus::Ok
+    })
+}
+
+/// Remove a newly inserted session if a background transition raced its creation.
+fn remove_session(session: u64) {
+    if let Ok(registry) = sessions() {
+        if let Ok(mut guard) = registry.lock() {
+            guard.remove(&session);
+        }
+    }
 }
 
 /// Dispose one session. Repeating disposal returns SESSION_NOT_FOUND.
