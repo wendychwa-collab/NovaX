@@ -44,3 +44,15 @@ jobs:
         run: cargo clippy --manifest-path native/novax-slip39/Cargo.toml --all-targets -- -D warnings
       - name: Run native profile tests
         run: cargo test --manifest-path native/novax-slip39/Cargo.toml
+
+  trezor-reference-vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned Trezor reference implementation
+        run: python -m pip install "git+https://github.com/trezor/python-shamir-mnemonic.git@4c63da0a50696e58b48f300737c4b540928d134c"
+      - name: Verify all applicable official vectors independently
+        run: python native/novax-slip39/tools/verify_trezor_vectors.py
