@@ -102,6 +102,17 @@ test('a stalled risk service cannot delay execution and later becomes a timeout 
  await new Promise(resolve=>setTimeout(resolve,1250))
  assert.ok(notifications.some(item=>item.result.reason==='risk_assessment_timed_out'))
 })
+test('the risk provider is invoked only after the transaction executor starts',async()=>{
+ let sent=0,assessedAfterSend=false
+ await executeWithShield({
+  intent:valid,
+  assessRisk:()=>{assessedAfterSend=sent===1;return clearAssessment},
+  execute:async()=>{sent++;return 'started'}
+ })
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(sent,1)
+ assert.equal(assessedAfterSend,true)
+})
 test('a stalled warning UI cannot delay execution',async()=>{
  let sent=0
  await executeWithShield({
