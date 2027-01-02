@@ -62,7 +62,7 @@ export const vaultNativeEngine=Object.freeze({
   assertSessionId(result.sessionId)
   return result
  },
- async getVaultPublicMetadata(sessionId:string):Promise<Readonly<{vaultId:string;memberThreshold:number}>>{
+ async getVaultPublicMetadata(sessionId:string):Promise<Readonly<{vaultId:string;memberThreshold:number;backupIdentifier:number}>>{
   assertSessionId(sessionId)
   const metadata=await nativeModule().getVaultPublicMetadata({sessionId})
   if(!metadata||!/^[a-f0-9]{32}$/.test(metadata.vaultId)||
