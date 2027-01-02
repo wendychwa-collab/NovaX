@@ -190,7 +190,7 @@ pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<Vec<u8>, Sha
             return Err(error);
         }
     };
-    let valid = bool::from(expected.ct_eq(&digest_share[..DIGEST_BYTES]));
+    let valid = bool::from(expected[..].ct_eq(&digest_share[..DIGEST_BYTES]));
     digest_share.zeroize();
     if !valid {
         secret.zeroize();
