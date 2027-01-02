@@ -25,8 +25,11 @@ class NovaXVaultKeyEngineModule : Module() {
       try {
         NovaXVaultNativeAccess.lockAllSessions()
       } finally {
-        SlipcoreNativeBridge.lockAllSessions()
+        SlipcoreNativeBridge.appWillResignActive()
       }
+    }
+    OnActivityEntersForeground {
+      SlipcoreNativeBridge.appDidBecomeActive()
     }
     AsyncFunction("beginCreateShares") { _: Map<String, Any?> -> unavailableMap() }
     AsyncFunction("getNextShare") { _: Map<String, Any?> -> unavailableNullableMap() }
