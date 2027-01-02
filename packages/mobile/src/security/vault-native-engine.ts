@@ -66,7 +66,8 @@ export const vaultNativeEngine=Object.freeze({
   assertSessionId(sessionId)
   const metadata=await nativeModule().getVaultPublicMetadata({sessionId})
   if(!metadata||!/^[a-f0-9]{32}$/.test(metadata.vaultId)||
-   !Number.isSafeInteger(metadata.memberThreshold)||![1,2,3,5,8].includes(metadata.memberThreshold)){
+   !Number.isSafeInteger(metadata.memberThreshold)||![1,2,3,5,8].includes(metadata.memberThreshold)||
+   !Number.isSafeInteger(metadata.backupIdentifier)||metadata.backupIdentifier<0||metadata.backupIdentifier>=32768){
    throw new Error('Native Vault returned invalid public recovery metadata')
   }
   return metadata
