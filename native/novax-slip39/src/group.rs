@@ -532,7 +532,7 @@ mod tests {
     #[test]
     fn every_approved_member_profile_recovers_from_each_threshold_subset() {
         let ems = fixture_ems();
-        for (threshold, count) in [(2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)] {
+        for (threshold, count) in [(1, 1), (2, 2), (2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)] {
             let configs = [
                 GroupConfig { member_threshold: threshold, member_count: count },
                 GroupConfig { member_threshold: threshold, member_count: count },
