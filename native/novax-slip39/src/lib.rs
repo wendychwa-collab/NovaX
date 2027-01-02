@@ -15,6 +15,8 @@ pub mod shamir;
 pub mod share;
 /// Native two-level SLIP-0039 group/member threshold orchestration.
 pub mod group;
+/// Native-only Vault creation and recovery sessions.
+pub mod vault;
 
 /// NovaX supports only 256-bit SLIP-0039 Master Secrets in the first profile.
 pub const MASTER_SECRET_BYTES: usize = 32;
