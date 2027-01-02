@@ -17,6 +17,30 @@ const METADATA_WORDS: usize = 7;
 const VALUE_WORDS: usize = SHARE_MNEMONIC_WORDS - METADATA_WORDS;
 const MAX_SHARES: u8 = 16;
 
+/// Public metadata shared by every mnemonic in one backup set.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ShareMetadata {
+    /// Standard 15-bit backup identifier.
+    pub identifier: u16,
+    /// Standard extendable-backup flag.
+    pub extendable: bool,
+    /// Standard four-bit iteration exponent.
+    pub iteration_exponent: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ShareGroupMetadata {
+    pub group_index: u8,
+    pub group_threshold: u8,
+    pub group_count: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ShareMemberMetadata {
+    pub member_index: u8,
+    pub member_threshold: u8,
+}
+
 /// Parsed normative SLIP-0039 share metadata and its encrypted-share value.
 pub struct Share {
     /// 15-bit random identifier shared by all shares in a backup.
@@ -128,25 +152,20 @@ fn indices_to_value(indices: &[u16]) -> Result<Vec<u8>, ShareError> {
 
 impl Share {
     pub(crate) fn from_parts(
-        identifier: u16,
-        extendable: bool,
-        iteration_exponent: u8,
-        group_index: u8,
-        group_threshold: u8,
-        group_count: u8,
-        member_index: u8,
-        member_threshold: u8,
+        metadata: ShareMetadata,
+        group: ShareGroupMetadata,
+        member: ShareMemberMetadata,
         value: Vec<u8>,
     ) -> Result<Self, ShareError> {
         let share = Self {
-            identifier,
-            extendable,
-            iteration_exponent,
-            group_index,
-            group_threshold,
-            group_count,
-            member_index,
-            member_threshold,
+            identifier: metadata.identifier,
+            extendable: metadata.extendable,
+            iteration_exponent: metadata.iteration_exponent,
+            group_index: group.group_index,
+            group_threshold: group.group_threshold,
+            group_count: group.group_count,
+            member_index: member.member_index,
+            member_threshold: member.member_threshold,
             value,
         };
         share.validate()?;
