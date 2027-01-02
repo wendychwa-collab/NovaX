@@ -1,4 +1,4 @@
-name: NovaX Slipcore (SLIP-0039)
+name: NOVA SLIP-0039 Conformance
 
 on:
   pull_request:
