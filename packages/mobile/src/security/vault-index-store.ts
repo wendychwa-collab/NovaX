@@ -191,6 +191,8 @@ export async function upsertWalletVault(
     const now = Date.now()
     const candidate = validateEntry({
       ...input,
+      issuedTotalShares: input.issuedTotalShares ?? previous?.issuedTotalShares,
+      displayName: input.displayName ?? previous?.displayName,
       createdAt: input.createdAt ?? previous?.createdAt ?? now,
       updatedAt: now
     })
