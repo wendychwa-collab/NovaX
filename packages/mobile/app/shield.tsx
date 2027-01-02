@@ -23,11 +23,11 @@ export default function ShieldScreen() {
         </MobileCard>
         <MobileCard title={t('signingProtection')} detail={t('shieldSigning')}>
           <MobileStatus label="WDK raw private-key signer" value="Forbidden for Vault" tone="blocked" />
-          <MobileStatus label="Unknown / unparsed transaction" value="拒絕簽名與廣播" tone="blocked" />
-          <MobileStatus label="Canonical payload + signed receipt" value="尚未接通原始交易解析與收據驗證" tone="blocked" />
+          <MobileStatus label="Unknown / unparsed transaction" value="Shield 顯示高嚴重度告警；原生 Vault 簽名器獨立拒絕無法驗證的內容" tone="pending" />
+          <MobileStatus label="Canonical payload + signed receipt" value="尚未接通；收據用於風險說明，不是交易授權或攔截條件" tone="pending" />
           <MobileStatus label="One-shot three-part authorization" value="原生實作尚未完成" />
         </MobileCard>
-        <MobileCard title="交易執行閘門" detail="現有共享策略已改為 fail-closed：未知、未解析、地址或金額無法驗證的交易會被阻止；可審閱交易必須由連接的確認介面明確回傳同意。手機端確認介面與地址風險、合約解析、交易模擬仍未完成，因此目前不能宣稱完整 Shield 已接通。" />
+        <MobileCard title="Shield 告警原則（非交易閘門）" detail="Shield 只回報風險等級與原因。未知／未解析內容、地址或金額異常、風險服務失敗、模擬失敗及高風險合約都只能形成告警，不得由 Shield 否決、攔截或延遲轉帳。交易是否可簽名，必須由原生 Vault 簽名器獨立檢查 canonical payload、帳戶、鏈／網絡身份與當筆用戶授權。此原生簽名器目前尚未完成，因此真實轉帳仍保持關閉；這不是 Shield 風險告警的封鎖。" />
       </MobileScreen>
       <MobileNavigation />
     </View>
