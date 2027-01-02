@@ -96,7 +96,7 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_shareCount(
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_copySharePhrase(
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_copySharePhraseNative(
     JNIEnv* env, jclass, jlong session, jint share_index) {
   if (share_index < 0 || share_index > 255) {
     throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
@@ -148,7 +148,7 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_deriveAddress(
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_acknowledgeShareBackup(
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_acknowledgeShareBackupNative(
     JNIEnv* env, jclass, jlong session, jint share_index) {
   if (share_index < 0 || share_index > 255) {
     throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
@@ -160,20 +160,20 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_acknowledgeShareBacku
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_lockSession(
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_lockSessionNative(
     JNIEnv* env, jclass, jlong session) {
   throw_status(env, slipcore_ffi_session_lock(
       static_cast<slipcore_session_handle>(session)));
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_lockAllSessions(
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_lockAllSessionsNative(
     JNIEnv* env, jclass) {
   throw_status(env, slipcore_ffi_sessions_lock_all());
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_disposeSession(
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_disposeSessionNative(
     JNIEnv* env, jclass, jlong session) {
   throw_status(env, slipcore_ffi_session_dispose(
       static_cast<slipcore_session_handle>(session)));
