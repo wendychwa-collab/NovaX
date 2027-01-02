@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import Dispatch
 
 @main
@@ -46,7 +47,7 @@ struct SlipcoreSwiftSmoke {
 
         first.appendTo(records)
         var newline: UInt8 = 0x0A
-        records.append(&newline, length: 1)
+        withUnsafePointer(to: &newline) { records.append($0, length: 1) }
         second.appendTo(records)
 
         try NovaXSlipcoreNativeBridge.acknowledgeShareBackup(
