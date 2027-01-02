@@ -11,3 +11,13 @@ target_include_directories(novax_vault_jni PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/
 target_compile_features(novax_vault_jni PRIVATE cxx_std_17)
 find_library(android-log log REQUIRED)
 target_link_libraries(novax_vault_jni PRIVATE novax_crypto_core ${android-log})
+
+add_library(slipcore_ffi SHARED IMPORTED)
+set_target_properties(slipcore_ffi PROPERTIES
+  IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/${ANDROID_ABI}/libslipcore_ffi.so"
+)
+
+add_library(novax_slipcore_jni SHARED NativeSlipcoreJni.cpp)
+target_include_directories(novax_slipcore_jni PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(novax_slipcore_jni PRIVATE cxx_std_17)
+target_link_libraries(novax_slipcore_jni PRIVATE slipcore_ffi ${android-log})
