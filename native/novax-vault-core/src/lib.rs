@@ -11,13 +11,11 @@ use core::fmt;
 use std::collections::HashMap;
 
 use hmac::{Hmac, Mac};
-use novax_key_derivation::{derive_public_address, DerivationChain, DerivationError, DerivationNetwork};
+use novax_key_derivation::{derive_public_address, DerivationError};
+pub use novax_key_derivation::{DerivationChain, DerivationNetwork};
 use sha2::Sha256;
-use slipcore::{
-    share::Share,
-    vault::{VaultSession, VaultSessionError},
-    ShareProfile,
-};
+use slipcore::{share::Share, vault::VaultSession, ShareProfile};
+pub use slipcore::vault::VaultSessionError;
 use zeroize::Zeroizing;
 
 type HmacSha256 = Hmac<Sha256>;
