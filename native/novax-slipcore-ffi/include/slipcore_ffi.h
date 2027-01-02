@@ -51,6 +51,10 @@ slipcore_status slipcore_ffi_vault_id(
     slipcore_session_handle session, uint8_t *out_vault_id,
     size_t *inout_vault_id_len);
 
+/* Reads the standard SLIP-0039 Member threshold embedded in the active Vault. */
+slipcore_status slipcore_ffi_vault_member_threshold(
+    slipcore_session_handle session, uint8_t *out_member_threshold);
+
 /* Chain selectors: 1=Ethereum, 2=BNB, 3=TRON, 4=Bitcoin, 5=Solana. */
 /* Network selectors: 1=Sepolia, 2=BNB testnet, 3=Shasta, 4=BTC testnet, 5=Devnet. */
 /* Only the public address is returned; root/private-key bytes never cross this ABI. */
