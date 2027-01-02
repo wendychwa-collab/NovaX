@@ -59,7 +59,10 @@ public final class SlipcoreNativeBridge {
       }
       require(reExportRejected, "acknowledged share was exportable again");
 
-      byte[] records = (firstPhrase + "\n" + secondPhrase).getBytes(StandardCharsets.UTF_8);
+      byte[] records = new byte[first.length + 1 + second.length];
+      System.arraycopy(first, 0, records, 0, first.length);
+      records[first.length] = (byte) 0x0A;
+      System.arraycopy(second, 0, records, first.length + 1, second.length);
       long restored = 0;
       try {
         restored = restoreVaultNative(records);
@@ -91,7 +94,6 @@ public final class SlipcoreNativeBridge {
     } finally {
       Arrays.fill(first, (byte) 0);
       Arrays.fill(second, (byte) 0);
-      lockSession(session);
       disposeSession(session);
     }
 
