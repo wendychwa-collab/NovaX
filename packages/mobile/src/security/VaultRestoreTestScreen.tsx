@@ -11,14 +11,14 @@ type Props = Readonly<{ onCancel: () => void }>
 export function VaultRestoreTestScreen({ onCancel }: Props) {
   return (
     <View style={styles.page}>
-      <Text style={styles.kicker}>NOVAX VAULT · V2 SECURITY GATE</Text>
+      <Text style={styles.kicker}>NOVAX VAULT · SLIP-0039 SECURITY GATE</Text>
       <Text style={styles.title}>Vault 恢復暫時停用</Text>
       <Text style={styles.body}>
         舊版恢復方式會還原普通 BIP-39 錢包助記詞，並依賴額外 HMAC capsule；
         兩者都不符合 NovaX Vault 的安全規則，已禁止使用。
       </Text>
       <Text style={styles.warning}>
-        V2 跨設備恢復只接受同一原始 Vault share-set 的原始分片助記詞，
+        SLIP-0039 跨設備恢復只接受同一原始 Vault share-set 的原始分片助記詞，
         並且必須達到該 Vault 建立時的 k-of-n 門檻。雲端資料、密碼、裝置密鑰或普通 BIP-39 均不能替代。
       </Text>
       <Pressable style={styles.button} onPress={onCancel}>

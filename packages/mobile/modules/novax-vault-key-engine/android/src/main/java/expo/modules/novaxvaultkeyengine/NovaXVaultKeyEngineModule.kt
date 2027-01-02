@@ -22,12 +22,20 @@ class NovaXVaultKeyEngineModule : Module() {
     Constants("isAvailable" to false)
     OnActivityEntersBackground {
       // Drop all in-memory roots and shares before the app is backgrounded.
-      NovaXVaultNativeAccess.lockAllSessions()
+      try {
+        NovaXVaultNativeAccess.lockAllSessions()
+      } finally {
+        SlipcoreNativeBridge.appWillResignActive()
+      }
+    }
+    OnActivityEntersForeground {
+      SlipcoreNativeBridge.appDidBecomeActive()
     }
     AsyncFunction("beginCreateShares") { _: Map<String, Any?> -> unavailableMap() }
     AsyncFunction("getNextShare") { _: Map<String, Any?> -> unavailableNullableMap() }
     AsyncFunction("finalizeCreateShares") { _: Map<String, Any?> -> unavailableUnit() }
     AsyncFunction("beginRestoreFromOriginalShares") { unavailableMap() }
+    AsyncFunction("getVaultPublicMetadata") { _: Map<String, Any?> -> unavailableMap() }
     AsyncFunction("deriveAddress") { _: Map<String, Any?> -> unavailableString() }
     AsyncFunction("authorizeAndSignTransaction") { _: Map<String, Any?> -> unavailableMap() }
     AsyncFunction("dispose") { _: Map<String, Any?> -> unavailableUnit() }

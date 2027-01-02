@@ -16,9 +16,9 @@ export default function SendScreen() {
           <MobileStatus label="收款地址與格式檢查" value="尚未驗收" tone="pending" />
           <MobileStatus label="餘額與手續費估算" value="尚未驗收" tone="pending" />
           <MobileStatus label="原生交易解析與審閱" value="尚未接通；未知交易拒絕簽名" tone="blocked" />
-          <MobileStatus label="Shield 風險評估與模擬" value="風險資料源／合約解析／模擬器未接通，付款保持阻止" tone="blocked" />
-          <MobileStatus label="Canonical unsigned transaction" value="尚未建立與綁定；Shield 不允許進入簽名" tone="blocked" />
-          <MobileStatus label="Vault 原生簽名" value="安全鎖定" tone="blocked" />
+          <MobileStatus label="Shield 風險評估與模擬" value="僅提供風險等級與原因提示；來源尚未接通，不會由 Shield 攔截交易" tone="pending" />
+          <MobileStatus label="Canonical unsigned transaction" value="尚未建立與綁定；原生 Vault 簽名器必須獨立驗證完整交易內容" tone="blocked" />
+          <MobileStatus label="Vault 原生簽名" value="尚未完成原生實作與驗收；目前轉帳保持關閉（不是 Shield 風險告警造成）" tone="blocked" />
         </MobileCard>
         <MobileSectionLabel>Supported test networks</MobileSectionLabel>
         {NOVAX_NETWORKS.map(network => (

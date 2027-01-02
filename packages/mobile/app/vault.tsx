@@ -10,12 +10,12 @@ export default function VaultScreen() {
   return (
     <View style={s.page}>
       <MobileScreen
-        eyebrow="NovaX Vault · Security Test Mode"
+        eyebrow="NovaX Vault · NOVA Vault Core"
         title={t('vaultTitle')}
-        subtitle="Vault 目前僅開放介面與安全邊界檢視；原生秘密操作尚未實作，所有真實密鑰操作保持關閉。"
+        subtitle="新版 Rust SLIP-0039 Vault Core 已接入原生 ABI；多 Vault 数据模型和本地公开索引已建立。Android／iOS 原生安全 UI 与端到端验收仍未完成，秘密操作继续保持关闭。"
       >
         <MobileCard title="安全測試入口">
-          <MobileStatus label="Vault 模組入口" value="已開放" tone="ready" />
+          <MobileStatus label="Vault 模組入口" value="介面可查看；原生秘密操作仍安全鎖定" tone="blocked" />
           <MobileStatus label="WDK 公共資料隔離介面" value="已建立" tone="ready" />
           <MobileStatus label="五鏈精確測試網身份檢查" value="已建立" tone="ready" />
           <MobileStatus label="普通 BIP-39 恢復 Vault" value="永久禁止" tone="blocked" />
@@ -23,10 +23,10 @@ export default function VaultScreen() {
 
         <MobileSectionLabel>Native security acceptance</MobileSectionLabel>
         <MobileCard title="原生密鑰保管與恢復">
-          <MobileStatus label="Android 原生密鑰引擎" value="尚未完成" />
-          <MobileStatus label="iOS 原生密鑰引擎" value="尚未完成" />
-          <MobileStatus label="原始 Shamir 分片建立與恢復" value="尚未完成" />
-          <MobileStatus label="跨設備恢復與對抗測試" value="尚未完成" />
+          <MobileStatus label="Android JNI → NOVA Vault Core" value="接线已加入；新一轮构建验证中" />
+          <MobileStatus label="iOS Swift → NOVA Vault Core" value="接线已加入；新一轮构建验证中" />
+          <MobileStatus label="原生安全 UI 分片建立与恢复" value="尚未完成；目前不得开放真实操作" />
+          <MobileStatus label="跨设备恢复与对抗测试" value="尚未完成" />
         </MobileCard>
         <MobileCard title="五鏈與三段式簽名">
           <MobileStatus label="五鏈精確網絡身份綁定" value="已建立" tone="ready" />
@@ -47,7 +47,7 @@ export default function VaultScreen() {
         />
         <MobileCard
           title="為何真實 Vault 操作仍受保護"
-          detail="目前 Android 與 iOS 原生模組仍回報 isAvailable=false，所有秘密操作都會拒絕執行。這是刻意的安全保護：在原生密鑰保管、原始分片恢復、五鏈簽名及跨設備對抗測試完成前，不能讓真實資產依賴未完成的密鑰路徑。"
+          detail="目前 Android 與 iOS Expo 原生 Vault 模組仍回報 isAvailable=false，所有秘密操作都會拒絕執行。底層 Rust／JNI／Swift 連線與多 Vault 資料模型正在驗證，但原生逐份備份 UI、原生恢復介面、五鏈簽名、跨設備對抗測試及獨立安全審查尚未完成。在所有准入條件通過前，不能讓真實資產依賴未完成的密鑰路徑。"
         />
       </MobileScreen>
       <MobileNavigation />

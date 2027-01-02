@@ -319,17 +319,28 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 name = "novax-crypto-core"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.4",
+ "k256",
+ "novax-key-derivation",
+ "sha2",
+ "sha3",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "novax-key-derivation"
+version = "0.1.0"
+dependencies = [
  "bech32",
  "bip32",
  "bs58",
  "ed25519-dalek",
- "getrandom 0.4.4",
  "hmac",
  "k256",
  "ripemd",
  "sha2",
  "sha3",
- "subtle",
  "zeroize",
 ]
 

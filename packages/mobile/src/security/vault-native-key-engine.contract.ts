@@ -10,10 +10,15 @@ export type VaultNetworkId=
  |'eip155:11155111'|'eip155:97'|'tron:shasta'
  |'bip122:000000000933ea01ad0ee984209779ba'
  |'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
+/** Standard SLIP-0039 public share metadata. issuedTotalShares is local issuance metadata,
+ * not a field encoded into the standard mnemonic and may be absent after recovery.
+ */
 export type VaultPublicDescriptor=Readonly<{
- scheme:'NOVAX-NXMS-2';version:2;wordlistId:'novax-nxms2-en-2048-v3'
- shareSetId:string;threshold:number;totalShares:number;shareIndex:number
- byteLength:56;wordCount:41;rootCommitment:string
+ scheme:'SLIP-0039';version:1;vaultId:string
+ backupIdentifier:number;extendable:boolean;iterationExponent:number
+ groupIndex:number;groupThreshold:number;groupCount:number
+ memberIndex:number;memberThreshold:number;shareIndex:number
+ issuedTotalShares?:number;wordCount:33
 }>
 /** Public-only acknowledgement returned after native UI has shown one share. */
 export type NativeVaultShareView=Readonly<{descriptor:VaultPublicDescriptor;completed:true}>
@@ -51,10 +56,11 @@ export type VaultSignedArtifact=Readonly<{
  *   user-authorized operation. Background/cancel/timeout clears native state.
  */
 export interface NativeVaultKeyEngine {
- beginCreateShares(input:Readonly<{threshold:number;totalShares:number}>):Promise<Readonly<{sessionId:string;shareSetId:string}>>
+ beginCreateShares(input:Readonly<{threshold:number;totalShares:number}>):Promise<Readonly<{sessionId:string;vaultId:string}>>
  getNextShare(input:Readonly<{sessionId:string}>):Promise<NativeVaultShareView|null>
  finalizeCreateShares(input:Readonly<{sessionId:string;totalShares:number;confirmedShareIndexes:readonly number[]}>):Promise<void>
  beginRestoreFromOriginalShares():Promise<Readonly<{sessionId:string}>>
+ getVaultPublicMetadata(input:Readonly<{sessionId:string}>):Promise<Readonly<{vaultId:string;memberThreshold:number;backupIdentifier:number}>>
  deriveAddress(input:Readonly<{sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;accountIndex:number}>):Promise<string>
  authorizeAndSignTransaction(input:VaultTransactionRequest):Promise<VaultSignedArtifact>
  dispose(input:Readonly<{sessionId:string}>):Promise<void>
@@ -79,11 +85,11 @@ export const NOVAX_VAULT_DERIVATION_PROFILES:Readonly<Record<VaultChain,VaultDer
 /** Public-only native core request contract. All mnemonic parsing, roots, shares, child private keys,
  * signing passwords and authorization state stay inside the platform-native implementation.
  */
-export type NativeCryptoPublicSession=Readonly<{sessionId:string;domain:'vault-nxms-v2';profileVersion:'novax-derivation-v1'}>
+export type NativeCryptoPublicSession=Readonly<{sessionId:string;domain:'vault-slip39';profileVersion:'novax-derivation-v1'}>
 export type NativeCryptoCapabilities=Readonly<{isAvailable:boolean;engineVersion:string;vectorSetId:string}>
 export interface NovaXNativeCryptoCore {
  getCapabilities():Promise<NativeCryptoCapabilities>
- beginVaultNxmsV2Session():Promise<NativeCryptoPublicSession>
+ beginVaultSlip39Session():Promise<NativeCryptoPublicSession>
  deriveAddress(input:Readonly<{sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;accountIndex:number}>):Promise<string>
  signAuthorizedTransaction(input:VaultTransactionRequest):Promise<VaultSignedArtifact>
  disposeSession(input:Readonly<{sessionId:string}>):Promise<void>

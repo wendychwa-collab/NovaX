@@ -1,0 +1,110 @@
+name: NOVA Vault Core Hardening
+
+on:
+  pull_request:
+    branches:
+      - fix/vault-secret-boundary-kat
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-vault-hardening-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz-smoke:
+    name: Fuzz smoke - ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - fuzz_ems
+          - fuzz_share
+          - fuzz_rs1024
+          - fuzz_shamir
+          - fuzz_group
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: nightly
+          cache: false
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Run bounded fuzz smoke
+        working-directory: native/novax-slip39
+        run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=30 -max_len=16384 -rss_limit_mb=2048
+      - name: Preserve generated crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slipcore-fuzz-${{ matrix.target }}-${{ github.sha }}
+          path: native/novax-slip39/fuzz/artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+  slipcore-ffi-host:
+    name: NOVA Vault FFI host build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Format NovaX Vault Core
+        run: cargo fmt --manifest-path native/novax-vault-core/Cargo.toml
+      - name: Clippy NovaX Vault Core with warnings denied
+        run: cargo clippy --manifest-path native/novax-vault-core/Cargo.toml --all-targets -- -D warnings
+      - name: Test NovaX Vault Core multi-Vault collection and recovery
+        run: cargo test --manifest-path native/novax-vault-core/Cargo.toml
+      - name: Format native NOVA SLIP-0039 FFI
+        run: cargo fmt --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Clippy native NOVA SLIP-0039 FFI with warnings denied
+        run: cargo clippy --manifest-path native/novax-slipcore-ffi/Cargo.toml --all-targets -- -D warnings
+      - name: Run opaque-session create, export, restore and lock tests
+        run: cargo test --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Build native C ABI library
+        run: cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Verify C ABI exports remain present
+        run: |
+          set -euo pipefail
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_create_vault
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_restore_vault
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_copy_share_phrase
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_derive_address
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_vault_id
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_vault_member_threshold
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_sessions_lock
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_app_will_resign_active
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_app_did_become_active
+
+  shared-key-derivation:
+    name: Shared five-chain derivation crate tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Format shared derivation crate
+        run: cargo fmt --manifest-path native/novax-key-derivation/Cargo.toml
+      - name: Clippy shared derivation crate with warnings denied
+        run: cargo clippy --manifest-path native/novax-key-derivation/Cargo.toml --all-targets -- -D warnings
+      - name: Run independent five-chain address known-answer tests
+        run: cargo test --manifest-path native/novax-key-derivation/Cargo.toml
+      - name: Verify the new NOVA SLIP-0039 FFI does not link the legacy NXMS core
+        run: |
+          set -euo pipefail
+          tree="$(cargo tree --manifest-path native/novax-slipcore-ffi/Cargo.toml --edges normal --prefix none)"
+          printf '%s\\n' "$tree"
+          if printf '%s\\n' "$tree" | grep -q '^novax-crypto-core '; then
+            echo 'NOVA SLIP-0039 FFI must not depend on the legacy NXMS V2 crate.' >&2
+            exit 1
+          fi

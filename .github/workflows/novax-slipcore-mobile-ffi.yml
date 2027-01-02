@@ -1,0 +1,212 @@
+name: NOVA Vault Core Android JNI and iOS Swift FFI
+
+on:
+  # PR synchronize is the single source of CI for this branch. Avoid duplicate
+  # push + pull_request workflows consuming the same runner slots.
+  pull_request:
+    branches:
+      - fix/vault-secret-boundary-kat
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only PR synchronize events are used; cancel stale runs from older commits on the same source branch.
+  group: nova-mobile-ffi-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  android-jni:
+    name: Android Rust FFI + JNI compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Locate Android SDK and install pinned NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then echo "sdkmanager missing" >&2; exit 1; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "ndk;27.1.12297006" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "platform-tools"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
+      - name: Build the new NOVA Vault Core FFI only (keep legacy NXMS V2 separate)
+        run: bash scripts/build-novax-android-slipcore.sh
+      - name: Verify the new NOVA Vault Core FFI shared library symbols
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a x86_64; do
+            lib="packages/mobile/modules/novax-vault-key-engine/android/src/main/jniLibs/$abi/libslipcore_ffi.so"
+            test -s "$lib"
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_create_vault
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_restore_vault
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_copy_share_phrase
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_derive_address
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_vault_id
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_vault_member_threshold
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_vault_issued_total_shares
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_vault_backup_identifier
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_sessions_lock_all
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_will_resign_active
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_did_become_active
+          done
+      - name: Compile the real Android JNI adapters with NDK
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a x86_64; do
+            BUILD="/tmp/novax-slipcore-jni-$abi"
+            cmake -S packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp \
+              -B "$BUILD" \
+              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=23 \
+              -DNOVAX_BUILD_LEGACY_VAULT_JNI=OFF
+            cmake --build "$BUILD" --parallel 2 --target novax_slipcore_jni
+            test -s "$BUILD/libnovax_slipcore_jni.so"
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build host NOVA Vault Core FFI and host JNI adapter
+        run: |
+          set -euo pipefail
+          cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
+          g++ -shared -fPIC -std=c++17 \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            -Ipackages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/include \
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeSlipcoreJni.cpp \
+            -Lnative/novax-slipcore-ffi/target/release -lslipcore_ffi \
+            -Wl,-rpath,"$PWD/native/novax-slipcore-ffi/target/release" \
+            -o /tmp/libnovax_slipcore_jni.so
+      - name: Run JVM JNI create, restore and five-chain address parity smoke
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/novax-slipcore-jni-classes
+          javac -d /tmp/novax-slipcore-jni-classes \
+            native/novax-slipcore-ffi/tests/jni-host-smoke/SlipcoreNativeBridge.java
+          java -Djava.library.path=/tmp -cp /tmp/novax-slipcore-jni-classes \
+            expo.modules.novaxvaultkeyengine.SlipcoreNativeBridge
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install mobile workspace dependencies
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Typecheck mobile Vault contracts
+        run: npm run typecheck --workspace @novax/mobile
+      - name: Test wallet-core Vault policy
+        run: npm test --workspace @novax/wallet-core
+      - name: Test NovaX Shield advisory-only transaction policy
+        run: npm test --workspace @novax/shield
+      - name: Generate Android native project
+        working-directory: packages/mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Compile Kotlin native bridge
+        working-directory: packages/mobile/android
+        run: ./gradlew :novax-vault-key-engine:compileDebugKotlin --no-daemon
+      - name: Package the native module AAR
+        working-directory: packages/mobile/android
+        run: ./gradlew :novax-vault-key-engine:assembleDebug --no-daemon
+      - name: Run NOVA Vault Core JNI on a real Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub Linux hosted runners do not expose KVM. Android Emulator 37+
+          # requires this explicit opt-in before it will use TCG software CPU emulation.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          working-directory: packages/mobile/android
+          script: |
+            adb shell getprop ro.product.cpu.abi
+            ./gradlew :novax-vault-key-engine:connectedDebugAndroidTest --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novax-slipcore-android-ffi-jni
+          path: |
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/jniLibs/
+            /tmp/novax-slipcore-jni-arm64-v8a/libnovax_slipcore_jni.so
+            /tmp/novax-slipcore-jni-x86_64/libnovax_slipcore_jni.so
+            packages/mobile/modules/novax-vault-key-engine/android/build/outputs/aar/novax-vault-key-engine-debug.aar
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-swift-ffi:
+    name: iOS Rust staticlib + Swift FFI compile
+    # Keep iOS verification running even if the Android emulator job fails.
+    if: ${{ always() }}
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Build NOVA Vault Core static libraries and XCFramework
+        run: bash scripts/build-novax-ios-slipcore.sh
+      - name: Verify XCFramework contains all required architectures
+        run: |
+          set -euo pipefail
+          FRAMEWORK="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework"
+          test -d "$FRAMEWORK"
+          find "$FRAMEWORK" -name libslipcore_ffi.a -print -exec nm -gU {} \; > /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_create_vault /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_restore_vault /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_copy_share_phrase /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_derive_address /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_vault_id /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_vault_member_threshold /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_vault_issued_total_shares /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_vault_backup_identifier /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_sessions_lock_all /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_app_will_resign_active /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_app_did_become_active /tmp/novax-slipcore-ios-symbols.txt
+      - name: Typecheck Swift bridge against iOS device and simulator SDKs
+        run: |
+          set -euo pipefail
+          BRIDGE="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift"
+          HEADER="packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h"
+          IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          swiftc -typecheck -target arm64-apple-ios -sdk "$IOS_SDK" \\
+            -import-objc-header "$HEADER" "$BRIDGE"
+          swiftc -typecheck -target arm64-apple-ios-simulator -sdk "$SIMULATOR_SDK" \\
+            -import-objc-header "$HEADER" "$BRIDGE"
+          swiftc -typecheck -target x86_64-apple-ios-simulator -sdk "$SIMULATOR_SDK" \\
+            -import-objc-header "$HEADER" "$BRIDGE"
+          swiftc -typecheck -import-objc-header "$HEADER" "$BRIDGE"
+      - name: Build host NOVA Vault Core FFI for Swift runtime smoke
+        run: cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Run Swift native create, restore and five-chain address parity smoke
+        run: |
+          set -euo pipefail
+          swiftc \
+            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift \
+            native/novax-slipcore-ffi/tests/swift-host-smoke/SlipcoreSwiftSmoke.swift \
+            -L native/novax-slipcore-ffi/target/release -lslipcore_ffi \
+            -Xlinker -rpath -Xlinker "$PWD/native/novax-slipcore-ffi/target/release" \
+            -o /tmp/novax-slipcore-swift-smoke
+          /tmp/novax-slipcore-swift-smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novax-slipcore-ios-swift-ffi
+          path: packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework/
+          if-no-files-found: error
+          retention-days: 14

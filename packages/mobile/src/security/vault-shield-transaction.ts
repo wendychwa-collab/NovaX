@@ -4,10 +4,15 @@ import type {VaultTransactionRequest} from './vault-native-key-engine.contract'
 import {assertVaultSignedArtifactForBroadcast,assertVaultWdkPublicBuildRequest,type VaultPublicChainGateway,type VaultUnsignedTransactionBuildRequest,type VaultUnsignedTransaction} from './vault-public-chain-gateway'
 type RiskAssessor=(context:{intent:ShieldIntent;structural:ShieldResult})=>Promise<ShieldRiskAssessment>|ShieldRiskAssessment
 type ReceiptVerifier=(context:{intent:ShieldIntent;assessment:ShieldRiskAssessment})=>Promise<boolean>|boolean
-type Confirmation=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment|null})=>Promise<boolean>|boolean
+/** Advisory-only UI notification. Its return value is ignored and it is never awaited. */
+type ShieldWarningPresenter=(context:{intent:ShieldIntent;result:ShieldResult;assessment:ShieldRiskAssessment|null})=>Promise<unknown>|unknown
 type TransactionParser=(unsigned:VaultUnsignedTransaction)=>Promise<Omit<ShieldIntent,'canonicalPayloadBase64'>>|Omit<ShieldIntent,'canonicalPayloadBase64'>
 
 /**
+ * The required onShieldWarning callback presents the advisory severity/reason.
+ * It is deliberately non-blocking: callback return values, exceptions and delays
+ * never authorize, veto or pause the native signer/broadcaster.
+ *
  * Single transaction orchestration boundary:
  * public WDK build -> best-effort Shield parsing/risk advice -> native Vault
  * payload parsing, three-segment authorization and signing -> signed-artifact
@@ -24,7 +29,7 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
  parseTransaction?:TransactionParser
  assessRisk?:RiskAssessor
  verifyReceipt?:ReceiptVerifier
- confirm?:Confirmation
+ onShieldWarning:ShieldWarningPresenter
  gateway:VaultPublicChainGateway
 }>):Promise<Readonly<{transactionId:string;transactionDigest:string;shieldReceiptHash?:string}>>{
  assertVaultWdkPublicBuildRequest(input.buildInput)
@@ -50,7 +55,7 @@ export async function executeVaultTransactionWithShield(input:Readonly<{
   intent,
   assessRisk:parserSucceeded?input.assessRisk:undefined,
   verifyReceipt:parserSucceeded?input.verifyReceipt:undefined,
-  confirm:input.confirm,
+  onWarning:input.onShieldWarning,
   execute:async()=>{
    // Shield is advisory-only. Missing, delayed, unverified or high-risk
    // assessments must not veto an otherwise valid user-authorized transfer.

@@ -15,6 +15,7 @@ public final class NovaXVaultKeyEngineModule: Module {
     AsyncFunction("getNextShare") { (_ input: [String: Any]) throws -> [String: Any]? in throw self.unavailable() }
     AsyncFunction("finalizeCreateShares") { (_ input: [String: Any]) throws -> Void in throw self.unavailable() }
     AsyncFunction("beginRestoreFromOriginalShares") { () throws -> [String: Any] in throw self.unavailable() }
+    AsyncFunction("getVaultPublicMetadata") { (_ input: [String: Any]) throws -> [String: Any] in throw self.unavailable() }
     AsyncFunction("deriveAddress") { (_ input: [String: Any]) throws -> String in throw self.unavailable() }
     AsyncFunction("authorizeAndSignTransaction") { (_ input: [String: Any]) throws -> [String: Any] in throw self.unavailable() }
     AsyncFunction("dispose") { (_ input: [String: Any]) throws -> Void in throw self.unavailable() }

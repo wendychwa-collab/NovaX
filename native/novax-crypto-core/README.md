@@ -1,6 +1,6 @@
-# NovaX shared native cryptographic core
+# Legacy NovaX Native Crypto Core — NXMS Preservation Only
 
-This Rust crate is the shared native cryptographic engine intended for Android/Kotlin JNI and iOS/Swift FFI.
+This crate is a preserved legacy implementation. Its NXMS V2/V3 phrase/frame and Shamir Vault paths are **not** the active NOVA Vault Core and must not be used to create or restore new NovaX Vaults. New Vault creation/recovery belongs exclusively to `nova-vault-core` over `nova-slip39-core`. The new `nova-vault-ffi` dependency graph is tested to exclude this crate. Preserve this crate only for reviewed, explicit legacy recovery/migration and isolated historical candidate code.
 
 ## Implemented code (not release-enabled)
 
@@ -37,3 +37,12 @@ Kotlin/Swift native code may call the private Rust ABI. Secret phrases, roots, s
 8. Complete internal security review and testnet acceptance before building fresh Android/iOS application packages.
 
 The Rust Shamir/frame/codec code is real implementation, but it does not yet constitute a complete or enabled Vault wallet.
+
+
+## Legacy-only restrictions
+
+- Do not add `novax-crypto-core` as a dependency of `nova-vault-core` or `nova-vault-ffi`.
+- Do not call `nx_vault_create_shamir_v2`, `nx_vault_restore_original_nxms_v2`, or NXMS V3 phrase APIs from a new Vault creation or SLIP-0039 restore flow.
+- Keep `nx_core_is_available() == 0`; the legacy capability must remain fail-closed.
+- Keep NXMS dictionaries, fixtures, known-answer vectors and decoders unchanged for legacy recovery until a separate migration flow has been accepted.
+- Any migration must explicitly recover with the original NXMS decoder, create a separate new SLIP-0039 Vault, restore it on another device, compare all five chain addresses, and obtain user confirmation before any legacy-retirement decision.
