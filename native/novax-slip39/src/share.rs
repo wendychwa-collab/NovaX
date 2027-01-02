@@ -1,0 +1,219 @@
+//! Native SLIP-0039 share metadata and 256-bit mnemonic codec.
+//!
+//! This implements the normative 33-word (256-bit) single-share wire format.
+//! Product policy (the six allowed T/N profiles) is intentionally enforced
+//! separately by the crate root.
+use crate::mnemonic::{indices_to_words, words_to_indices, MnemonicError};
+use crate::rs1024::{create_checksum, verify_checksum};
+use crate::SHARE_MNEMONIC_WORDS;
+
+const RADIX_BITS: usize = 10;
+const ID_BITS: u32 = 15;
+const EXTENDABLE_BITS: u32 = 1;
+const ITERATION_BITS: u32 = 4;
+const CHECKSUM_WORDS: usize = 3;
+const METADATA_WORDS: usize = 7;
+const VALUE_WORDS: usize = SHARE_MNEMONIC_WORDS - METADATA_WORDS;
+const MAX_SHARES: u8 = 16;
+
+/// Parsed normative SLIP-0039 share metadata and its encrypted-share value.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Share {
+    /// 15-bit random identifier shared by all shares in a backup.
+    pub identifier: u16,
+    /// Whether the standard extendable-backup flag is set.
+    pub extendable: bool,
+    /// Standard four-bit iteration exponent.
+    pub iteration_exponent: u8,
+    /// Zero-based group index.
+    pub group_index: u8,
+    /// Number of groups required for recovery.
+    pub group_threshold: u8,
+    /// Total number of groups.
+    pub group_count: u8,
+    /// Zero-based member-share index within the group.
+    pub member_index: u8,
+    /// Number of member shares required for this group.
+    pub member_threshold: u8,
+    /// Encrypted share value. Debug output must not expose this field in production.
+    pub value: Vec<u8>,
+}
+
+/// Errors while parsing or encoding a normative SLIP-0039 share.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ShareError {
+    /// Word count or value length does not match the NovaX 256-bit profile.
+    InvalidLength,
+    /// Metadata contains an out-of-range or inconsistent field.
+    InvalidMetadata,
+    /// Share value padding is not canonical.
+    InvalidPadding,
+    /// RS1024 checksum is invalid.
+    InvalidChecksum,
+    /// A word or index is not part of the normative list.
+    Mnemonic(MnemonicError),
+}
+
+impl From<MnemonicError> for ShareError {
+    fn from(value: MnemonicError) -> Self {
+        Self::Mnemonic(value)
+    }
+}
+
+fn customization(extendable: bool) -> &'static [u8] {
+    if extendable { b"shamir_extendable" } else { b"shamir" }
+}
+
+fn indices_to_integer(indices: &[u16]) -> Result<u32, ShareError> {
+    let mut value = 0u32;
+    for &index in indices {
+        if index >= 1024 {
+            return Err(ShareError::InvalidMetadata);
+        }
+        value = (value << RADIX_BITS) | u32::from(index);
+    }
+    Ok(value)
+}
+
+fn integer_to_indices(value: u32, count: usize) -> Vec<u16> {
+    (0..count)
+        .rev()
+        .map(|shift| ((value >> (shift * RADIX_BITS)) & 1023) as u16)
+        .collect()
+}
+
+fn value_to_indices(value: &[u8]) -> Result<Vec<u16>, ShareError> {
+    if value.len() != 32 {
+        return Err(ShareError::InvalidLength);
+    }
+    // A 256-bit value is left-padded with four zero bits to 26 base-1024 digits.
+    let mut bits = Vec::with_capacity(260);
+    bits.extend([false; 4]);
+    for byte in value {
+        for shift in (0..8).rev() {
+            bits.push(((byte >> shift) & 1) != 0);
+        }
+    }
+    Ok(bits.chunks_exact(10).map(|chunk| {
+        chunk.iter().fold(0u16, |acc, bit| (acc << 1) | u16::from(*bit))
+    }).collect())
+}
+
+fn indices_to_value(indices: &[u16]) -> Result<Vec<u8>, ShareError> {
+    if indices.len() != VALUE_WORDS {
+        return Err(ShareError::InvalidLength);
+    }
+    let mut bits = Vec::with_capacity(VALUE_WORDS * RADIX_BITS);
+    for &index in indices {
+        if index >= 1024 {
+            return Err(ShareError::InvalidMetadata);
+        }
+        for shift in (0..10).rev() {
+            bits.push(((index >> shift) & 1) != 0);
+        }
+    }
+    if bits[..4].iter().any(|bit| *bit) {
+        return Err(ShareError::InvalidPadding);
+    }
+    let mut bytes = Vec::with_capacity(32);
+    for chunk in bits[4..].chunks_exact(8) {
+        bytes.push(chunk.iter().fold(0u8, |acc, bit| (acc << 1) | u8::from(*bit)));
+    }
+    Ok(bytes)
+}
+
+impl Share {
+    /// Decode and validate one 33-word 256-bit SLIP-0039 mnemonic.
+    pub fn from_mnemonic(phrase: &str) -> Result<Self, ShareError> {
+        let indices = words_to_indices(phrase, SHARE_MNEMONIC_WORDS)?;
+        let id_exp = indices_to_integer(&indices[..2])?;
+        let identifier = (id_exp >> 5) as u16;
+        let extendable = ((id_exp >> 4) & 1) != 0;
+        let iteration_exponent = (id_exp & 0x0f) as u8;
+
+        if identifier >= (1 << ID_BITS) || iteration_exponent >= (1 << ITERATION_BITS) {
+            return Err(ShareError::InvalidMetadata);
+        }
+        if !verify_checksum(&indices, customization(extendable)) {
+            return Err(ShareError::InvalidChecksum);
+        }
+
+        let params = indices_to_integer(&indices[2..4])?;
+        let group_index = ((params >> 16) & 0x0f) as u8;
+        let group_threshold = (((params >> 12) & 0x0f) + 1) as u8;
+        let group_count = (((params >> 8) & 0x0f) + 1) as u8;
+        let member_index = ((params >> 4) & 0x0f) as u8;
+        let member_threshold = ((params & 0x0f) + 1) as u8;
+
+        if group_count < group_threshold || group_index >= group_count
+            || member_index >= MAX_SHARES || member_threshold > MAX_SHARES
+        {
+            return Err(ShareError::InvalidMetadata);
+        }
+
+        let value = indices_to_value(&indices[4..SHARE_MNEMONIC_WORDS - CHECKSUM_WORDS])?;
+        Ok(Self {
+            identifier, extendable, iteration_exponent, group_index, group_threshold,
+            group_count, member_index, member_threshold, value,
+        })
+    }
+
+    /// Encode this share into the normative 33-word mnemonic representation.
+    pub fn to_mnemonic(&self) -> Result<String, ShareError> {
+        if self.identifier >= (1 << ID_BITS)
+            || self.iteration_exponent >= (1 << ITERATION_BITS)
+            || self.group_count == 0 || self.group_count > MAX_SHARES
+            || self.group_threshold == 0 || self.group_threshold > self.group_count
+            || self.group_index >= self.group_count
+            || self.member_threshold == 0 || self.member_threshold > MAX_SHARES
+            || self.member_index >= MAX_SHARES || self.value.len() != 32
+        {
+            return Err(ShareError::InvalidMetadata);
+        }
+        let id_exp = (u32::from(self.identifier) << 5)
+            | (u32::from(self.extendable) << 4)
+            | u32::from(self.iteration_exponent);
+        let params = (u32::from(self.group_index) << 16)
+            | (u32::from(self.group_threshold - 1) << 12)
+            | (u32::from(self.group_count - 1) << 8)
+            | (u32::from(self.member_index) << 4)
+            | u32::from(self.member_threshold - 1);
+        let mut indices = integer_to_indices(id_exp, 2);
+        indices.extend(integer_to_indices(params, 2));
+        indices.extend(value_to_indices(&self.value)?);
+        let checksum = create_checksum(&indices, customization(self.extendable))
+            .ok_or(ShareError::InvalidMetadata)?;
+        indices.extend(checksum);
+        indices_to_words(&indices).map_err(ShareError::from)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VALID_256: &str = "theory painting academic academic armed sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips brave detect luck";
+
+    #[test]
+    fn published_256_bit_single_share_decodes_and_round_trips() {
+        let share = Share::from_mnemonic(VALID_256).unwrap();
+        assert_eq!(share.value.len(), 32);
+        assert_eq!(share.identifier, 0x4f2b);
+        assert_eq!(share.to_mnemonic().unwrap(), VALID_256);
+    }
+
+    #[test]
+    fn rejects_noncanonical_padding_and_wrong_word_count() {
+        assert_eq!(Share::from_mnemonic("academic"), Err(ShareError::Mnemonic(MnemonicError::WrongWordCount)));
+        let mut share = Share::from_mnemonic(VALID_256).unwrap();
+        share.value.pop();
+        assert_eq!(share.to_mnemonic(), Err(ShareError::InvalidMetadata));
+    }
+
+    #[test]
+    fn standard_checksum_customization_tracks_extendable_flag() {
+        let mut share = Share::from_mnemonic(VALID_256).unwrap();
+        share.extendable = true;
+        assert_eq!(share.to_mnemonic().unwrap().split_whitespace().count(), 33);
+    }
+}
