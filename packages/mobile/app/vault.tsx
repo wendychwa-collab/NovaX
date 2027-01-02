@@ -3,6 +3,7 @@ import { Text } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Page, Heading, Card, Body, Eyebrow, ActionButton, StatusPill } from '../src/ui/components'
 import { useNovaTheme } from '../src/ui/theme'
+import { VaultShareReview } from '../src/security/VaultShareReview'
 
 const profiles = ['2 / 3', '3 / 3', '3 / 5', '5 / 5', '5 / 8', '8 / 8']
 
@@ -17,6 +18,7 @@ export default function VaultScreen() {
       <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700' }}>Vault is not initialized</Text>
       <Body muted>No shares have been created or recovered by this screen. Creation and recovery remain disabled until native Slipcore passes its full acceptance gates.</Body>
     </Card>
+    <VaultShareReview />
     <Card>
       <Eyebrow>Supported recovery profiles</Eyebrow>
       <Body muted>The first number is the minimum number of shares required for recovery. The second is the total number generated.</Body>
