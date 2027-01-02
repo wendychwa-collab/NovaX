@@ -82,7 +82,24 @@ struct SlipcoreSwiftSmoke {
 
         try NovaXSlipcoreNativeBridge.disposeSession(session: restored)
         try NovaXSlipcoreNativeBridge.disposeSession(session: session)
-        print("Slipcore Swift create/export/ack/restore/five-chain-address/lock smoke: PASS")
+
+        try NovaXSlipcoreNativeBridge.appWillResignActive()
+        var inactiveRejected = false
+        do {
+          _ = try NovaXSlipcoreNativeBridge.createVault(
+            threshold: 2, totalShares: 3, iterationExponent: 1
+          )
+        } catch let error as NSError {
+          inactiveRejected = error.code == Int(SLIPCORE_STATUS_APP_INACTIVE.rawValue)
+        }
+        precondition(inactiveRejected, "Vault creation remained available while app inactive")
+        try NovaXSlipcoreNativeBridge.appDidBecomeActive()
+        let resumed = try NovaXSlipcoreNativeBridge.createVault(
+          threshold: 2, totalShares: 3, iterationExponent: 1
+        )
+        try NovaXSlipcoreNativeBridge.disposeSession(session: resumed)
+
+        print("Slipcore Swift create/export/restore/five-chain-address/lifecycle smoke: PASS")
       } catch {
         fputs("Slipcore Swift smoke failed: \(error)\n", stderr)
         exit(1)
