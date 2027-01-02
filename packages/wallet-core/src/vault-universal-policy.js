@@ -1,13 +1,16 @@
 /**
  * Universal NovaX Vault security policy.
- * Applies to every k-of-n Vault profile, current or future.
- * This module is policy enforcement only; it is not a cryptographic primitive.
+ * New creation and recovery are standard SLIP-0039, implemented by the NOVA Vault Core.
+ * Legacy NXMS formats are migration-only and are not accepted by this policy.
  */
-export const NOVAX_VAULT_POLICY_VERSION = 2
+export const NOVAX_VAULT_POLICY_VERSION = 3
 export const NOVAX_VAULT_POLICY = Object.freeze({
-  mnemonicScheme: 'NOVAX-NXMS-2',
-  dictionaryId: 'novax-nxms2-en-2048-v2',
-  recoveryCredential: 'original-vault-share-mnemonics-only',
+  mnemonicScheme: 'SLIP-0039',
+  shareWordCount: 33,
+  groupThreshold: 1,
+  groupCount: 1,
+  recoveryCredential: 'original-slip39-share-mnemonics-only',
+  legacyFormatsAcceptedForNewVault: false,
   ordinaryBip39MayRestoreVault: false,
   alternateRecoveryCredentialsAllowed: false,
   hmacCapsuleMayRestoreVault: false,
@@ -22,35 +25,48 @@ export const NOVAX_VAULT_POLICY = Object.freeze({
   requireOriginalThreshold: true
 })
 
+const ALLOWED_PROFILES = new Set(['1/1','2/2','2/3','3/3','3/5','5/5','5/8','8/8'])
+
 export function assertVaultThreshold(threshold, totalShares) {
+  const profile = `${threshold}/${totalShares}`
   if (!Number.isSafeInteger(threshold) || !Number.isSafeInteger(totalShares) ||
-      threshold < 2 || totalShares < threshold || totalShares > 255) {
-    throw new Error('Invalid Vault k-of-n threshold')
+      !ALLOWED_PROFILES.has(profile)) {
+    throw new Error('Unsupported NovaX SLIP-0039 Vault member threshold profile')
   }
   return Object.freeze({ threshold, totalShares })
 }
 
+/** Validate the public metadata parsed by native SLIP-0039; phrases never enter JavaScript. */
 export function assertVaultRestoreShares(shares) {
   if (!Array.isArray(shares) || shares.length === 0) {
-    throw new Error('Original Vault share mnemonics are required')
+    throw new Error('Original SLIP-0039 share mnemonics are required')
   }
   const first = shares[0]
-  assertVaultThreshold(first?.threshold, first?.totalShares)
-  if (shares.length < first.threshold) {
-    throw new Error('Insufficient original Vault share mnemonics for the original threshold')
+  if (!first || first.scheme !== 'SLIP-0039' || first.version !== 1 ||
+      first.groupThreshold !== 1 || first.groupCount !== 1 || first.groupIndex !== 0 ||
+      !Number.isSafeInteger(first.memberThreshold) || first.memberThreshold < 1 || first.memberThreshold > 16 ||
+      !Number.isSafeInteger(first.backupIdentifier) || first.backupIdentifier < 0 || first.backupIdentifier >= 32768 ||
+      typeof first.extendable !== 'boolean' || !Number.isSafeInteger(first.iterationExponent) ||
+      first.iterationExponent < 0 || first.iterationExponent > 15) {
+    throw new Error('Invalid standard SLIP-0039 single-group share metadata')
   }
-  if (shares.length > first.totalShares) {
-    throw new Error('Too many Vault shares were supplied')
+  if (shares.length < first.memberThreshold) {
+    throw new Error('Insufficient original SLIP-0039 shares for the encoded member threshold')
   }
-  if (shares.some(share => !share || share.scheme !== 'NOVAX-NXMS-2' ||
-      share.version !== 2 || share.shareSetId !== first.shareSetId ||
-      share.threshold !== first.threshold || share.totalShares !== first.totalShares)) {
-    throw new Error('Vault shares must belong to the same original Vault share set')
+  if (shares.length > first.memberThreshold) {
+    throw new Error('Too many shares supplied for the encoded SLIP-0039 member threshold')
   }
-  const indexes = shares.map(share => share.shareIndex)
-  if (indexes.some(index => !Number.isSafeInteger(index) || index < 1 || index > 255) ||
+  if (shares.some(share => !share || share.scheme !== 'SLIP-0039' || share.version !== 1 ||
+      share.backupIdentifier !== first.backupIdentifier || share.extendable !== first.extendable ||
+      share.iterationExponent !== first.iterationExponent || share.groupIndex !== first.groupIndex ||
+      share.groupThreshold !== first.groupThreshold || share.groupCount !== first.groupCount ||
+      share.memberThreshold !== first.memberThreshold)) {
+    throw new Error('SLIP-0039 shares must belong to the same original backup set and threshold')
+  }
+  const indexes = shares.map(share => share.memberIndex)
+  if (indexes.some(index => !Number.isSafeInteger(index) || index < 0 || index > 15) ||
       new Set(indexes).size !== indexes.length) {
-    throw new Error('Vault share indexes must be valid and unique')
+    throw new Error('SLIP-0039 member indexes must be valid and unique')
   }
   return true
 }
@@ -86,8 +102,8 @@ export function assertVaultSecretExportAllowed({ backupComplete } = {}) {
 }
 
 export function assertVaultRecoveryCredential(credentialType) {
-  if (credentialType !== 'original-vault-share-mnemonics') {
-    throw new Error('Forbidden: only the original Vault k-of-n share mnemonics may restore a Vault')
+  if (credentialType !== 'original-vault-share-mnemonics' && credentialType !== 'original-slip39-share-mnemonics') {
+    throw new Error('Forbidden: only the original SLIP-0039 Vault share mnemonics may restore a Vault')
   }
   return true
 }
