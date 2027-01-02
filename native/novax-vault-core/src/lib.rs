@@ -14,8 +14,8 @@ use hmac::{Hmac, Mac};
 use novax_key_derivation::{derive_public_address, DerivationError};
 pub use novax_key_derivation::{DerivationChain, DerivationNetwork};
 use sha2::Sha256;
-use slipcore::{share::Share, vault::VaultSession, ShareProfile};
-pub use slipcore::vault::VaultSessionError;
+use nova_slip39_core::{share::Share, vault::VaultSession, ShareProfile};
+pub use nova_slip39_core::vault::VaultSessionError;
 use zeroize::Zeroizing;
 
 type HmacSha256 = Hmac<Sha256>;
