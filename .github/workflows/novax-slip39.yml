@@ -1,9 +1,6 @@
 name: NovaX Slipcore (SLIP-0039)
 
 on:
-  push:
-    branches:
-      - feat/novax-slip39-native-migration
   pull_request:
     branches:
       - fix/vault-secret-boundary-kat
@@ -12,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: slipcore-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: nova-slip39-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.workflow }}
+  cancel-in-progress: true
 
 jobs:
   slipcore-profile-gate:
