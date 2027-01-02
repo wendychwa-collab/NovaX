@@ -18,7 +18,7 @@ const palettes = {
   },
 } as const
 
-type Palette = typeof palettes.light
+type Palette = { [K in keyof typeof palettes.light]: string }
 type ThemeContextValue = {
   preference: ThemePreference
   setPreference: (value: ThemePreference) => void
@@ -33,7 +33,7 @@ export function NovaThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreference] = useState<ThemePreference>('system')
   const mode = preference === 'system' ? (system === 'light' ? 'light' : 'dark') : preference
   const value = useMemo(() => ({
-    preference, setPreference, mode, colors: palettes[mode],
+    preference, setPreference, mode, colors: palettes[mode] as Palette,
   }), [preference, mode])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
