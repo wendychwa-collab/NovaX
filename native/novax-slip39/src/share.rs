@@ -204,14 +204,40 @@ mod tests {
     }
 
     #[test]
-    fn official_256_bit_2_of_3_share_vectors_round_trip() {
+    fn official_256_bit_2_of_3_vector_recovers_reference_ems() {
+        use crate::shamir::{recover_secret, RawShare};
+
         const SHARE_A: &str = "humidity disease academic always aluminum jewelry energy woman receiver strategy amuse duckling lying evidence network walnut tactics forget hairy rebound impulse brother survive clothes stadium mailman rival ocean reward venture always armed unwrap";
         const SHARE_B: &str = "humidity disease academic agency actress jacket gross physics cylinder solution fake mortgage benefit public busy prepare sharp friar change work slow purchase ruler again tricycle involve viral wireless mixture anatomy desert cargo upgrade";
-        for phrase in [SHARE_A, SHARE_B] {
-            let share = Share::from_mnemonic(phrase).unwrap();
-            assert_eq!(share.value.len(), 32);
-            assert_eq!(share.to_mnemonic().unwrap(), phrase);
-        }
+        // Reference-cipher output for the published vector's Master Secret,
+        // identifier 0x37c7, iteration exponent 2, non-extendable profile,
+        // and the vector suite's explicit TREZOR test passphrase.
+        // This is test-only interoperability data; NovaX product UX remains
+        // fixed to its separately specified empty-passphrase profile.
+        const EXPECTED_EMS: [u8; 32] = [
+            0x02, 0x04, 0x62, 0x2f, 0xf8, 0x42, 0x67, 0xb5,
+            0xda, 0xe0, 0xca, 0x4e, 0x0c, 0x13, 0x28, 0xd6,
+            0x61, 0x1b, 0x96, 0xb9, 0x2b, 0x11, 0x69, 0x2e,
+            0x5a, 0x75, 0x42, 0x31, 0x4f, 0x7a, 0x54, 0xee,
+        ];
+
+        let share_a = Share::from_mnemonic(SHARE_A).unwrap();
+        let share_b = Share::from_mnemonic(SHARE_B).unwrap();
+        assert_eq!(share_a.identifier, 0x37c7);
+        assert_eq!(share_b.identifier, 0x37c7);
+        assert!(!share_a.extendable && !share_b.extendable);
+        assert_eq!(share_a.iteration_exponent, 2);
+        assert_eq!(share_b.iteration_exponent, 2);
+        assert_eq!(share_a.member_threshold, 2);
+        assert_eq!(share_b.member_threshold, 2);
+        assert_ne!(share_a.member_index, share_b.member_index);
+
+        let raw = [
+            RawShare::from_parts(share_a.member_index, share_a.value.clone()),
+            RawShare::from_parts(share_b.member_index, share_b.value.clone()),
+        ];
+        let recovered = recover_secret(2, &raw).unwrap();
+        assert!(recovered.matches(&EXPECTED_EMS));
     }
 
     #[test]
