@@ -369,6 +369,42 @@ mod tests {
     }
 
     #[test]
+    fn separate_wallet_scopes_cannot_see_each_others_vaults() {
+        let wallet_a = WalletScopeId::from_bytes([0xa1; 16]);
+        let wallet_b = WalletScopeId::from_bytes([0xb2; 16]);
+        let mut collection_a = WalletVaultCollection::new(wallet_a);
+        let mut collection_b = WalletVaultCollection::new(wallet_b);
+
+        let a1 = collection_a.create_vault(2, 3, 1).expect("wallet A Vault 1");
+        let a2 = collection_a.create_vault(2, 3, 1).expect("wallet A Vault 2");
+        let b1 = collection_b.create_vault(2, 3, 1).expect("wallet B Vault 1");
+
+        assert_eq!(collection_a.len(), 2);
+        assert_eq!(collection_b.len(), 1);
+        assert!(collection_a.get(a1).is_some());
+        assert!(collection_a.get(a2).is_some());
+        assert!(collection_a.get(b1).is_none());
+        assert!(collection_b.get(b1).is_some());
+        assert!(collection_b.get(a1).is_none());
+        assert_ne!(collection_a.wallet_scope(), collection_b.wallet_scope());
+    }
+
+    #[test]
+    fn deleting_one_vault_does_not_remove_sibling_vaults() {
+        let scope = WalletScopeId::from_bytes([0xc3; 16]);
+        let mut collection = WalletVaultCollection::new(scope);
+        let first = collection.create_vault(2, 3, 1).expect("first Vault");
+        let second = collection.create_vault(3, 5, 1).expect("second Vault");
+        let third = collection.create_vault(1, 1, 1).expect("third Vault");
+
+        assert!(collection.remove(second));
+        assert_eq!(collection.len(), 2);
+        assert!(collection.get(first).is_some());
+        assert!(collection.get(second).is_none());
+        assert!(collection.get(third).is_some());
+    }
+
+    #[test]
     fn restored_vault_can_be_attached_to_a_wallet_without_using_wallet_secrets() {
         let scope = WalletScopeId::from_bytes([0x24; 16]);
         let mut original = VaultInstance::create(2, 3, 1).expect("create original");
