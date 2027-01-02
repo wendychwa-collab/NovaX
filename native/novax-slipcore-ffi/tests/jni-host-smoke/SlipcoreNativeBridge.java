@@ -9,6 +9,7 @@ public final class SlipcoreNativeBridge {
 
   static native int abiVersion();
   static native boolean isAvailable();
+  static native String vaultId(long session);
   static native long createVaultNative(int threshold, int totalShares, int iterationExponent);
   static native long restoreVaultNative(byte[] phraseRecords);
   static native int shareCount(long session);
@@ -43,6 +44,11 @@ public final class SlipcoreNativeBridge {
 
     long session = createVaultNative(2, 3, 1);
     require(session > 0, "opaque session must fit positive Java Long");
+    String originalVaultId = vaultId(session);
+    require(originalVaultId.matches("[0-9a-f]{32}"), "Vault ID must be 16-byte lowercase hex");
+    long independent = createVaultNative(2, 3, 1);
+    require(!vaultId(independent).equals(originalVaultId), "independent Vault roots must have different IDs");
+    disposeSessionNative(independent);
     require(shareCount(session) == 3, "share count mismatch");
 
     byte[] first = copySharePhraseNative(session, 0);
@@ -72,6 +78,7 @@ public final class SlipcoreNativeBridge {
         Arrays.fill(records, (byte) 0);
       }
       require(restored > 0, "restored opaque handle must fit positive Java Long");
+      require(vaultId(restored).equals(originalVaultId), "restored shares must reproduce the original Vault ID");
 
       int[][] selectors = {
         {1, 1}, // Ethereum / Sepolia
