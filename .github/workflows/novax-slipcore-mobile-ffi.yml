@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   # Normalize push and PR refs to the source branch so one commit only occupies one runner.
-  group: slipcore-mobile-ffi-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: slipcore-mobile-ffi-${{ github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -141,7 +141,7 @@ jobs:
     name: iOS Rust staticlib + Swift FFI compile
     # Keep iOS verification running even if the Android emulator job fails.
     if: ${{ always() }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
