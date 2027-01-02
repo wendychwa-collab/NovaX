@@ -83,6 +83,49 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_vaultMemberThreshold(
   return static_cast<jint>(threshold);
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_vaultIssuedTotalShares(
+    JNIEnv* env, jclass, jlong session) {
+  if (session <= 0) {
+    throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
+    return 0;
+  }
+  uint8_t total_shares = 0;
+  uint8_t is_known = 0;
+  const auto status = slipcore_ffi_vault_issued_total_shares(
+      static_cast<slipcore_session_handle>(session), &total_shares, &is_known);
+  if (status != SLIPCORE_STATUS_OK) {
+    throw_status(env, status);
+    return 0;
+  }
+  if (is_known > 1 || (is_known == 1 && (total_shares < 1 || total_shares > 8)) ||
+      (is_known == 0 && total_shares != 0)) {
+    throw_status(env, SLIPCORE_STATUS_INTERNAL_ERROR);
+    return 0;
+  }
+  return is_known == 1 ? static_cast<jint>(total_shares) : 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_vaultBackupIdentifier(
+    JNIEnv* env, jclass, jlong session) {
+  if (session <= 0) {
+    throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
+    return 0;
+  }
+  uint16_t identifier = 0;
+  const auto status = slipcore_ffi_vault_backup_identifier(
+      static_cast<slipcore_session_handle>(session), &identifier);
+  if (status != SLIPCORE_STATUS_OK) {
+    throw_status(env, status);
+    return 0;
+  }
+  if (identifier >= 32768) {
+    throw_status(env, SLIPCORE_STATUS_INTERNAL_ERROR);
+    return 0;
+  }
+  return static_cast<jint>(identifier);
+}
 extern "C" JNIEXPORT jlong JNICALL
 Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_createVaultNative(
     JNIEnv* env, jclass, jint threshold, jint total_shares,
