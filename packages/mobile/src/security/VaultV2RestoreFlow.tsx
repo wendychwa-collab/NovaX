@@ -42,11 +42,12 @@ export function VaultV2RestoreFlow({walletScopeId,onAuthorize,onRecovered,onCanc
     issuedTotalShares=Number(rawTotalShares)
     assertVaultThreshold(publicMetadata.memberThreshold,issuedTotalShares)
    }
+   await onRecovered(session.sessionId)
    await upsertWalletVault(walletScopeId,{
     scheme:'SLIP-0039',vaultId:publicMetadata.vaultId,memberThreshold:publicMetadata.memberThreshold,
     ...(issuedTotalShares===undefined?{}:{issuedTotalShares})
    })
-   await onRecovered(session.sessionId)
+
    sessionRef.current=undefined
   }catch(cause){
    const id=sessionRef.current;sessionRef.current=undefined
