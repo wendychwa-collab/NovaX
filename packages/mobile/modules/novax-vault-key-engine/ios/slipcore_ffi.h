@@ -38,6 +38,15 @@ slipcore_status slipcore_ffi_restore_vault(
 slipcore_status slipcore_ffi_share_count(
     slipcore_session_handle session, uint8_t *out_count);
 
+/* Stable public Vault identity; this is not a recovery credential. */
+slipcore_status slipcore_ffi_vault_id(
+    slipcore_session_handle session, uint8_t *out_vault_id,
+    size_t *inout_vault_id_len);
+
+/* Standard SLIP-0039 Member threshold recovered from the original shares. */
+slipcore_status slipcore_ffi_vault_member_threshold(
+    slipcore_session_handle session, uint8_t *out_member_threshold);
+
 /* One share per invocation. Output memory must stay in trusted native UI code. */
 slipcore_status slipcore_ffi_copy_share_phrase(
     slipcore_session_handle session, uint8_t share_index,
