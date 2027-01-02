@@ -245,6 +245,9 @@ pub unsafe extern "C" fn slipcore_ffi_share_count(
             Err(_) => return SlipcoreStatus::InternalError,
         };
         purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
         let Some(entry) = guard.get_mut(&session) else {
             return SlipcoreStatus::SessionNotFound;
         };
@@ -292,6 +295,9 @@ pub unsafe extern "C" fn slipcore_ffi_copy_share_phrase(
             Err(_) => return SlipcoreStatus::InternalError,
         };
         purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
         let Some(entry) = guard.get_mut(&session) else {
             return SlipcoreStatus::SessionNotFound;
         };
@@ -374,6 +380,9 @@ pub unsafe extern "C" fn slipcore_ffi_derive_address(
             Err(_) => return SlipcoreStatus::InternalError,
         };
         purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
         let Some(entry) = guard.get_mut(&session) else {
             return SlipcoreStatus::SessionNotFound;
         };
@@ -420,6 +429,9 @@ pub extern "C" fn slipcore_ffi_acknowledge_share_backup(
             Err(_) => return SlipcoreStatus::InternalError,
         };
         purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
         let Some(entry) = guard.get_mut(&session) else {
             return SlipcoreStatus::SessionNotFound;
         };
