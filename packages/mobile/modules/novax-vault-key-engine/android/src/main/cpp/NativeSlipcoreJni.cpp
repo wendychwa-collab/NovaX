@@ -121,6 +121,32 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_copySharePhrase(
   return result;
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_deriveAddress(
+    JNIEnv* env, jclass, jlong session, jint chain, jint network,
+    jint account_index) {
+  if (session <= 0 || chain < 1 || chain > 5 || network < 1 || network > 5 ||
+      account_index < 0) {
+    throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
+    return nullptr;
+  }
+  std::array<uint8_t, 129> address{};
+  size_t length = address.size() - 1;
+  const auto status = slipcore_ffi_derive_address(
+      static_cast<slipcore_session_handle>(session),
+      static_cast<uint32_t>(chain), static_cast<uint32_t>(network),
+      static_cast<uint32_t>(account_index), address.data(), &length);
+  if (status != SLIPCORE_STATUS_OK || length >= address.size()) {
+    wipe_bytes(address.data(), address.size());
+    throw_status(env, status == SLIPCORE_STATUS_OK ? SLIPCORE_STATUS_INTERNAL_ERROR : status);
+    return nullptr;
+  }
+  address[length] = 0;
+  jstring result = env->NewStringUTF(reinterpret_cast<const char*>(address.data()));
+  wipe_bytes(address.data(), address.size());
+  return result;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_acknowledgeShareBackup(
     JNIEnv* env, jclass, jlong session, jint share_index) {
