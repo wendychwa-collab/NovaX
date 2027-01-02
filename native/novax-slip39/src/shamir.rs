@@ -369,7 +369,7 @@ mod tests {
             RawShare { index: 0, value: vec![0; 32] },
             RawShare { index: 1, value: vec![0; 31] },
         ];
-        assert_eq!(recover_secret(2, &mixed).unwrap_err(), ShamirError::InvalidLength);
+        assert_eq!(recover_secret(2, &mixed).unwrap_err(), ShamirError::MixedShareLengths);
     }
 
     #[test]
