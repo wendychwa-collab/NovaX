@@ -7,9 +7,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use getrandom::fill as random_fill;
-use novax_key_derivation::{DerivationChain, DerivationNetwork};
-use nova_vault_core::{VaultCoreError, VaultInstance};
-use slipcore::vault::VaultSessionError;
+use nova_vault_core::{DerivationChain, DerivationNetwork, VaultCoreError, VaultInstance, VaultSessionError};
 use zeroize::Zeroizing;
 
 const ABI_VERSION: u32 = 1;
