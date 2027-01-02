@@ -34,7 +34,7 @@ jobs:
             echo 'Network-capable dependency is forbidden in the SLIP-0039 secret crate.' >&2
             exit 1
           fi
-          if grep -RInE 'std::net|TcpStream|UdpSocket|reqwest|hyper|tokio::net|websocket|bluetooth|nfc|wifi|cellular|ble|wifidirect' native/novax-slip39/src; then
+          if grep -RIniE 'std::net|TcpStream|UdpSocket|reqwest|hyper|tokio::net|websocket|bluetooth|nfc|wi-?fi|cellular|wifidirect|nearby-device' native/novax-slip39/src; then
             echo 'Forbidden network/radio API or dependency marker found in SLIP-0039 secret crate.' >&2
             exit 1
           fi
