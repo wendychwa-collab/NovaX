@@ -30,8 +30,10 @@ struct SlipcoreSwiftSmoke {
         let originalVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: session)
         let originalThreshold = try NovaXSlipcoreNativeBridge.vaultMemberThreshold(session: session)
         precondition(originalThreshold == 2, "created Vault must retain its SLIP-0039 Member threshold")
-        let originalIssuedTotalShares = try NovaXSlipcoreNativeBridge.issuedTotalShares(session: session)
-        precondition(originalIssuedTotalShares == 3, "created Vault must report original N")
+        guard let originalIssuedTotalShares = try NovaXSlipcoreNativeBridge.issuedTotalShares(session: session) else {
+          preconditionFailure("created Vault must report original N")
+        }
+        precondition(originalIssuedTotalShares == UInt8(3), "created Vault must report original N")
         let originalBackupIdentifier = try NovaXSlipcoreNativeBridge.backupIdentifier(session: session)
         precondition(originalBackupIdentifier < 32768, "backup identifier must be standard 15-bit metadata")
         precondition(originalVaultID.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil)
