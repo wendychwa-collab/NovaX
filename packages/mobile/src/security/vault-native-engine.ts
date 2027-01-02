@@ -20,12 +20,12 @@ function assertDescriptor(d:VaultPublicDescriptor):void{
  const valid=d&&d.scheme==='SLIP-0039'&&d.version===1&&/^[a-f0-9]{32}$/.test(d.vaultId)&&
   Number.isSafeInteger(d.backupIdentifier)&&d.backupIdentifier>=0&&d.backupIdentifier<32768&&
   typeof d.extendable==='boolean'&&Number.isSafeInteger(d.iterationExponent)&&d.iterationExponent>=0&&d.iterationExponent<=15&&
-  Number.isSafeInteger(d.groupIndex)&&Number.isSafeInteger(d.groupThreshold)&&Number.isSafeInteger(d.groupCount)&&
-  d.groupCount>=1&&d.groupCount<=16&&d.groupThreshold>=1&&d.groupThreshold<=d.groupCount&&d.groupIndex>=0&&d.groupIndex<d.groupCount&&
-  Number.isSafeInteger(d.memberIndex)&&d.memberIndex>=0&&d.memberIndex<16&&
-  Number.isSafeInteger(d.memberThreshold)&&d.memberThreshold>=1&&d.memberThreshold<=16&&
-  Number.isSafeInteger(d.shareIndex)&&d.shareIndex===d.memberIndex+1&&d.shareIndex<=16&&d.wordCount===33&&
-  (d.issuedTotalShares===undefined||(Number.isSafeInteger(d.issuedTotalShares)&&d.issuedTotalShares>=d.memberThreshold&&d.issuedTotalShares<=16&&d.shareIndex<=d.issuedTotalShares))
+  d.groupIndex===0&&d.groupThreshold===1&&d.groupCount===1&&
+  Number.isSafeInteger(d.memberIndex)&&d.memberIndex>=0&&d.memberIndex<8&&
+  Number.isSafeInteger(d.memberThreshold)&&[1,2,3,5,8].includes(d.memberThreshold)&&
+  Number.isSafeInteger(d.shareIndex)&&d.shareIndex===d.memberIndex+1&&d.shareIndex<=8&&d.wordCount===33&&
+  (d.issuedTotalShares===undefined||(Number.isSafeInteger(d.issuedTotalShares)&&
+    APPROVED_VAULT_PROFILES.has(d.memberThreshold+'/'+d.issuedTotalShares)&&d.shareIndex<=d.issuedTotalShares))
  if(!valid)throw new Error('Native Vault returned invalid standard SLIP-0039 share metadata')
 }
 function assertConfirmedShareCoordinates(totalShares:number,coordinates:readonly number[]):number[]{
@@ -66,7 +66,7 @@ export const vaultNativeEngine=Object.freeze({
   assertSessionId(sessionId)
   const metadata=await nativeModule().getVaultPublicMetadata({sessionId})
   if(!metadata||!/^[a-f0-9]{32}$/.test(metadata.vaultId)||
-   !Number.isSafeInteger(metadata.memberThreshold)||metadata.memberThreshold<1||metadata.memberThreshold>16){
+   !Number.isSafeInteger(metadata.memberThreshold)||![1,2,3,5,8].includes(metadata.memberThreshold)){
    throw new Error('Native Vault returned invalid public recovery metadata')
   }
   return metadata
