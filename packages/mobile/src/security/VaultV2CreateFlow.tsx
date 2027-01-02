@@ -50,7 +50,7 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
    const d=view.descriptor
    if(d.memberThreshold!==threshold||d.issuedTotalShares!==totalShares||d.groupThreshold!==1||d.groupCount!==1||d.groupIndex!==0||d.shareIndex<1||d.shareIndex>totalShares)throw new Error('Native Vault share descriptor does not match the originally selected k-of-n profile')
    if(!firstRef.current)firstRef.current=d
-   else if(d.vaultId!==firstRef.current.vaultId||d.backupIdentifier!==firstRef.current.backupIdentifier||d.memberThreshold!==firstRef.current.memberThreshold||d.issuedTotalShares!==firstRef.current.issuedTotalShares)throw new Error('Native Vault returned descriptors from mixed share sets')
+   else if(d.vaultId!==firstRef.current.vaultId||d.backupIdentifier!==firstRef.current.backupIdentifier||d.extendable!==firstRef.current.extendable||d.iterationExponent!==firstRef.current.iterationExponent||d.groupIndex!==firstRef.current.groupIndex||d.groupThreshold!==firstRef.current.groupThreshold||d.groupCount!==firstRef.current.groupCount||d.memberThreshold!==firstRef.current.memberThreshold||d.issuedTotalShares!==firstRef.current.issuedTotalShares)throw new Error('Native Vault returned descriptors from mixed share sets')
    if(confirmedRef.current.includes(d.shareIndex))throw new Error('Native Vault returned a duplicate share index')
    if(confirmedRef.current.length>=totalShares)throw new Error('Native Vault returned more shares than configured')
    const nextConfirmed=[...confirmedRef.current,d.shareIndex]
