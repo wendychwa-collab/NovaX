@@ -12,12 +12,12 @@ public final class SlipcoreNativeBridge {
   static native long createVaultNative(int threshold, int totalShares, int iterationExponent);
   static native long restoreVaultNative(byte[] phraseRecords);
   static native int shareCount(long session);
-  static native byte[] copySharePhrase(long session, int shareIndex);
-  static native void acknowledgeShareBackup(long session, int shareIndex);
+  static native byte[] copySharePhraseNative(long session, int shareIndex);
+  static native void acknowledgeShareBackupNative(long session, int shareIndex);
   static native String deriveAddress(long session, int chain, int network, int accountIndex);
-  static native void lockSession(long session);
-  static native void lockAllSessions();
-  static native void disposeSession(long session);
+  static native void lockSessionNative(long session);
+  static native void lockAllSessionsNative();
+  static native void disposeSessionNative(long session);
 
   private static void require(boolean value, String message) {
     if (!value) throw new AssertionError(message);
@@ -43,16 +43,16 @@ public final class SlipcoreNativeBridge {
     require(session != 0, "opaque session creation failed");
     require(shareCount(session) == 3, "share count mismatch");
 
-    byte[] first = copySharePhrase(session, 0);
-    byte[] second = copySharePhrase(session, 1);
+    byte[] first = copySharePhraseNative(session, 0);
+    byte[] second = copySharePhraseNative(session, 1);
     try {
       require(countWords(first) == 33, "first share is not 33 words");
       require(countWords(second) == 33, "second share is not 33 words");
 
-      acknowledgeShareBackup(session, 0);
+      acknowledgeShareBackupNative(session, 0);
       boolean reExportRejected = false;
       try {
-        byte[] unexpected = copySharePhrase(session, 0);
+        byte[] unexpected = copySharePhraseNative(session, 0);
         Arrays.fill(unexpected, (byte) 0);
       } catch (IllegalStateException expected) {
         reExportRejected = true;
@@ -83,7 +83,7 @@ public final class SlipcoreNativeBridge {
         require(address != null && !address.isEmpty(), "empty public address");
       }
 
-      disposeSession(restored);
+      disposeSessionNative(restored);
       boolean staleRejected = false;
       try {
         shareCount(restored);
@@ -94,7 +94,7 @@ public final class SlipcoreNativeBridge {
     } finally {
       Arrays.fill(first, (byte) 0);
       Arrays.fill(second, (byte) 0);
-      disposeSession(session);
+      disposeSessionNative(session);
     }
 
     System.out.println("Slipcore JNI create/export/ack/restore/five-chain-address/lock smoke: PASS");
