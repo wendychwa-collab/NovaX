@@ -1,0 +1,52 @@
+[package]
+name = "slipcore-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+slipcore = { path = ".." }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
+
+[[bin]]
+name = "fuzz_ems"
+path = "fuzz_targets/fuzz_ems.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_share"
+path = "fuzz_targets/fuzz_share.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_rs1024"
+path = "fuzz_targets/fuzz_rs1024.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_shamir"
+path = "fuzz_targets/fuzz_shamir.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_group"
+path = "fuzz_targets/fuzz_group.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]
+resolver = "2"
