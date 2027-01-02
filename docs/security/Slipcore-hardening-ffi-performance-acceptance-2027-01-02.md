@@ -39,18 +39,32 @@ passing does not mean mobile integration or security acceptance has passed.
 - The existing native/novax-crypto-core JNI/Swift bridge currently exposes
   NXMS V2-oriented operations. Existing JNI/Swift smoke tests therefore do not
   count as Slipcore integration tests.
-- Add explicitly named SLIP-0039 C ABI functions and an independent
-  SLIP-0039 session registry. Do not reinterpret, overwrite, or migrate NXMS V2
-  shares in place.
-- The opaque session owns the transient Master Secret and any native share
-  state. The handle must not reveal memory addresses or provide raw-secret
-  accessors. Validate invalid, stale, forged, duplicate-dispose, concurrent
-  access and use-after-lock calls.
-- Expose only one share phrase at a time through a native-only, bounded output
-  buffer for the trusted local share-display flow. Never return the Master
-  Secret, decrypted EMS, private key or Shamir coefficient buffers.
-- Vault recovery must accept the original standards-compliant 33-word shares
-  and their original metadata; membership/Pro entitlement cannot gate recovery.
+- Implemented an initial separate C ABI crate at
+  `native/novax-slipcore-ffi`, depending on Slipcore plus the native
+  five-chain public-address derivation crate. This is separate from the
+  NXMS V2 C ABI and does not alter its format or registry.
+- Added opaque random 64-bit sessions owning the transient Master Secret and
+  Share values; 15-minute idle expiry; explicit lock-one, lock-all and dispose.
+  The handle is not a pointer/address and no Master Secret, EMS plaintext,
+  private-key or Shamir coefficient getter is exported.
+- Added native ABI operations for Vault create, original-share restore,
+  share count, one-phrase-at-a-time output, per-share backup acknowledgement,
+  session locking/disposal and five-chain public-address derivation.
+- Address derivation borrows the Master Secret only inside the Rust runtime;
+  only the public address string crosses the C ABI. Android JNI and iOS Swift
+  wrappers are separate from the old NXMS V2 bridge and are not Expo
+  AsyncFunctions.
+- Android source now has a dedicated JNI adapter/Kotlin entry point and
+  NDK build script. iOS source now has a dedicated Swift wrapper, bridging
+  header, podspec XCFramework declaration and static-library build script.
+  These source-level additions are not yet evidence of successful Android/iOS
+  compilation or real-device operation.
+- Vault recovery accepts original 33-word SLIP-0039 phrases and their original
+  metadata; subscription/Pro entitlement is not checked during recovery.
+- Remaining FFI acceptance: CI compile/test on current head, actual Android
+  NDK/JNI and iOS XCFramework/Swift compile, five-chain same-vector parity,
+  malformed/stale/forged/concurrent handle tests, lifecycle and memory
+  zeroization tests, device-level recovery/derivation verification.
 
 ## Secret clearing review
 
