@@ -1,4 +1,4 @@
-name: NovaX SLIP-0039 native module
+name: NovaX Slipcore (SLIP-0039)
 
 on:
   push:
@@ -12,11 +12,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: novax-slip39-${{ github.workflow }}-${{ github.ref }}
+  group: slipcore-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  slip39-profile-gate:
+  slipcore-profile-gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
