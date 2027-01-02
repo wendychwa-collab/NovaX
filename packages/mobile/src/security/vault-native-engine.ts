@@ -3,6 +3,7 @@ import {assertVaultNetworkIdentity,assertVaultPayloadNetwork} from './vault-netw
 import type {NativeVaultKeyEngine,VaultChain,VaultNetwork,VaultNetworkId,VaultPublicDescriptor,NativeVaultShareView,VaultTransactionRequest,VaultSignedArtifact} from './vault-native-key-engine.contract'
 
 type NativeModuleShape=NativeVaultKeyEngine&Readonly<{isAvailable?:boolean}>
+const APPROVED_VAULT_PROFILES=new Set(['1/1','2/2','2/3','3/3','3/5','5/5','5/8','8/8'])
 function nativeModule():NativeModuleShape{
  try{
   const module=requireNativeModule<NativeModuleShape>('NovaXVaultKeyEngine')
@@ -28,7 +29,7 @@ function assertDescriptor(d:VaultPublicDescriptor):void{
  if(!valid)throw new Error('Native Vault returned invalid standard SLIP-0039 share metadata')
 }
 function assertConfirmedShareCoordinates(totalShares:number,coordinates:readonly number[]):number[]{
- if(!Number.isSafeInteger(totalShares)||totalShares<2||totalShares>255||
+ if(!Number.isSafeInteger(totalShares)||totalShares<1||totalShares>8||
   !Array.isArray(coordinates)||coordinates.length!==totalShares||
   coordinates.some(x=>!Number.isSafeInteger(x)||x<1||x>255)||
   new Set(coordinates).size!==totalShares){
@@ -39,7 +40,7 @@ function assertConfirmedShareCoordinates(totalShares:number,coordinates:readonly
 /** Native-only boundary. Secret phrases, roots, keys and authorization never cross this JS bridge. */
 export const vaultNativeEngine=Object.freeze({
  async beginCreateShares(input:Readonly<{threshold:number;totalShares:number}>){
-  if(!Number.isSafeInteger(input.threshold)||!Number.isSafeInteger(input.totalShares)||input.threshold<2||input.totalShares<input.threshold||input.totalShares>255)throw new Error('Invalid original Vault k-of-n profile')
+  if(!Number.isSafeInteger(input.threshold)||!Number.isSafeInteger(input.totalShares)||!APPROVED_VAULT_PROFILES.has(input.threshold+'/'+input.totalShares))throw new Error('Unsupported NovaX SLIP-0039 Vault member threshold profile')
   const result=await nativeModule().beginCreateShares(input)
   assertSessionId(result.sessionId)
   if(!/^[a-f0-9]{32}$/.test(result.vaultId))throw new Error('Native Vault returned an invalid public Vault ID')
