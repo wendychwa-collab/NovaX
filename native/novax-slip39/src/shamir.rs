@@ -85,7 +85,9 @@ fn split_secret_with_rng(
         let mut shares = Vec::new();
         shares.try_reserve_exact(share_count as usize).map_err(|_| ShamirError::AllocationFailure)?;
         for index in 0..share_count {
-            shares.push(RawShare { index, value: secret.to_vec() });
+            let mut value = allocate_secret_buffer(secret.len())?;
+            value.copy_from_slice(secret);
+            shares.push(RawShare { index, value });
         }
         return Ok(shares);
     }
@@ -114,7 +116,9 @@ fn split_secret_with_rng(
     digest_value[DIGEST_BYTES..].copy_from_slice(&random_part);
     random_part.zeroize();
     base.push(RawShare { index: DIGEST_INDEX, value: digest_value });
-    base.push(RawShare { index: SECRET_INDEX, value: secret.to_vec() });
+    let mut secret_value = allocate_secret_buffer(secret.len())?;
+    secret_value.copy_from_slice(secret);
+    base.push(RawShare { index: SECRET_INDEX, value: secret_value });
 
     let mut shares = Vec::new();
     shares.try_reserve_exact(share_count as usize).map_err(|_| ShamirError::AllocationFailure)?;
@@ -374,8 +378,8 @@ mod tests {
         let mut counter = 1u8;
         let shares = split_secret_with_rng(3, 5, &secret, &mut deterministic_rng(&mut counter)).unwrap();
         assert_eq!(recover_secret(3, &shares[..2]).unwrap_err(), ShamirError::InsufficientShares);
-        assert_eq!(split_secret_with_rng(4, 3, &secret, &mut deterministic_rng(&mut counter)).unwrap_err(), ShamirError::InvalidThreshold);
-        assert_eq!(split_secret_with_rng(2, 3, &[0; 31], &mut deterministic_rng(&mut counter)).unwrap_err(), ShamirError::InvalidLength);
+        assert_eq!(split_secret_with_rng(4, 3, &secret, &mut deterministic_rng(&mut counter)).err().unwrap(), ShamirError::InvalidThreshold);
+        assert_eq!(split_secret_with_rng(2, 3, &[0; 31], &mut deterministic_rng(&mut counter)).err().unwrap(), ShamirError::InvalidLength);
     }
 
     #[test]
