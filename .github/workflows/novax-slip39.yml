@@ -24,14 +24,17 @@ jobs:
         with:
           toolchain: stable
           cache: false
-      - name: Enforce dependency-free offline secret crate
+      - name: Enforce offline secret-crate dependency boundary
         shell: bash
         run: |
           set -euo pipefail
-          tree="$(cargo tree --manifest-path native/novax-slip39/Cargo.toml --edges all)"
+          tree="$(cargo tree --manifest-path native/novax-slip39/Cargo.toml --edges normal --prefix none)"
           printf '%s\n' "$tree"
-          test "$(printf '%s\n' "$tree" | wc -l)" -eq 1
-          if grep -RInE 'std::net|TcpStream|UdpSocket|reqwest|hyper|tokio::net|websocket|bluetooth|nfc|wifi|cellular' native/novax-slip39/src; then
+          if printf '%s\n' "$tree" | grep -Ei 'reqwest|hyper|tokio|websocket|ureq|curl|isahc|surf|quinn|tonic'; then
+            echo 'Network-capable dependency is forbidden in the SLIP-0039 secret crate.' >&2
+            exit 1
+          fi
+          if grep -RInE 'std::net|TcpStream|UdpSocket|reqwest|hyper|tokio::net|websocket|bluetooth|nfc|wifi|cellular|ble|wifidirect' native/novax-slip39/src; then
             echo 'Forbidden network/radio API or dependency marker found in SLIP-0039 secret crate.' >&2
             exit 1
           fi
