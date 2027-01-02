@@ -418,7 +418,7 @@ mod tests {
         let shares = split_secret_with_rng(1, 5, &secret, &mut deterministic_rng(&mut counter)).unwrap();
         assert_eq!(shares.len(), 5);
         for share in &shares {
-            assert_eq!(share.value, secret);
+            assert_eq!(share.value.as_slice(), secret.as_slice());
         }
         let recovered = recover_secret(1, &shares[..1]).unwrap();
         assert!(recovered.matches(&secret));
