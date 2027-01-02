@@ -174,6 +174,12 @@ impl VaultSession {
         self.shares.len()
     }
 
+    /// Return the public SLIP-0039 backup identifier shared by this session's shares.
+    pub fn backup_identifier(&self) -> Option<u16> {
+        self.shares.first().map(|share| share.identifier)
+    }
+
+
     /// Write one unacknowledged share phrase into caller-owned native memory.
     ///
     /// The phrase is zeroized before this method returns. A single share is
