@@ -123,9 +123,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none
           emulator-boot-timeout: 1200
           disable-animations: true
+          working-directory: packages/mobile/android
           script: |
-            set -euo pipefail
-            cd packages/mobile/android
             adb shell getprop ro.product.cpu.abi
             ./gradlew :novax-vault-key-engine:connectedDebugAndroidTest --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
@@ -141,6 +140,8 @@ jobs:
 
   ios-swift-ffi:
     name: iOS Rust staticlib + Swift FFI compile
+    # Keep iOS verification running even if the Android emulator job fails.
+    if: ${{ always() }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
