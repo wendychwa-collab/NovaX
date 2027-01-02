@@ -24,6 +24,18 @@ public final class SlipcoreNativeBridge {
     if (!value) throw new AssertionError(message);
   }
 
+  private static int countWords(byte[] bytes) {
+    int count = 0;
+    boolean inside = false;
+    for (byte value : bytes) {
+      boolean whitespace = value == 0x20 || value == 0x09 || value == 0x0A ||
+          value == 0x0D;
+      if (!whitespace && !inside) count++;
+      inside = !whitespace;
+    }
+    return count;
+  }
+
   public static void main(String[] args) {
     require(abiVersion() == 1, "unexpected Slipcore ABI version");
     require(!isAvailable(), "production capability must remain fail-closed");
@@ -35,10 +47,8 @@ public final class SlipcoreNativeBridge {
     byte[] first = copySharePhrase(session, 0);
     byte[] second = copySharePhrase(session, 1);
     try {
-      String firstPhrase = new String(first, StandardCharsets.UTF_8);
-      String secondPhrase = new String(second, StandardCharsets.UTF_8);
-      require(firstPhrase.trim().split("\\s+").length == 33, "first share is not 33 words");
-      require(secondPhrase.trim().split("\\s+").length == 33, "second share is not 33 words");
+      require(countWords(first) == 33, "first share is not 33 words");
+      require(countWords(second) == 33, "second share is not 33 words");
 
       acknowledgeShareBackup(session, 0);
       boolean reExportRejected = false;
