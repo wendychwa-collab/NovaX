@@ -172,6 +172,7 @@ impl Share {
         Ok(share)
     }
 
+    #[cfg(test)]
     pub(crate) fn value(&self) -> &[u8] {
         &self.value
     }
