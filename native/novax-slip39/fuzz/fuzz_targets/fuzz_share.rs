@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use slipcore::share::Share;
+use nova_slip39_core::share::Share;
 
 fuzz_target!(|data: &[u8]| {
     let bounded = &data[..data.len().min(8192)];
