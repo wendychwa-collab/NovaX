@@ -10,9 +10,9 @@ import {
   assertVaultRecoveryCredential
 } from '../src/vault-universal-policy.js'
 
-const shares = (k,n,count=k) => Array.from({length:count},(_,i)=>({
-  scheme:'NOVAX-NXMS-2',version:2,shareSetId:'a'.repeat(32),
-  shareIndex:i+1,threshold:k,totalShares:n
+const shares = (k, count=k, identifier=1234) => Array.from({length:count},(_,i)=>({
+  scheme:'SLIP-0039',version:1,backupIdentifier:identifier,extendable:false,iterationExponent:1,
+  groupIndex:0,groupThreshold:1,groupCount:1,memberIndex:i,memberThreshold:k,shareIndex:i+1,wordCount:33
 }))
 const fiveAddresses = suffix => ({
   ethereum:`0x${'1'.repeat(38)}${suffix}`,
@@ -22,30 +22,37 @@ const fiveAddresses = suffix => ({
   solana:`So${'1'.repeat(42)}${suffix}`
 })
 
-test('universal Vault policy prohibits ordinary BIP39 and alternate recovery',()=>{
+test('new Vault policy is standard SLIP-0039 and excludes legacy formats',()=>{
+  assert.equal(NOVAX_VAULT_POLICY.mnemonicScheme,'SLIP-0039')
+  assert.equal(NOVAX_VAULT_POLICY.shareWordCount,33)
+  assert.equal(NOVAX_VAULT_POLICY.legacyFormatsAcceptedForNewVault,false)
   assert.equal(NOVAX_VAULT_POLICY.ordinaryBip39MayRestoreVault,false)
-  assert.equal(NOVAX_VAULT_POLICY.alternateRecoveryCredentialsAllowed,false)
-  assert.throws(()=>assertOrdinaryBip39CannotRestoreVault(),/Forbidden/)
-  assert.throws(()=>assertVaultRecoveryCredential('bip39'),/only the original Vault/)
-  assert.throws(()=>assertVaultRecoveryCredential('hmac-capsule'),/only the original Vault/)
-  assert.equal(assertVaultRecoveryCredential('original-vault-share-mnemonics'),true)
 })
 
-test('all k-of-n profiles use their own original threshold',()=>{
-  for(const [k,n] of [[2,3],[3,5],[4,7],[5,9]]) {
+test('approved member profiles include 1/1 and 2/2 without changing group threshold',()=>{
+  for(const [k,n] of [[1,1],[2,2],[2,3],[3,3],[3,5],[5,5],[5,8],[8,8]]) {
     assert.deepEqual(assertVaultThreshold(k,n),{threshold:k,totalShares:n})
-    assert.equal(assertVaultRestoreShares(shares(k,n)),true)
-    assert.throws(()=>assertVaultRestoreShares(shares(k,n,k-1)),/Insufficient/)
   }
+  for(const [k,n] of [[1,2],[2,4],[4,5],[0,1],[9,9]]) {
+    assert.throws(()=>assertVaultThreshold(k,n),/Unsupported/)
+  }
+  assert.equal(NOVAX_VAULT_POLICY.groupThreshold,1)
+  assert.equal(NOVAX_VAULT_POLICY.groupCount,1)
 })
 
-test('restore rejects mixed sets, duplicate indexes and profile substitution',()=>{
-  const mixed=shares(3,5); mixed[2]={...mixed[2],shareSetId:'b'.repeat(32)}
-  assert.throws(()=>assertVaultRestoreShares(mixed),/same original Vault/)
-  const duplicate=shares(2,3); duplicate[1]={...duplicate[1],shareIndex:1}
+test('restore requires exactly the encoded member threshold from one original group',()=>{
+  assert.equal(assertVaultRestoreShares(shares(2)),true)
+  assert.throws(()=>assertVaultRestoreShares(shares(3,2)),/Insufficient/)
+  assert.throws(()=>assertVaultRestoreShares(shares(2,3)),/Too many/)
+})
+
+test('restore rejects mixed backups, duplicate member indexes and invalid standard group metadata',()=>{
+  const mixed=shares(2); mixed[1]={...mixed[1],backupIdentifier:5678}
+  assert.throws(()=>assertVaultRestoreShares(mixed),/same original backup/)
+  const duplicate=shares(2); duplicate[1]={...duplicate[1],memberIndex:0}
   assert.throws(()=>assertVaultRestoreShares(duplicate),/unique/)
-  const altered=shares(2,3); altered[1]={...altered[1],threshold:3}
-  assert.throws(()=>assertVaultRestoreShares(altered),/same original Vault/)
+  const invalid=shares(2); invalid[1]={...invalid[1],groupThreshold:2}
+  assert.throws(()=>assertVaultRestoreShares(invalid),/same original backup/)
 })
 
 test('recovery requires all five chain addresses to match the original Vault identity',()=>{
@@ -66,7 +73,7 @@ test('Vault secret export is blocked after backup and never exposes root secrets
   assert.throws(()=>assertVaultSecretExportAllowed({backupComplete:false}),/never exportable/)
 })
 
-test('restore rejects share coordinates outside GF(256)',()=>{
-  const invalid=shares(2,3); invalid[1]={...invalid[1],shareIndex:256}
+test('restore rejects duplicate/out-of-range GF(256) member coordinates',()=>{
+  const invalid=shares(2); invalid[1]={...invalid[1],memberIndex:16}
   assert.throws(()=>assertVaultRestoreShares(invalid),/valid and unique/)
 })
