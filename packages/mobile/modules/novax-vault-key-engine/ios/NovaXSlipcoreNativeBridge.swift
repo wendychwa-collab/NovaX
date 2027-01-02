@@ -70,6 +70,12 @@ enum NovaXSlipcoreNativeBridge {
   private static let lifecycleObserver: NSObjectProtocol? = nil
   #endif
 
+  private static func requireBackgroundThread() throws {
+    guard !Thread.isMainThread else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INVALID_ARGUMENT.rawValue))
+    }
+  }
+
   private static func check(_ status: slipcore_status) throws {
     guard status == SLIPCORE_STATUS_OK else {
       throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(status.rawValue))
@@ -81,6 +87,7 @@ enum NovaXSlipcoreNativeBridge {
   }
 
   static func createVault(threshold: UInt8, totalShares: UInt8, iterationExponent: UInt8) throws -> UInt64 {
+    try requireBackgroundThread()
     lock.lock()
     defer { lock.unlock() }
     _ = lifecycleObserver
@@ -93,6 +100,7 @@ enum NovaXSlipcoreNativeBridge {
   }
 
   static func restoreVault(records: inout [UInt8]) throws -> UInt64 {
+    try requireBackgroundThread()
     lock.lock()
     defer { lock.unlock() }
     _ = lifecycleObserver
