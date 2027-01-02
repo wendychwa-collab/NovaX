@@ -201,6 +201,23 @@ impl VaultSession {
         Ok(required)
     }
 
+    /// Borrow the 256-bit root only for a synchronous native Rust operation.
+    ///
+    /// The callback must not retain the reference, copy the secret, or return
+    /// secret bytes across JNI/Swift/JavaScript. This method is intended only
+    /// for the trusted Rust Vault runtime, such as public-address derivation.
+    pub fn with_master_secret<R>(
+        &self,
+        operation: impl FnOnce(&[u8; MASTER_SECRET_BYTES]) -> R,
+    ) -> Result<R, VaultSessionError> {
+        self._master_secret.with_bytes(|bytes| {
+            let fixed: &[u8; MASTER_SECRET_BYTES] = bytes
+                .try_into()
+                .map_err(|_| VaultSessionError::InternalError)?;
+            Ok(operation(fixed))
+        })
+    }
+
     /// Permanently disables phrase re-export for this share in the current session.
     pub fn acknowledge_share_backup(
         &mut self,
