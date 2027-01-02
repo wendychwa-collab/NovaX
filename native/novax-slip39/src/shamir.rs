@@ -56,7 +56,9 @@ pub struct RecoveredSecret(Vec<u8>);
 impl RecoveredSecret {
     pub(crate) fn as_bytes(&self) -> &[u8] {
         &self.0
-    }\n\n    pub(crate) fn into_raw_share(mut self, index: u8) -> RawShare {
+    }
+
+    pub(crate) fn into_raw_share(mut self, index: u8) -> RawShare {
         RawShare { index, value: std::mem::take(&mut self.0) }
     }
 
