@@ -7,6 +7,8 @@
 pub mod mnemonic;
 /// SLIP-0039 RS1024 checksum primitives.
 pub mod rs1024;
+/// Native GF(256) Shamir split and recovery primitives.
+pub mod shamir;
 /// Native SLIP-0039 share metadata and 256-bit mnemonic codec.
 pub mod share;
 
