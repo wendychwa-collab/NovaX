@@ -23,4 +23,24 @@ internal object SlipcoreNativeBridge {
   @JvmStatic external fun lockSession(session: Long)
   @JvmStatic external fun lockAllSessions()
   @JvmStatic external fun disposeSession(session: Long)
+  /** Wipes the managed native bridge buffer immediately after local consumption. */
+  fun withSharePhrase(session: Long, shareIndex: Int, consume: (ByteArray) -> Unit) {
+    val phrase = copySharePhrase(session, shareIndex)
+      ?: throw IllegalStateException("Slipcore returned an empty phrase buffer")
+    try {
+      consume(phrase)
+    } finally {
+      phrase.fill(0)
+    }
+  }
+
+  /** Restores from caller-owned native bytes and wipes that input on every exit. */
+  fun restoreVaultAndWipe(phraseRecords: ByteArray): Long {
+    try {
+      return restoreVault(phraseRecords)
+    } finally {
+      phraseRecords.fill(0)
+    }
+  }
+
 }
