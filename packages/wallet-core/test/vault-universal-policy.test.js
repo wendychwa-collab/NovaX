@@ -109,6 +109,8 @@ test('backup instructions preserve the original k-of-n label without changing SL
     assert.match(sheet.plainText,new RegExp(`Recovery configuration: ${k}-of-${n}`))
     assert.match(sheet.plainText,/does not encode the original total number of shares n/)
     assert.match(sheet.plainText,/public metadata, not a mnemonic/)
+    assert.ok(sheet.plainText.includes('\n'))
+    assert.equal(sheet.plainText.includes('\\n'),false)
     assert.equal(Object.isFrozen(sheet),true)
     assert.equal(Object.isFrozen(sheet.shareLabels),true)
   }
