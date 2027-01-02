@@ -52,6 +52,7 @@ jobs:
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_restore_vault
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_copy_share_phrase
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_derive_address
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_vault_id
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_sessions_lock_all
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_will_resign_active
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_did_become_active
@@ -99,6 +100,10 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install mobile workspace dependencies
         run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Typecheck mobile Vault contracts
+        run: npm run typecheck --workspace @novax/mobile
+      - name: Test wallet-core Vault policy
+        run: npm test --workspace @novax/wallet-core
       - name: Generate Android native project
         working-directory: packages/mobile
         run: npx expo prebuild --platform android --no-install
@@ -160,6 +165,7 @@ jobs:
           grep -q slipcore_ffi_restore_vault /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_copy_share_phrase /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_derive_address /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_vault_id /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_sessions_lock_all /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_app_will_resign_active /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_app_did_become_active /tmp/novax-slipcore-ios-symbols.txt
