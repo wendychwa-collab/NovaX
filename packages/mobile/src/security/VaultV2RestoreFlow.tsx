@@ -16,6 +16,7 @@ export function VaultV2RestoreFlow({walletScopeId,onAuthorize,onRecovered,onCanc
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
  const [issuedTotalSharesInput,setIssuedTotalSharesInput]=useState('')
+ const [expectedVaultIdInput,setExpectedVaultIdInput]=useState('')
  const activeRef=useRef(AppState.currentState==='active')
  const sessionRef=useRef<string|undefined>(undefined)
  useEffect(()=>{
@@ -35,6 +36,8 @@ export function VaultV2RestoreFlow({walletScopeId,onAuthorize,onRecovered,onCanc
    sessionRef.current=session.sessionId
    if(!activeRef.current)throw new Error('App entered background; native restore was discarded')
    const publicMetadata=await vaultNativeEngine.getVaultPublicMetadata(session.sessionId)
+   const expectedVaultId=expectedVaultIdInput.trim().toLowerCase()
+   if(expectedVaultId&&(!/^[0-9a-f]{32}$/.test(expectedVaultId)||expectedVaultId!==publicMetadata.vaultId.toLowerCase()))throw new Error('The saved backup note Vault ID does not match the recovered Vault')
    const rawTotalShares=issuedTotalSharesInput.trim()
    let issuedTotalShares:number|undefined
    if(rawTotalShares){
@@ -67,6 +70,8 @@ export function VaultV2RestoreFlow({walletScopeId,onAuthorize,onRecovered,onCanc
   <Text style={styles.fieldLabel}>原始備份說明頁中的 N（選填）</Text>
   <Text style={styles.fieldHint}>SLIP-0039 助記詞包含恢復門檻 k，但不包含建立時的總份數 N。若你保存了獨立的 k-of-n 說明頁，可在此輸入 N；這只用於恢復原始備份標籤，不影響以 k 份分片完成密鑰恢復。沒有說明頁時可留空。</Text>
   <TextInput value={issuedTotalSharesInput} onChangeText={value=>setIssuedTotalSharesInput(value.replace(/[^1-8]/g,'').slice(0,1))} keyboardType="number-pad" maxLength={1} placeholder="N，例如 3" placeholderTextColor="#71869d" style={styles.input} />
+  <Text style={styles.fieldLabel}>備份說明頁中的 Vault ID（選填）</Text>
+  <TextInput value={expectedVaultIdInput} onChangeText={setExpectedVaultIdInput} autoCapitalize="none" autoCorrect={false} maxLength={32} placeholder="32 位公开 Vault ID" placeholderTextColor="#71869d" style={styles.input} />
   {error?<Text style={styles.error}>{error}</Text>:null}
   <Pressable style={styles.primary} disabled={busy} onPress={()=>{void restore()}}>
    {busy?<ActivityIndicator color="#0c1724"/>:<Text style={styles.primaryText}>開啟原生分片恢復</Text>}
