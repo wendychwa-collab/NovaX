@@ -18,6 +18,8 @@ public final class SlipcoreNativeBridge {
   static native void lockSessionNative(long session);
   static native void lockAllSessionsNative();
   static native void disposeSessionNative(long session);
+  static native void appWillResignActiveNative();
+  static native void appDidBecomeActiveNative();
 
   private static void require(boolean value, String message) {
     if (!value) throw new AssertionError(message);
@@ -97,6 +99,19 @@ public final class SlipcoreNativeBridge {
       disposeSessionNative(session);
     }
 
-    System.out.println("Slipcore JNI create/export/ack/restore/five-chain-address/lock smoke: PASS");
+    appWillResignActiveNative();
+    boolean inactiveRejected = false;
+    try {
+      createVaultNative(2, 3, 1);
+    } catch (IllegalStateException expected) {
+      inactiveRejected = true;
+    }
+    require(inactiveRejected, "Vault creation remained available while app inactive");
+    appDidBecomeActiveNative();
+    long resumed = createVaultNative(2, 3, 1);
+    require(resumed != 0, "Vault creation did not resume after app became active");
+    disposeSessionNative(resumed);
+
+    System.out.println("Slipcore JNI create/export/restore/five-chain-address/lifecycle smoke: PASS");
   }
 }
