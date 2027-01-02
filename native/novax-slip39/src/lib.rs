@@ -7,6 +7,8 @@
 pub mod mnemonic;
 /// SLIP-0039 RS1024 checksum primitives.
 pub mod rs1024;
+/// Native SLIP-0039 share metadata and 256-bit mnemonic codec.
+pub mod share;
 
 /// NovaX supports only 256-bit SLIP-0039 Master Secrets in the first profile.
 pub const MASTER_SECRET_BYTES: usize = 32;
