@@ -11,6 +11,5 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 
 [dependencies]
 getrandom = "=0.4.4"
-slipcore = { path = "../novax-slip39" }
+novax-vault-core = { path = "../novax-vault-core" }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
-novax-key-derivation = { path = "../novax-key-derivation" }
