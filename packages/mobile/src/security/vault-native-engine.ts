@@ -62,6 +62,15 @@ export const vaultNativeEngine=Object.freeze({
   assertSessionId(result.sessionId)
   return result
  },
+ async getVaultPublicMetadata(sessionId:string):Promise<Readonly<{vaultId:string;memberThreshold:number}>>{
+  assertSessionId(sessionId)
+  const metadata=await nativeModule().getVaultPublicMetadata({sessionId})
+  if(!metadata||!/^[a-f0-9]{32}$/.test(metadata.vaultId)||
+   !Number.isSafeInteger(metadata.memberThreshold)||metadata.memberThreshold<1||metadata.memberThreshold>16){
+   throw new Error('Native Vault returned invalid public recovery metadata')
+  }
+  return metadata
+ },
  async deriveAddress(input:Readonly<{sessionId:string;chain:VaultChain;network:VaultNetwork;networkId:VaultNetworkId;accountIndex:number}>){
   assertSessionId(input.sessionId)
   if(!Number.isSafeInteger(input.accountIndex)||input.accountIndex<0||input.accountIndex>2147483647)throw new Error('Invalid Vault account index')
