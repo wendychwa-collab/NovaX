@@ -26,7 +26,6 @@ pub struct RawShare {
 
 impl RawShare {
     /// Construct a raw share from validated native share metadata.
-    #[cfg(test)]
     pub(crate) fn from_parts(index: u8, value: Vec<u8>) -> Self {
         Self { index, value }
     }
@@ -34,6 +33,14 @@ impl RawShare {
     /// Return the standard Shamir x-coordinate.
     pub fn index(&self) -> u8 {
         self.index
+    }
+
+    pub(crate) fn value(&self) -> &[u8] {
+        &self.value
+    }
+
+    pub(crate) fn into_value(mut self) -> Vec<u8> {
+        std::mem::take(&mut self.value)
     }
 }
 
@@ -47,6 +54,10 @@ impl Drop for RawShare {
 pub struct RecoveredSecret(Vec<u8>);
 
 impl RecoveredSecret {
+    pub(crate) fn into_raw_share(mut self, index: u8) -> RawShare {
+        RawShare { index, value: std::mem::take(&mut self.0) }
+    }
+
     /// Compare a recovered value with a known-answer test value without exporting it.
     #[cfg(test)]
     pub(crate) fn matches(&self, expected: &[u8]) -> bool {
@@ -96,7 +107,7 @@ pub fn split_secret(threshold: u8, share_count: u8, secret: &[u8]) -> Result<Vec
     })
 }
 
-fn split_secret_with_rng(
+pub(crate) fn split_secret_with_rng(
     threshold: u8,
     share_count: u8,
     secret: &[u8],
