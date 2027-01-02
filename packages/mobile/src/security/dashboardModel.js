@@ -12,7 +12,7 @@ const demoIntents = Object.freeze({
   ethereum: { chain: 'ethereum', operation: 'ethereum_transfer', to: '0x0000000000000000000000000000000000000001', amount: '1', decoded: true },
   bnb: { chain: 'bnb', operation: 'bnb_transfer', to: '0x0000000000000000000000000000000000000001', amount: '1', decoded: true },
   tron: { chain: 'tron', operation: 'tron_transfer', to: 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8', amount: '1', decoded: true },
-  bitcoin: { chain: 'bitcoin', operation: 'bitcoin_transfer', to: 'tb1qfm9h8s7j6p5r4w3x2z0c9v8n7m6k5j4h3g2f1e', amount: '1', decoded: true },
+  bitcoin: { chain: 'bitcoin', operation: 'bitcoin_transfer', to: 'tb1qfm9h8s7j6p5r4w3x2z0c9v8n7m6k5j4h3g2f2e', amount: '1', decoded: true },
   solana: { chain: 'solana', operation: 'solana_transfer', to: '11111111111111111111111111111111', amount: '1', decoded: true }
 })
 
