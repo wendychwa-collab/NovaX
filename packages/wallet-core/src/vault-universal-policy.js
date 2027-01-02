@@ -42,12 +42,22 @@ export function assertVaultThreshold(threshold, totalShares) {
  * SLIP-0039 itself is unchanged: the note records the original issuance N, which
  * the standard mnemonic does not encode.
  */
-export function createVaultBackupInstructionSheet(threshold, totalShares) {
+export function createVaultBackupInstructionSheet(threshold, totalShares, metadata = {}) {
   const { threshold: k, totalShares: n } = assertVaultThreshold(threshold, totalShares)
+  const vaultId = metadata.vaultId === undefined ? undefined : metadata.vaultId
+  const backupIdentifier = metadata.backupIdentifier === undefined ? undefined : metadata.backupIdentifier
+  if (vaultId !== undefined && (typeof vaultId !== 'string' || !/^[0-9a-f]{32}$/i.test(vaultId))) {
+    throw new Error('Invalid public NovaX Vault ID for backup instructions')
+  }
+  if (backupIdentifier !== undefined && (!Number.isSafeInteger(backupIdentifier) || backupIdentifier < 0 || backupIdentifier >= 32768)) {
+    throw new Error('Invalid public SLIP-0039 backup identifier for backup instructions')
+  }
   const shareLabels = Object.freeze(Array.from({ length: n }, (_, index) => `Share ${index + 1} of ${n}`))
   const label = `${k}-of-${n}`
   const plainText = [
     'NovaX Vault — Backup Instructions',
+    ...(vaultId === undefined ? [] : [`Vault ID: ${vaultId.toLowerCase()}`]),
+    ...(backupIdentifier === undefined ? [] : [`SLIP-0039 backup identifier: ${backupIdentifier}`]),
     `Recovery configuration: ${label} (k-of-n)`,
     `Original shares issued: ${n}`,
     `Distinct shares required to recover: ${k}`,
@@ -63,6 +73,8 @@ export function createVaultBackupInstructionSheet(threshold, totalShares) {
     version: 1,
     scheme: 'SLIP-0039',
     label,
+    ...(vaultId === undefined ? {} : { vaultId: vaultId.toLowerCase() }),
+    ...(backupIdentifier === undefined ? {} : { backupIdentifier }),
     threshold: k,
     totalShares: n,
     shareWordCount: 33,
