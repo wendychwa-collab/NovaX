@@ -368,12 +368,60 @@ mod tests {
         }
     }
 
+    fn gf_mul_reference(mut a: u16, mut b: u16) -> u8 {
+        let mut product = 0u16;
+        while b != 0 {
+            if b & 1 != 0 {
+                product ^= a;
+            }
+            a <<= 1;
+            if a & 0x100 != 0 {
+                a ^= 0x11b;
+            }
+            b >>= 1;
+        }
+        product as u8
+    }
+
     #[test]
     fn gf256_known_field_identities() {
         assert_eq!(gf_mul(0x57, 0x83), 0xc1);
         for value in 1..=u8::MAX {
             assert_eq!(gf_mul(value, gf_inv(value)), 1);
         }
+    }
+
+    #[test]
+    fn gf256_all_byte_pairs_match_independent_polynomial_reference() {
+        for a in 0u16..=255 {
+            for b in 0u16..=255 {
+                let actual = gf_mul(a as u8, b as u8);
+                assert_eq!(actual, gf_mul_reference(a, b), "GF(256) mismatch for {a:#04x} * {b:#04x}");
+                assert_eq!(actual, gf_mul(b as u8, a as u8), "GF(256) multiplication must be commutative");
+                if a == 0 || b == 0 {
+                    assert_eq!(actual, 0);
+                }
+                if a == 1 {
+                    assert_eq!(actual, b as u8);
+                }
+                if b == 1 {
+                    assert_eq!(actual, a as u8);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn threshold_one_repeats_secret_and_recovers_from_one_share() {
+        let secret = fixture_secret();
+        let mut counter = 1u8;
+        let shares = split_secret_with_rng(1, 5, &secret, &mut deterministic_rng(&mut counter)).unwrap();
+        assert_eq!(shares.len(), 5);
+        for share in &shares {
+            assert_eq!(share.value, secret);
+        }
+        let recovered = recover_secret(1, &shares[..1]).unwrap();
+        assert!(recovered.matches(&secret));
     }
 
     #[test]
