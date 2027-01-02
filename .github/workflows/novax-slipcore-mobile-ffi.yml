@@ -1,9 +1,8 @@
 name: NovaX Slipcore Android JNI and iOS Swift FFI
 
 on:
-  push:
-    branches:
-      - feat/novax-slip39-native-migration
+  # PR synchronize is the single source of CI for this branch. Avoid duplicate
+  # push + pull_request workflows consuming the same runner slots.
   pull_request:
     branches:
       - fix/vault-secret-boundary-kat
