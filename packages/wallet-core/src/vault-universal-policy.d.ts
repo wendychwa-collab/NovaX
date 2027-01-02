@@ -2,6 +2,8 @@ export type VaultBackupInstructionSheet = Readonly<{
   version: 1
   scheme: 'SLIP-0039'
   label: string
+  vaultId?: string
+  backupIdentifier?: number
   threshold: number
   totalShares: number
   shareWordCount: 33
@@ -11,7 +13,7 @@ export type VaultBackupInstructionSheet = Readonly<{
   isRecoveryCredential: false
   plainText: string
 }>
-export declare function createVaultBackupInstructionSheet(threshold: number, totalShares: number): VaultBackupInstructionSheet
+export declare function createVaultBackupInstructionSheet(threshold: number, totalShares: number, metadata?: Readonly<{vaultId?: string; backupIdentifier?: number}>): VaultBackupInstructionSheet
 export declare function assertVaultThreshold(threshold: number, totalShares: number): Readonly<{threshold: number; totalShares: number}>
 export declare function assertVaultRestoreShares(shares: readonly unknown[]): true
 export declare function assertVaultRecoveryAddressesMatch(original: Readonly<Record<string, string>>, recovered: Readonly<Record<string, string>>): true
