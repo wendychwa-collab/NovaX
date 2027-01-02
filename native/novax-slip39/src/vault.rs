@@ -5,7 +5,7 @@
 //! and one-share-at-a-time phrase output; it never exposes Master Secret bytes.
 
 use getrandom::fill as random_fill;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 use crate::ems::{
     decrypt_product_master_secret, encrypt_product_master_secret, EmsError,
@@ -192,14 +192,12 @@ impl VaultSession {
             return Err(VaultSessionError::ShareAlreadyAcknowledged);
         }
 
-        let mut phrase = self.shares[index].to_mnemonic()?;
+        let phrase = Zeroizing::new(self.shares[index].to_mnemonic()?);
         let required = phrase.len();
         if output.len() < required {
-            phrase.zeroize();
             return Err(VaultSessionError::BufferTooSmall(required));
         }
         output[..required].copy_from_slice(phrase.as_bytes());
-        phrase.zeroize();
         Ok(required)
     }
 
