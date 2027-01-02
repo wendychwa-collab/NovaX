@@ -32,7 +32,8 @@ struct SlipcoreSwiftSmoke {
         let independent = try NovaXSlipcoreNativeBridge.createVault(
           threshold: 2, totalShares: 3, iterationExponent: 1
         )
-        precondition(try NovaXSlipcoreNativeBridge.vaultId(session: independent) != originalVaultID,
+        let independentVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: independent)
+        precondition(independentVaultID != originalVaultID,
                      "independent Vault roots must have different IDs")
         try NovaXSlipcoreNativeBridge.disposeSession(session: independent)
 
@@ -73,7 +74,8 @@ struct SlipcoreSwiftSmoke {
         let restored = try NovaXSlipcoreNativeBridge.restoreVault(records: &input)
         precondition(input.allSatisfy { $0 == 0 },
                      "restore input buffer was not wiped")
-        precondition(try NovaXSlipcoreNativeBridge.vaultId(session: restored) == originalVaultID,
+        let restoredVaultID = try NovaXSlipcoreNativeBridge.vaultId(session: restored)
+        precondition(restoredVaultID == originalVaultID,
                      "restored shares must reproduce the original Vault ID")
 
         let selectors: [(UInt32, UInt32)] = [
