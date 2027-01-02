@@ -24,7 +24,8 @@ struct SlipcoreSwiftSmoke {
         let session = try NovaXSlipcoreNativeBridge.createVault(
           threshold: 2, totalShares: 3, iterationExponent: 1
         )
-        precondition(try NovaXSlipcoreNativeBridge.shareCount(session: session) == 3)
+        let shareCount = try NovaXSlipcoreNativeBridge.shareCount(session: session)
+        precondition(shareCount == 3)
 
         let first = try NovaXSlipcoreNativeBridge.copySharePhrase(session: session, shareIndex: 0)
         let second = try NovaXSlipcoreNativeBridge.copySharePhrase(session: session, shareIndex: 1)
