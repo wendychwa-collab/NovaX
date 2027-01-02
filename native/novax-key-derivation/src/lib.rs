@@ -167,17 +167,6 @@ fn derive_secp_public(root: &[u8; 32], chain: DerivationChain, account: u32)
     Ok((compressed_out, uncompressed_out))
 }
 
-/// Derive an EVM child key inside the Rust Vault boundary. The returned
-/// Zeroizing buffer is crate-private and must never cross FFI/JS/WDK.
-pub(crate) fn derive_evm_child_secret(
-    root: &[u8; 32], chain: DerivationChain, account: u32,
-) -> Result<Zeroizing<[u8; 32]>, DerivationError> {
-    if !matches!(chain, DerivationChain::Ethereum | DerivationChain::BnbSmartChain) {
-        return Err(DerivationError::InvalidChildKey);
-    }
-    derive_secp_secret(root, chain, account)
-}
-
 fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], DerivationError> {
     if account >= HARDENED { return Err(DerivationError::InvalidAccountIndex); }
     // SLIP-0010 Ed25519 master key: HMAC-SHA512("ed25519 seed", VaultRoot).
@@ -208,7 +197,7 @@ fn derive_solana_public(root: &[u8; 32], account: u32) -> Result<[u8; 32], Deriv
         child.zeroize();
         // The data buffer is wiped on success and automatically on every error path.
     }
-    let signing = Ed25519SigningKey::from_bytes(&*key);
+    let signing = Ed25519SigningKey::from_bytes(&key);
     let public = signing.verifying_key().to_bytes();
     drop(signing); // ed25519-dalek clears the secret key on Drop when zeroize is enabled.
     Ok(public)
