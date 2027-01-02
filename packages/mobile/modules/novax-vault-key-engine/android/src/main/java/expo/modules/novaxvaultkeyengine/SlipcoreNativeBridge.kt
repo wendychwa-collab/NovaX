@@ -17,6 +17,7 @@ internal object SlipcoreNativeBridge {
   @JvmStatic external fun isAvailable(): Boolean
   @JvmStatic external fun createVault(threshold: Int, totalShares: Int, iterationExponent: Int): Long
   @JvmStatic external fun restoreVault(phraseRecords: ByteArray): Long
+  @JvmStatic external fun deriveAddress(session: Long, chain: Int, network: Int, accountIndex: Int): String
   @JvmStatic external fun shareCount(session: Long): Int
   @JvmStatic external fun copySharePhrase(session: Long, shareIndex: Int): ByteArray?
   @JvmStatic external fun acknowledgeShareBackup(session: Long, shareIndex: Int)
