@@ -21,6 +21,7 @@ internal object SlipcoreNativeBridge {
 
   @JvmStatic external fun abiVersion(): Int
   @JvmStatic external fun isAvailable(): Boolean
+  @JvmStatic external fun vaultId(session: Long): String
   private fun requireBackgroundThread() {
     check(Looper.myLooper() != Looper.getMainLooper()) {
       "Slipcore PBKDF2 must run off the Android main thread"
