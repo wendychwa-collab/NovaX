@@ -1,0 +1,386 @@
+//! NovaX product Vault core.
+//!
+//! This layer composes the unmodified SLIP-0039 standard implementation with
+//! NovaX five-chain address derivation and a wallet-to-many-Vault collection.
+//! All root and share material remains inside the native Rust boundary.
+
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+use core::fmt;
+use std::collections::HashMap;
+
+use hmac::{Hmac, Mac};
+use novax_key_derivation::{derive_public_address, DerivationChain, DerivationError, DerivationNetwork};
+use sha2::Sha256;
+use slipcore::{
+    share::Share,
+    vault::{VaultSession, VaultSessionError},
+    ShareProfile,
+};
+use zeroize::Zeroizing;
+
+type HmacSha256 = Hmac<Sha256>;
+const VAULT_ID_DOMAIN: &[u8] = b"NovaX/Vault/PublicIdentifier/v1";
+
+/// Public identifier for one independently rooted Vault.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub struct VaultId([u8; 16]);
+
+impl VaultId {
+    /// Construct from 16 public identifier bytes.
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self { Self(bytes) }
+
+    /// Return the public identifier bytes.
+    pub const fn as_bytes(&self) -> &[u8; 16] { &self.0 }
+
+    /// Return the canonical 32-character lowercase hexadecimal representation.
+    pub fn to_hex(self) -> String {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut output = String::with_capacity(32);
+        for byte in self.0 {
+            output.push(HEX[(byte >> 4) as usize] as char);
+            output.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+        output
+    }
+}
+
+impl fmt::Debug for VaultId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("VaultId").field(&self.to_hex()).finish()
+    }
+}
+
+/// Public local namespace for a wallet's Vault collection.
+///
+/// This value must be random and independent of every wallet mnemonic, seed,
+/// account private key, or Vault root. It is a container label, not a secret.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct WalletScopeId([u8; 16]);
+
+impl WalletScopeId {
+    /// Construct from a previously generated public 16-byte local identifier.
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self { Self(bytes) }
+
+    /// Return the public local namespace identifier.
+    pub const fn as_bytes(&self) -> &[u8; 16] { &self.0 }
+}
+
+/// An approved new-Vault Member threshold profile.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VaultProfile {
+    threshold: u8,
+    total_shares: u8,
+}
+
+impl VaultProfile {
+    /// Validate one of NovaX's approved SLIP-0039 Member profiles.
+    pub const fn new(threshold: u8, total_shares: u8) -> Result<Self, VaultCoreError> {
+        if ShareProfile::new(threshold, total_shares).is_some() {
+            Ok(Self { threshold, total_shares })
+        } else {
+            Err(VaultCoreError::UnsupportedProfile)
+        }
+    }
+
+    /// Number of members required to recover this Vault.
+    pub const fn threshold(self) -> u8 { self.threshold }
+
+    /// Number of member shares issued when this Vault was created.
+    pub const fn total_shares(self) -> u8 { self.total_shares }
+
+    /// Whether NovaX Pro is required to issue this profile.
+    pub const fn requires_pro(self) -> bool {
+        matches!((self.threshold, self.total_shares), (3, 5) | (5, 5) | (5, 8) | (8, 8))
+    }
+}
+
+/// Errors from the product-level Vault core.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VaultCoreError {
+    /// The requested new-Vault profile is not on NovaX's allowlist.
+    UnsupportedProfile,
+    /// The native SLIP-0039 session operation failed.
+    Session(VaultSessionError),
+    /// Five-chain address derivation failed.
+    Derivation(DerivationError),
+    /// A native allocation could not reserve collection capacity.
+    AllocationFailure,
+    /// A restored or newly created Vault identifier already exists in this wallet.
+    DuplicateVault,
+    /// The internal Vault identifier could not be derived.
+    IdentifierDerivationFailure,
+}
+
+impl From<VaultSessionError> for VaultCoreError {
+    fn from(value: VaultSessionError) -> Self { Self::Session(value) }
+}
+
+impl From<DerivationError> for VaultCoreError {
+    fn from(value: DerivationError) -> Self { Self::Derivation(value) }
+}
+
+/// One independent Vault root and its original SLIP-0039 share ceremony.
+pub struct VaultInstance {
+    id: VaultId,
+    session: VaultSession,
+    issuance_profile: Option<VaultProfile>,
+    recovery_threshold: u8,
+}
+
+impl VaultInstance {
+    /// Create a new independent Vault with one standard SLIP-0039 group.
+    ///
+    /// The product Group threshold is fixed at 1-of-1; the supplied values
+    /// configure the Member threshold. The root is newly generated in Rust.
+    pub fn create(
+        threshold: u8,
+        total_shares: u8,
+        iteration_exponent: u8,
+    ) -> Result<Self, VaultCoreError> {
+        let profile = VaultProfile::new(threshold, total_shares)?;
+        let session = VaultSession::create(threshold, total_shares, iteration_exponent)?;
+        let id = derive_vault_id(&session)?;
+        Ok(Self {
+            id,
+            session,
+            issuance_profile: Some(profile),
+            recovery_threshold: threshold,
+        })
+    }
+
+    /// Restore a Vault from original standard SLIP-0039 share mnemonics only.
+    ///
+    /// The standard share metadata carries the Member threshold but does not
+    /// encode the issuance total N. Recovery therefore honors k, while the
+    /// original N remains non-secret local issuance metadata.
+    pub fn restore(phrases: &[&str]) -> Result<Self, VaultCoreError> {
+        let first = phrases.first().ok_or(VaultCoreError::Session(
+            VaultSessionError::InvalidShareCount,
+        ))?;
+        let first_share = Share::from_mnemonic(first)
+            .map_err(|error| VaultCoreError::Session(VaultSessionError::InvalidShare(error)))?;
+        let session = VaultSession::restore(phrases)?;
+        let id = derive_vault_id(&session)?;
+        Ok(Self {
+            id,
+            session,
+            issuance_profile: None,
+            recovery_threshold: first_share.member_threshold,
+        })
+    }
+
+    /// Return this Vault's stable public identifier.
+    pub const fn id(&self) -> VaultId { self.id }
+
+    /// Return the creation profile, or None when only recovered share data is available.
+    pub const fn issuance_profile(&self) -> Option<VaultProfile> { self.issuance_profile }
+
+    /// Return the Member threshold embedded in the original SLIP-0039 shares.
+    pub const fn recovery_threshold(&self) -> u8 { self.recovery_threshold }
+
+    /// Return the number of shares held by this active native creation session.
+    pub fn share_count(&self) -> usize { self.session.share_count() }
+
+    /// Write one unacknowledged original share phrase into trusted native memory.
+    pub fn write_share_phrase(
+        &mut self,
+        share_index: u8,
+        output: &mut [u8],
+    ) -> Result<usize, VaultCoreError> {
+        Ok(self.session.write_share_phrase(share_index, output)?)
+    }
+
+    /// Acknowledge one independent share backup and disable re-export in this session.
+    pub fn acknowledge_share_backup(&mut self, share_index: u8) -> Result<(), VaultCoreError> {
+        Ok(self.session.acknowledge_share_backup(share_index)?)
+    }
+
+    /// Derive and return only a public address; root and child private key remain in Rust.
+    pub fn derive_public_address(
+        &self,
+        chain: DerivationChain,
+        network: DerivationNetwork,
+        account_index: u32,
+    ) -> Result<String, VaultCoreError> {
+        let result = self.session.with_master_secret(|root| {
+            derive_public_address(root, chain, network, account_index)
+        })?;
+        Ok(result?)
+    }
+}
+
+fn derive_vault_id(session: &VaultSession) -> Result<VaultId, VaultCoreError> {
+    let derived = session.with_master_secret(|root| {
+        let mut mac = HmacSha256::new_from_slice(root)
+            .map_err(|_| VaultCoreError::IdentifierDerivationFailure)?;
+        mac.update(VAULT_ID_DOMAIN);
+        let digest = Zeroizing::new(mac.finalize().into_bytes());
+        let mut identifier = [0u8; 16];
+        identifier.copy_from_slice(&digest[..16]);
+        Ok(VaultId(identifier))
+    })?;
+    derived
+}
+
+/// In-memory collection of independent Vaults belonging to one wallet namespace.
+///
+/// The collection has no fixed N. Persistent application storage should retain
+/// only the public WalletScopeId, VaultId, and non-secret display metadata;
+/// native roots and shares must never be persisted by this collection.
+pub struct WalletVaultCollection {
+    wallet_scope: WalletScopeId,
+    vaults: HashMap<VaultId, VaultInstance>,
+}
+
+impl WalletVaultCollection {
+    /// Create an empty collection for one public local wallet namespace.
+    pub fn new(wallet_scope: WalletScopeId) -> Self {
+        Self { wallet_scope, vaults: HashMap::new() }
+    }
+
+    /// Return the public local namespace identifier.
+    pub const fn wallet_scope(&self) -> WalletScopeId { self.wallet_scope }
+
+    /// Create and attach one newly rooted Vault to this wallet collection.
+    pub fn create_vault(
+        &mut self,
+        threshold: u8,
+        total_shares: u8,
+        iteration_exponent: u8,
+    ) -> Result<VaultId, VaultCoreError> {
+        let instance = VaultInstance::create(threshold, total_shares, iteration_exponent)?;
+        self.insert(instance)
+    }
+
+    /// Restore an independent Vault from its original SLIP-0039 shares and attach it here.
+    pub fn restore_vault(&mut self, phrases: &[&str]) -> Result<VaultId, VaultCoreError> {
+        let instance = VaultInstance::restore(phrases)?;
+        self.insert(instance)
+    }
+
+    fn insert(&mut self, instance: VaultInstance) -> Result<VaultId, VaultCoreError> {
+        let id = instance.id();
+        if self.vaults.contains_key(&id) {
+            return Err(VaultCoreError::DuplicateVault);
+        }
+        self.vaults.try_reserve(1).map_err(|_| VaultCoreError::AllocationFailure)?;
+        self.vaults.insert(id, instance);
+        Ok(id)
+    }
+
+    /// Borrow one Vault by its stable public identifier.
+    pub fn get(&self, id: VaultId) -> Option<&VaultInstance> { self.vaults.get(&id) }
+
+    /// Mutably borrow one Vault by its stable public identifier.
+    pub fn get_mut(&mut self, id: VaultId) -> Option<&mut VaultInstance> {
+        self.vaults.get_mut(&id)
+    }
+
+    /// Remove and zeroize one active in-memory Vault session.
+    pub fn remove(&mut self, id: VaultId) -> bool { self.vaults.remove(&id).is_some() }
+
+    /// Number of active Vault instances in this wallet collection.
+    pub fn len(&self) -> usize { self.vaults.len() }
+
+    /// Whether this wallet collection currently has no active Vault instances.
+    pub fn is_empty(&self) -> bool { self.vaults.is_empty() }
+
+    /// Iterate over this wallet collection's public Vault identifiers.
+    pub fn ids(&self) -> impl Iterator<Item = VaultId> + '_ {
+        self.vaults.keys().copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zeroize::{Zeroize, Zeroizing};
+
+    fn collect_phrases(instance: &mut VaultInstance, indexes: &[u8]) -> Vec<Zeroizing<String>> {
+        let mut buffer = Zeroizing::new([0u8; 512]);
+        let mut phrases = Vec::with_capacity(indexes.len());
+        for index in indexes {
+            let length = instance.write_share_phrase(*index, buffer.as_mut()).expect("write phrase");
+            let phrase = core::str::from_utf8(&buffer[..length]).expect("UTF-8 phrase");
+            phrases.push(Zeroizing::new(phrase.to_owned()));
+            buffer[..length].zeroize();
+            instance.acknowledge_share_backup(*index).expect("acknowledge phrase");
+        }
+        phrases
+    }
+
+    fn five_addresses(instance: &VaultInstance) -> [String; 5] {
+        use DerivationChain::*;
+        use DerivationNetwork::*;
+        [
+            instance.derive_public_address(Ethereum, EthereumSepolia, 0).unwrap(),
+            instance.derive_public_address(BnbSmartChain, BnbTestnet, 0).unwrap(),
+            instance.derive_public_address(Tron, TronShasta, 0).unwrap(),
+            instance.derive_public_address(Bitcoin, BitcoinTestnet, 0).unwrap(),
+            instance.derive_public_address(Solana, SolanaDevnet, 0).unwrap(),
+        ]
+    }
+
+    #[test]
+    fn approved_member_profiles_include_singleton_and_pair_profiles() {
+        for (threshold, total) in [(1, 1), (2, 2), (2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)] {
+            assert!(VaultProfile::new(threshold, total).is_ok());
+        }
+        for (threshold, total) in [(1, 2), (2, 4), (4, 5), (0, 1), (9, 9)] {
+            assert_eq!(VaultProfile::new(threshold, total), Err(VaultCoreError::UnsupportedProfile));
+        }
+    }
+
+    #[test]
+    fn one_wallet_scope_can_hold_n_independent_vaults() {
+        let scope = WalletScopeId::from_bytes([0x42; 16]);
+        let mut collection = WalletVaultCollection::new(scope);
+        let mut ids = Vec::new();
+        let mut addresses = Vec::new();
+
+        for _ in 0..4 {
+            let id = collection.create_vault(2, 3, 1).expect("create independent Vault");
+            ids.push(id);
+            addresses.push(five_addresses(collection.get(id).expect("stored Vault")));
+        }
+
+        assert_eq!(collection.len(), 4);
+        assert!(ids.iter().all(|id| collection.get(*id).is_some()));
+        for left in 0..ids.len() {
+            for right in (left + 1)..ids.len() {
+                assert_ne!(ids[left], ids[right]);
+                assert_ne!(addresses[left][0], addresses[right][0]);
+            }
+        }
+        assert_eq!(collection.wallet_scope(), scope);
+    }
+
+    #[test]
+    fn restore_reconstructs_the_same_vault_identity_and_five_addresses() {
+        let mut original = VaultInstance::create(2, 3, 1).expect("create original");
+        let original_id = original.id();
+        let original_addresses = five_addresses(&original);
+        let phrases = collect_phrases(&mut original, &[0, 1]);
+        let phrase_refs: Vec<&str> = phrases.iter().map(|value| value.as_str()).collect();
+
+        let restored = VaultInstance::restore(&phrase_refs).expect("restore original SLIP-0039 Vault");
+        assert_eq!(restored.id(), original_id);
+        assert_eq!(restored.recovery_threshold(), 2);
+        assert_eq!(five_addresses(&restored), original_addresses);
+    }
+
+    #[test]
+    fn restored_vault_can_be_attached_to_a_wallet_without_using_wallet_secrets() {
+        let scope = WalletScopeId::from_bytes([0x24; 16]);
+        let mut original = VaultInstance::create(2, 3, 1).expect("create original");
+        let id = original.id();
+        let phrases = collect_phrases(&mut original, &[0, 1]);
+        let phrase_refs: Vec<&str> = phrases.iter().map(|value| value.as_str()).collect();
+
+        let mut collection = WalletVaultCollection::new(scope);
+        assert_eq!(collection.restore_vault(&phrase_refs).expect("attach restored Vault"), id);
+        assert_eq!(collection.len(), 1);
+    }
+}
