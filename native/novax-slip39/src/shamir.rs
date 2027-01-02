@@ -375,12 +375,12 @@ mod tests {
             RawShare { index: shares[0].index, value: shares[0].value.clone() },
             RawShare { index: shares[0].index, value: shares[1].value.clone() },
         ];
-        assert_eq!(recover_secret(2, &duplicate).unwrap_err(), ShamirError::DuplicateIndex);
+        assert_eq!(recover_secret(2, &duplicate).err().unwrap(), ShamirError::DuplicateIndex);
         let mixed = vec![
             RawShare { index: 0, value: vec![0; 32] },
             RawShare { index: 1, value: vec![0; 31] },
         ];
-        assert_eq!(recover_secret(2, &mixed).unwrap_err(), ShamirError::MixedShareLengths);
+        assert_eq!(recover_secret(2, &mixed).err().unwrap(), ShamirError::MixedShareLengths);
     }
 
     #[test]
@@ -396,7 +396,7 @@ mod tests {
             RawShare { index: set_a[0].index, value: set_a[0].value.clone() },
             RawShare { index: set_b[1].index, value: set_b[1].value.clone() },
         ];
-        assert_eq!(recover_secret(2, &mixed).unwrap_err(), ShamirError::DigestMismatch);
+        assert_eq!(recover_secret(2, &mixed).err().unwrap(), ShamirError::DigestMismatch);
     }
 
     #[test]
@@ -405,7 +405,7 @@ mod tests {
             RawShare { index: DIGEST_INDEX, value: vec![0; SECRET_BYTES] },
             RawShare { index: 1, value: vec![0; SECRET_BYTES] },
         ];
-        assert_eq!(recover_secret(2, &invalid).unwrap_err(), ShamirError::InvalidIndex);
+        assert_eq!(recover_secret(2, &invalid).err().unwrap(), ShamirError::InvalidIndex);
     }
 
     #[test]
@@ -413,7 +413,7 @@ mod tests {
         let secret = fixture_secret();
         let mut counter = 1u8;
         let shares = split_secret_with_rng(3, 5, &secret, &mut deterministic_rng(&mut counter)).unwrap();
-        assert_eq!(recover_secret(3, &shares[..2]).unwrap_err(), ShamirError::InsufficientShares);
+        assert_eq!(recover_secret(3, &shares[..2]).err().unwrap(), ShamirError::InsufficientShares);
         assert_eq!(split_secret_with_rng(4, 3, &secret, &mut deterministic_rng(&mut counter)).err().unwrap(), ShamirError::InvalidThreshold);
         assert_eq!(split_secret_with_rng(2, 3, &[0; 31], &mut deterministic_rng(&mut counter)).err().unwrap(), ShamirError::InvalidLength);
     }
@@ -429,6 +429,6 @@ mod tests {
             RawShare { index: shares[2].index, value: shares[2].value.clone() },
         ];
         corrupted[0].value[0] ^= 0x80;
-        assert_eq!(recover_secret(3, &corrupted).unwrap_err(), ShamirError::DigestMismatch);
+        assert_eq!(recover_secret(3, &corrupted).err().unwrap(), ShamirError::DigestMismatch);
     }
 }
