@@ -1,4 +1,4 @@
-# NovaX Vault Core
+# NOVA Vault Core
 
 This is the product-level Rust core for NovaX Vault. It composes the standard
 SLIP-0039 implementation with NovaX's five-chain native derivation layer.
@@ -6,7 +6,7 @@ SLIP-0039 implementation with NovaX's five-chain native derivation layer.
 ## Active path
 
 - New Vault creation and recovery are exclusively backed by the native Rust
-  SLIP-0039 implementation.
+  NOVA SLIP-0039 core.
 - Each Vault receives an independently generated 256-bit Master Secret.
 - A wallet scope is a public local container identifier only. It is not derived
   from BIP-39, does not unlock a Vault, and is not a recovery credential.
