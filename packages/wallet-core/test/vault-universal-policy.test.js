@@ -73,6 +73,20 @@ test('Vault secret export is blocked after backup and never exposes root secrets
   assert.throws(()=>assertVaultSecretExportAllowed({backupComplete:false}),/never exportable/)
 })
 
+test('restore accepts only NovaX-approved Member thresholds and one-group metadata',()=>{
+  const unsupported=shares(4); 
+  assert.throws(()=>assertVaultRestoreShares(unsupported),/single-group share metadata/)
+  const grouped=shares(2); grouped[0]={...grouped[0],groupCount:2}
+  assert.throws(()=>assertVaultRestoreShares(grouped),/single-group share metadata/)
+  const secondGroup=shares(2); secondGroup[0]={...secondGroup[0],groupIndex:1}
+  assert.throws(()=>assertVaultRestoreShares(secondGroup),/single-group share metadata/)
+})
+
+test('only the original SLIP-0039 recovery credential is accepted',()=>{
+  assert.equal(assertVaultRecoveryCredential('original-slip39-share-mnemonics'),true)
+  assert.throws(()=>assertVaultRecoveryCredential('original-vault-share-mnemonics'),/only the original/)
+})
+
 test('restore rejects duplicate/out-of-range GF(256) member coordinates',()=>{
   const invalid=shares(2); invalid[1]={...invalid[1],memberIndex:16}
   assert.throws(()=>assertVaultRestoreShares(invalid),/valid and unique/)
