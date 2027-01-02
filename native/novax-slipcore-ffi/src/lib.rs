@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use getrandom::fill as random_fill;
 use slipcore::vault::{VaultSession, VaultSessionError};
-use novax_crypto_core::{derive_public_address, DerivationChain, DerivationNetwork};
+use novax_key_derivation::{derive_public_address, DerivationChain, DerivationNetwork};
 use zeroize::Zeroizing;
 
 const ABI_VERSION: u32 = 1;
