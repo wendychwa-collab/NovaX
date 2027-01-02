@@ -26,7 +26,8 @@ Status: architecture and native Rust integration in progress; production disable
    - 5-of-8
    - 8-of-8
 5. The low-level Rust SLIP-0039 primitive still contains the standard two-level Group / Member threshold algorithm. This does not change the first product profile's Group threshold.
-6. Recovery accepts the original standard shares only. The encoded Member threshold is authoritative. SLIP-0039 does not encode the issued total member count N in every share phrase; original N is therefore local, non-secret issuance metadata and must not be falsely inferred from the mnemonic words.
+6. Recovery accepts the original standard shares only. The encoded Member threshold is authoritative. For each supplied group, the standard recovery input must contain exactly the encoded Member threshold k with distinct member indexes. When a user has more than k original shares, the UI must let them choose any valid k-share subset; it must not pass k+1 shares together to the strict decoder.
+7. SLIP-0039 does not encode the issued total member count N in every share phrase; original N is therefore local, non-secret issuance metadata and must not be falsely inferred from the mnemonic words. After cross-device recovery, the original N may be unknown unless retained separately by the wallet's public local index.
 
 ## One wallet, N independent Vaults
 
@@ -35,6 +36,7 @@ Status: architecture and native Rust integration in progress; production disable
 - Every Vault owns a unique 128-bit public `VaultId` derived inside Rust using a Vault-specific domain-separated HMAC keyed by that Vault's own Master Secret.
 - The Vault ID is a locator only. It is not a key, commitment, authentication factor, recovery credential or substitute for the original shares.
 - A restored share set must reproduce the same Vault ID and five-chain public addresses. An independent Vault must receive a different Vault ID.
+- The C ABI exposes both the stable public Vault ID and the Member threshold parsed from the original shares so the mobile index never has to guess either value.
 - The mobile public index stores only wallet scope, Vault ID, SLIP-0039 metadata, display label and timestamps. It never stores share phrases, Master Secrets, private keys or signing authorization material.
 - Active roots and shares remain in native Rust memory. App backgrounding, idle lock or explicit lock destroys sessions; reopening requires the original SLIP-0039 shares.
 
