@@ -1,6 +1,5 @@
 package expo.modules.novaxvaultkeyengine;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 public final class SlipcoreNativeBridge {
