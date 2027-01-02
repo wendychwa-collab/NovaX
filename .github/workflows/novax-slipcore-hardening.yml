@@ -50,3 +50,28 @@ jobs:
           path: native/novax-slip39/fuzz/artifacts/
           if-no-files-found: warn
           retention-days: 30
+
+  slipcore-ffi-host:
+    name: Slipcore C ABI host build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Format native Slipcore FFI
+        run: cargo fmt --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Clippy native Slipcore FFI with warnings denied
+        run: cargo clippy --manifest-path native/novax-slipcore-ffi/Cargo.toml --all-targets -- -D warnings
+      - name: Run opaque-session create, export, restore and lock tests
+        run: cargo test --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Build native C ABI library
+        run: cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
+      - name: Verify C ABI exports remain present
+        run: |
+          set -euo pipefail
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_create_vault
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_restore_vault
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_copy_share_phrase
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_sessions_lock
