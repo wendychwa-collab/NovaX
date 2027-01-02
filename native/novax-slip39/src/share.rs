@@ -282,6 +282,29 @@ mod tests {
     }
 
     #[test]
+    fn official_256_bit_unshared_vector_20_decodes_and_round_trips() {
+        const PHRASE: &str = "theory painting academic academic armed sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips brave detect luck";
+        let share = Share::from_mnemonic(PHRASE).unwrap();
+        assert_eq!(share.identifier, 0x4d22);
+        assert_eq!(share.group_threshold, 1);
+        assert_eq!(share.group_count, 1);
+        assert_eq!(share.member_threshold, 1);
+        assert_eq!(share.to_mnemonic().unwrap(), PHRASE);
+    }
+
+    #[test]
+    fn official_256_bit_invalid_checksum_vector_21_is_rejected() {
+        const PHRASE: &str = "theory painting academic academic armed sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips brave detect lunar";
+        assert_eq!(Share::from_mnemonic(PHRASE), Err(ShareError::InvalidChecksum));
+    }
+
+    #[test]
+    fn official_256_bit_invalid_padding_vector_22_is_rejected() {
+        const PHRASE: &str = "theory painting academic academic campus sweater year military elder discuss acne wildlife boring employer fused large satoshi bundle carbon diagnose anatomy hamster leaves tracks paces beyond phantom capital marvel lips facility obtain sister";
+        assert_eq!(Share::from_mnemonic(PHRASE), Err(ShareError::InvalidPadding));
+    }
+
+    #[test]
     fn standard_checksum_customization_tracks_extendable_flag() {
         let mut share = Share::from_mnemonic(VALID_256).unwrap();
         share.extendable = true;
