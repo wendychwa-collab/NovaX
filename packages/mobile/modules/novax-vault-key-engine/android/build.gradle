@@ -16,6 +16,7 @@ android {
     externalNativeBuild {
       cmake {
         cppFlags '-std=c++17'
+        arguments '-DNOVAX_BUILD_LEGACY_VAULT_JNI=OFF'
       }
     }
   }
@@ -49,11 +50,6 @@ tasks.register('buildNovaXRustCore', Exec) {
     file('src/main/jniLibs/x86_64/libnovax_crypto_core.so').isFile()
   }
 }
-tasks.named('preBuild').configure {
-  dependsOn tasks.named('buildNovaXRustCore')
-}
-
-
 tasks.register('buildNovaXSlipcoreRustFfi', Exec) {
   workingDir rootProject.projectDir.toPath().resolve('../../..').normalize().toFile()
   commandLine 'bash', 'scripts/build-novax-android-slipcore.sh'
