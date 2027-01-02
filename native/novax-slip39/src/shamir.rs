@@ -458,7 +458,7 @@ mod tests {
 
     #[test]
     fn every_threshold_subset_recovers_the_original_256_bit_secret() {
-        for (threshold, count) in [(2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)] {
+        for (threshold, count) in [(1, 1), (2, 2), (2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)] {
             let secret = fixture_secret();
             let mut counter = 1u8;
             let shares = split_secret_with_rng(threshold, count, &secret, &mut deterministic_rng(&mut counter)).unwrap();
