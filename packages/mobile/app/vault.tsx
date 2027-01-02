@@ -15,7 +15,7 @@ export default function VaultScreen() {
         subtitle="新版 Rust SLIP-0039 Vault Core 已接入原生 ABI；多 Vault 数据模型和本地公开索引已建立。Android／iOS 原生安全 UI 与端到端验收仍未完成，秘密操作继续保持关闭。"
       >
         <MobileCard title="安全測試入口">
-          <MobileStatus label="Vault 模組入口" value="已開放" tone="ready" />
+          <MobileStatus label="Vault 模組入口" value="介面可查看；原生秘密操作仍安全鎖定" tone="blocked" />
           <MobileStatus label="WDK 公共資料隔離介面" value="已建立" tone="ready" />
           <MobileStatus label="五鏈精確測試網身份檢查" value="已建立" tone="ready" />
           <MobileStatus label="普通 BIP-39 恢復 Vault" value="永久禁止" tone="blocked" />
