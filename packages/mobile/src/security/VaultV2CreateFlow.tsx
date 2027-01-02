@@ -2,9 +2,10 @@ import React,{useEffect,useRef,useState} from 'react'
 import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,View} from 'react-native'
 import {vaultNativeEngine} from './vault-native-engine'
 import type {VaultPublicDescriptor} from './vault-native-key-engine.contract'
+import {upsertWalletVault} from './vault-index-store'
 
 type Props=Readonly<{
- threshold:number;totalShares:number;authorize:()=>Promise<boolean>
+ walletScopeId:string;threshold:number;totalShares:number;authorize:()=>Promise<boolean>
  onComplete:(publicShareSet:Readonly<Record<string,unknown>>)=>void;onCancel:()=>void
 }>
 /**
@@ -12,7 +13,7 @@ type Props=Readonly<{
  * native UI has completed one share's three forward-only pages and acknowledgement.
  * JavaScript receives public descriptors only, never phrase text or root bytes.
  */
-export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,onCancel}:Props){
+export function VaultV2CreateFlow({walletScopeId,threshold,totalShares,authorize,onComplete,onCancel}:Props){
  const [status,setStatus]=useState<'ready'|'creating'|'finalizing'|'error'>('ready')
  const [lastDescriptor,setLastDescriptor]=useState<VaultPublicDescriptor|null>(null)
  const [confirmed,setConfirmed]=useState<number[]>([])
@@ -43,6 +44,10 @@ export function VaultV2CreateFlow({threshold,totalShares,authorize,onComplete,on
     sessionRef.current=undefined
     const first=firstRef.current
     if(!first)throw new Error('Native Vault returned no public share descriptor')
+    await upsertWalletVault(walletScopeId,{
+     scheme:'SLIP-0039',vaultId:first.vaultId,memberThreshold:first.memberThreshold,
+     issuedTotalShares:first.issuedTotalShares
+    })
     onComplete(Object.freeze({scheme:first.scheme,version:first.version,vaultId:first.vaultId,backupIdentifier:first.backupIdentifier,memberThreshold:first.memberThreshold,issuedTotalShares:first.issuedTotalShares,groupThreshold:first.groupThreshold,groupCount:first.groupCount}))
     return
    }
