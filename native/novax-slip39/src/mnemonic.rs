@@ -16,25 +16,32 @@ pub fn index_of(word: &str) -> Option<u16> {
 
 /// Convert a whitespace-separated mnemonic to indices, requiring the expected length.
 pub fn words_to_indices(phrase: &str, expected_words: usize) -> Result<Vec<u16>, MnemonicError> {
-    let words: Vec<&str> = phrase.split_whitespace().collect();
-    if words.len() != expected_words { return Err(MnemonicError::WrongWordCount); }
-    let mut indices = Zeroizing::new(Vec::with_capacity(words.len()));
-    for word in words {
+    let mut words = phrase.split_whitespace();
+    let mut indices = Zeroizing::new(Vec::with_capacity(expected_words));
+    for _ in 0..expected_words {
+        let word = words.next().ok_or(MnemonicError::WrongWordCount)?;
         match index_of(word) {
             Some(index) => indices.push(index),
             None => return Err(MnemonicError::UnknownWord),
         }
+    }
+    if words.next().is_some() {
+        return Err(MnemonicError::WrongWordCount);
     }
     Ok(core::mem::take(&mut *indices))
 }
 
 /// Convert indices to a space-separated mnemonic.
 pub fn indices_to_words(indices: &[u16]) -> Result<String, MnemonicError> {
-    let mut words = Vec::with_capacity(indices.len());
-    for &index in indices {
-        words.push(word_at(index).ok_or(MnemonicError::InvalidIndex)?);
+    let mut phrase = String::new();
+    for (position, &index) in indices.iter().enumerate() {
+        let word = word_at(index).ok_or(MnemonicError::InvalidIndex)?;
+        if position != 0 {
+            phrase.push(' ');
+        }
+        phrase.push_str(word);
     }
-    Ok(words.join(" "))
+    Ok(phrase)
 }
 
 /// Convert a complete 256-bit share phrase to its normative 10-bit word indices.
