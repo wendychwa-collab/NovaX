@@ -42,7 +42,7 @@ public final class SlipcoreNativeBridge {
     require(!isAvailable(), "production capability must remain fail-closed");
 
     long session = createVaultNative(2, 3, 1);
-    require(session != 0, "opaque session creation failed");
+    require(session > 0, "opaque session must fit positive Java Long");
     require(shareCount(session) == 3, "share count mismatch");
 
     byte[] first = copySharePhraseNative(session, 0);
@@ -71,7 +71,7 @@ public final class SlipcoreNativeBridge {
       } finally {
         Arrays.fill(records, (byte) 0);
       }
-      require(restored != 0, "restore did not return an opaque handle");
+      require(restored > 0, "restored opaque handle must fit positive Java Long");
 
       int[][] selectors = {
         {1, 1}, // Ethereum / Sepolia
