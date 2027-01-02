@@ -10,7 +10,7 @@ Pod::Spec.new do |s|
   s.source         = { :git => 'https://github.com/wendychwa-collab/NovaX.git', :tag => s.version.to_s }
   s.static_framework = true
   s.frameworks = 'Security'
-  s.vendored_frameworks = 'ios/NovaXCryptoCore.xcframework'
+  s.vendored_frameworks = ['ios/NovaXCryptoCore.xcframework', 'ios/NovaXSlipcoreFFI.xcframework']
   s.pod_target_xcconfig = { 'SWIFT_OBJC_BRIDGING_HEADER' => '${PODS_TARGET_SRCROOT}/ios/NovaXVaultKeyEngine-Bridging-Header.h' }
   s.dependency 'ExpoModulesCore'
   s.source_files = 'ios/**/*.{h,m,mm,swift}'
