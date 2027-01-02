@@ -651,6 +651,15 @@ mod tests {
         identifier
     }
 
+    fn read_member_threshold(session: u64) -> u8 {
+        let mut threshold = 0u8;
+        assert_eq!(
+            unsafe { slipcore_ffi_vault_member_threshold(session, &mut threshold) },
+            SlipcoreStatus::Ok
+        );
+        threshold
+    }
+
     #[test]
     fn opaque_handles_fit_signed_mobile_integer_types() {
         assert_eq!(session_handle_from_random_bytes([0xff; 8]), i64::MAX as u64);
@@ -676,6 +685,7 @@ mod tests {
         );
         assert!(session > 0 && session <= i64::MAX as u64);
         let original_vault_id = read_vault_id(session);
+        assert_eq!(read_member_threshold(session), 2);
         let mut independent = 0u64;
         assert_eq!(
             unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut independent) },
@@ -735,6 +745,7 @@ mod tests {
         );
         assert!(restored > 0 && restored <= i64::MAX as u64);
         assert_eq!(read_vault_id(restored), original_vault_id);
+        assert_eq!(read_member_threshold(restored), 2);
         assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::Ok);
         assert_eq!(slipcore_ffi_session_dispose(session), SlipcoreStatus::SessionNotFound);
         assert_eq!(slipcore_ffi_session_dispose(restored), SlipcoreStatus::Ok);
