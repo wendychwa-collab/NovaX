@@ -164,9 +164,21 @@ impl VaultInstance {
             first_share.group_count,
             first_share.group_index,
             first_share.member_threshold,
+            first_share.member_index,
         )?;
         if phrases.len() != usize::from(first_share.member_threshold) {
             return Err(VaultCoreError::Session(VaultSessionError::InvalidShareCount));
+        }
+        for phrase in phrases.iter().skip(1) {
+            let share = Share::from_mnemonic(phrase)
+                .map_err(|error| VaultCoreError::Session(VaultSessionError::InvalidShare(error)))?;
+            validate_product_recovery_profile(
+                share.group_threshold,
+                share.group_count,
+                share.group_index,
+                share.member_threshold,
+                share.member_index,
+            )?;
         }
         let session = VaultSession::restore(phrases)?;
         let id = derive_vault_id(&session)?;
@@ -223,10 +235,12 @@ fn validate_product_recovery_profile(
     group_count: u8,
     group_index: u8,
     member_threshold: u8,
+    member_index: u8,
 ) -> Result<(), VaultCoreError> {
     if group_threshold != 1
         || group_count != 1
         || group_index != 0
+        || member_index >= 8
         || ShareProfile::new(member_threshold, member_threshold).is_none()
     {
         return Err(VaultCoreError::UnsupportedProfile);
@@ -348,22 +362,26 @@ mod tests {
     #[test]
     fn recovery_product_profile_requires_single_group_and_an_approved_member_threshold() {
         for threshold in [1, 2, 3, 5, 8] {
-            assert_eq!(validate_product_recovery_profile(1, 1, 0, threshold), Ok(()));
+            assert_eq!(validate_product_recovery_profile(1, 1, 0, threshold, 0), Ok(()));
         }
         assert_eq!(
-            validate_product_recovery_profile(2, 2, 0, 2),
+            validate_product_recovery_profile(2, 2, 0, 2, 0),
             Err(VaultCoreError::UnsupportedProfile)
         );
         assert_eq!(
-            validate_product_recovery_profile(1, 2, 0, 2),
+            validate_product_recovery_profile(1, 2, 0, 2, 0),
             Err(VaultCoreError::UnsupportedProfile)
         );
         assert_eq!(
-            validate_product_recovery_profile(1, 1, 1, 2),
+            validate_product_recovery_profile(1, 1, 1, 2, 0),
             Err(VaultCoreError::UnsupportedProfile)
         );
         assert_eq!(
-            validate_product_recovery_profile(1, 1, 0, 4),
+            validate_product_recovery_profile(1, 1, 0, 4, 0),
+            Err(VaultCoreError::UnsupportedProfile)
+        );
+        assert_eq!(
+            validate_product_recovery_profile(1, 1, 0, 2, 8),
             Err(VaultCoreError::UnsupportedProfile)
         );
     }
