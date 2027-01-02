@@ -157,7 +157,7 @@ impl Share {
         RawShare::from_parts(self.member_index, self.value.clone())
     }
 
-    fn validate(&self) -> Result<(), ShareError> {
+    pub(crate) fn validate(&self) -> Result<(), ShareError> {
         if self.identifier >= (1 << ID_BITS)
             || self.iteration_exponent >= (1 << ITERATION_BITS)
             || self.group_count == 0
