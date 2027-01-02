@@ -138,6 +138,40 @@ enum NovaXSlipcoreNativeBridge {
     return threshold
   }
 
+  /// Returns original N for newly created Vaults; nil means N is unknowable after recovery.
+  static func issuedTotalShares(session: UInt64) throws -> UInt8? {
+    lock.lock()
+    defer { lock.unlock() }
+    var total: UInt8 = 0
+    var known: UInt8 = 0
+    let status = slipcore_ffi_vault_issued_total_shares(session, &total, &known)
+    try check(status)
+    guard known <= 1 else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    if known == 0 {
+      guard total == 0 else {
+        throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+      }
+      return nil
+    }
+    guard total >= 1 && total <= 8 else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    return total
+  }
+
+  /// Returns the standard public 15-bit SLIP-0039 backup identifier.
+  static func backupIdentifier(session: UInt64) throws -> UInt16 {
+    lock.lock()
+    defer { lock.unlock() }
+    var identifier: UInt16 = 0
+    try check(slipcore_ffi_vault_backup_identifier(session, &identifier))
+    guard identifier < 32768 else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    return identifier
+  }
   /// Returns the stable public Vault ID without exposing any root or key material.
   static func vaultId(session: UInt64) throws -> String {
     lock.lock()
