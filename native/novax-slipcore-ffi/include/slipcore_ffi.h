@@ -19,6 +19,8 @@ typedef enum slipcore_status {
   SLIPCORE_STATUS_SESSION_NOT_FOUND = 2,
   SLIPCORE_STATUS_BUFFER_TOO_SMALL = 3,
   SLIPCORE_STATUS_INTERNAL_ERROR = 4,
+  SLIPCORE_STATUS_CANCELLED = 5,
+  SLIPCORE_STATUS_APP_INACTIVE = 6,
   SLIPCORE_STATUS_NOT_IMPLEMENTED = 127
 } slipcore_status;
 
@@ -56,6 +58,9 @@ slipcore_status slipcore_ffi_acknowledge_share_backup(
 
 slipcore_status slipcore_ffi_session_lock(slipcore_session_handle session);
 slipcore_status slipcore_ffi_sessions_lock_all(void);
+/* App lifecycle hooks invalidate in-flight create/restore as well as sessions. */
+slipcore_status slipcore_ffi_app_will_resign_active(void);
+slipcore_status slipcore_ffi_app_did_become_active(void);
 slipcore_status slipcore_ffi_session_dispose(slipcore_session_handle session);
 
 #ifdef __cplusplus
