@@ -1,4 +1,4 @@
-name: NovaX Slipcore Android JNI and iOS Swift FFI
+name: NOVA Vault Core Android JNI and iOS Swift FFI
 
 on:
   # PR synchronize is the single source of CI for this branch. Avoid duplicate
@@ -40,9 +40,9 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
-      - name: Build the new Slipcore FFI only (keep legacy NXMS V2 separate)
+      - name: Build the new NOVA Vault Core FFI only (keep legacy NXMS V2 separate)
         run: bash scripts/build-novax-android-slipcore.sh
-      - name: Verify the new Slipcore FFI shared library symbols
+      - name: Verify the new NOVA Vault Core FFI shared library symbols
         run: |
           set -euo pipefail
           for abi in arm64-v8a x86_64; do
@@ -75,14 +75,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Build host Slipcore FFI and host JNI adapter
+      - name: Build host NOVA Vault Core FFI and host JNI adapter
         run: |
           set -euo pipefail
           cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
           g++ -shared -fPIC -std=c++17 \
             -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
             -Ipackages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/include \
-            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeSlipcoreJni.cpp \
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeNOVA Vault CoreJni.cpp \
             -Lnative/novax-slipcore-ffi/target/release -lslipcore_ffi \
             -Wl,-rpath,"$PWD/native/novax-slipcore-ffi/target/release" \
             -o /tmp/libnovax_slipcore_jni.so
@@ -91,9 +91,9 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/novax-slipcore-jni-classes
           javac -d /tmp/novax-slipcore-jni-classes \
-            native/novax-slipcore-ffi/tests/jni-host-smoke/SlipcoreNativeBridge.java
+            native/novax-slipcore-ffi/tests/jni-host-smoke/NOVA Vault CoreNativeBridge.java
           java -Djava.library.path=/tmp -cp /tmp/novax-slipcore-jni-classes \
-            expo.modules.novaxvaultkeyengine.SlipcoreNativeBridge
+            expo.modules.novaxvaultkeyengine.NOVA Vault CoreNativeBridge
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -114,7 +114,7 @@ jobs:
       - name: Package the native module AAR
         working-directory: packages/mobile/android
         run: ./gradlew :novax-vault-key-engine:assembleDebug --no-daemon
-      - name: Run Slipcore JNI on a real Android Emulator
+      - name: Run NOVA Vault Core JNI on a real Android Emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           # GitHub Linux hosted runners do not expose KVM. Android Emulator 37+
@@ -154,12 +154,12 @@ jobs:
         with:
           toolchain: stable
           cache: false
-      - name: Build Slipcore static libraries and XCFramework
+      - name: Build NOVA Vault Core static libraries and XCFramework
         run: bash scripts/build-novax-ios-slipcore.sh
       - name: Verify XCFramework contains all required architectures
         run: |
           set -euo pipefail
-          FRAMEWORK="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework"
+          FRAMEWORK="packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreFFI.xcframework"
           test -d "$FRAMEWORK"
           find "$FRAMEWORK" -name libslipcore_ffi.a -print -exec nm -gU {} \; > /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_create_vault /tmp/novax-slipcore-ios-symbols.txt
@@ -174,7 +174,7 @@ jobs:
       - name: Typecheck Swift bridge against iOS device and simulator SDKs
         run: |
           set -euo pipefail
-          BRIDGE="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift"
+          BRIDGE="packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreNativeBridge.swift"
           HEADER="packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h"
           IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
@@ -185,15 +185,15 @@ jobs:
           swiftc -typecheck -target x86_64-apple-ios-simulator -sdk "$SIMULATOR_SDK" \\
             -import-objc-header "$HEADER" "$BRIDGE"
           swiftc -typecheck -import-objc-header "$HEADER" "$BRIDGE"
-      - name: Build host Slipcore FFI for Swift runtime smoke
+      - name: Build host NOVA Vault Core FFI for Swift runtime smoke
         run: cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
       - name: Run Swift native create, restore and five-chain address parity smoke
         run: |
           set -euo pipefail
           swiftc \
             -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
-            packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift \
-            native/novax-slipcore-ffi/tests/swift-host-smoke/SlipcoreSwiftSmoke.swift \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreNativeBridge.swift \
+            native/novax-slipcore-ffi/tests/swift-host-smoke/NOVA Vault CoreSwiftSmoke.swift \
             -L native/novax-slipcore-ffi/target/release -lslipcore_ffi \
             -Xlinker -rpath -Xlinker "$PWD/native/novax-slipcore-ffi/target/release" \
             -o /tmp/novax-slipcore-swift-smoke
@@ -201,6 +201,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: novax-slipcore-ios-swift-ffi
-          path: packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework/
+          path: packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreFFI.xcframework/
           if-no-files-found: error
           retention-days: 14
