@@ -534,14 +534,21 @@ mod tests {
     use super::*;
     use zeroize::Zeroize;
 
+    // These tests share the process-wide session registry and lifecycle epoch.
+    // Serialize test cases while retaining explicit concurrency inside the
+    // dedicated concurrent-access test.
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn abi_stays_fail_closed() {
+        let _serial = TEST_LOCK.lock().unwrap();
         assert_eq!(slipcore_ffi_abi_version(), ABI_VERSION);
         assert_eq!(slipcore_ffi_core_is_available(), 0);
     }
 
     #[test]
     fn opaque_session_create_export_ack_restore_and_dispose() {
+        let _serial = TEST_LOCK.lock().unwrap();
         let mut session = 0u64;
         assert_eq!(
             unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut session) },
@@ -608,6 +615,7 @@ mod tests {
  
     #[test]
     fn public_addresses_are_derived_inside_the_opaque_session_for_all_five_chains() {
+        let _serial = TEST_LOCK.lock().unwrap();
         let mut session = 0u64;
         assert_eq!(
             unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut session) },
@@ -648,6 +656,7 @@ mod tests {
 
     #[test]
     fn concurrent_share_access_and_session_disposal_are_serialized() {
+        let _serial = TEST_LOCK.lock().unwrap();
         use std::sync::{Arc, Barrier};
         use std::thread;
 
@@ -700,6 +709,7 @@ mod tests {
 
     #[test]
     fn lock_all_invalidates_every_active_opaque_handle() {
+        let _serial = TEST_LOCK.lock().unwrap();
         let mut first = 0u64;
         let mut second = 0u64;
         assert_eq!(
@@ -717,6 +727,7 @@ mod tests {
 
     #[test]
     fn invalid_and_stale_handles_fail_closed() {
+        let _serial = TEST_LOCK.lock().unwrap();
         let mut length = 0usize;
         assert_eq!(
             unsafe { slipcore_ffi_copy_share_phrase(0, 0, core::ptr::null_mut(), &mut length) },
