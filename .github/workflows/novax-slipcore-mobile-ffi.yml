@@ -12,8 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Normalize push and PR refs to the source branch so one commit only occupies one runner.
-  group: slipcore-mobile-ffi-${{ github.run_id }}
+  # Only PR synchronize events are used; cancel stale runs from older commits on the same source branch.
+  group: nova-mobile-ffi-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
