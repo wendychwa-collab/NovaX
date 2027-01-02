@@ -396,10 +396,15 @@ mod tests {
     }
 
     fn decode_hex_fixture(value: &str) -> Vec<u8> {
-        value.as_bytes().chunks_exact(2).map(|pair| {
-            let pair = std::str::from_utf8(pair).unwrap();
-            u8::from_str_radix(pair, 16).unwrap()
-        }).collect()
+        let (pairs, remainder) = value.as_bytes().as_chunks::<2>();
+        assert!(remainder.is_empty(), "hex fixture must contain complete byte pairs");
+        pairs
+            .iter()
+            .map(|pair| {
+                let pair = std::str::from_utf8(pair).unwrap();
+                u8::from_str_radix(pair, 16).unwrap()
+            })
+            .collect()
     }
 
     #[test]
