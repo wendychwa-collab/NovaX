@@ -133,7 +133,7 @@ fn round_function(
     iteration_exponent: u8,
     salt_prefix: &[u8],
     right: &[u8],
-) -> Result<Vec<u8>, EmsError> {
+) -> Result<Zeroizing<Vec<u8>>, EmsError> {
     // Wrap secret-bearing intermediates immediately so early returns and
     // unwinding also erase their allocations.
     let mut password = Zeroizing::new(Vec::with_capacity(1 + passphrase.len()));
