@@ -54,6 +54,8 @@ jobs:
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_copy_share_phrase
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_derive_address
             nm -D --defined-only "$lib" | grep -q slipcore_ffi_sessions_lock_all
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_will_resign_active
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_app_did_become_active
           done
       - name: Compile the real Android JNI adapters with NDK
         run: |
@@ -135,6 +137,8 @@ jobs:
           grep -q slipcore_ffi_copy_share_phrase /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_derive_address /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_sessions_lock_all /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_app_will_resign_active /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_app_did_become_active /tmp/novax-slipcore-ios-symbols.txt
       - name: Typecheck Swift bridge against canonical C ABI
         run: |
           swiftc -typecheck \
