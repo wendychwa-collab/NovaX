@@ -410,6 +410,41 @@ pub unsafe extern "C" fn slipcore_ffi_vault_id(
     })
 }
 
+/// Return the standard SLIP-0039 Member threshold embedded in the active Vault.
+ ///
+ /// # Safety
+ /// `out_member_threshold` must point to a writable byte.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn slipcore_ffi_vault_member_threshold(
+    session: u64,
+    out_member_threshold: *mut u8,
+) -> SlipcoreStatus {
+    ffi_guard(|| {
+        if session == 0 || out_member_threshold.is_null() {
+            return SlipcoreStatus::InvalidArgument;
+        }
+        let registry = match sessions() {
+            Ok(value) => value,
+            Err(error) => return error,
+        };
+        let mut guard = match registry.lock() {
+            Ok(value) => value,
+            Err(_) => return SlipcoreStatus::InternalError,
+        };
+        purge_expired(&mut guard);
+        if !APP_ACTIVE.load(Ordering::Acquire) {
+            return SlipcoreStatus::AppInactive;
+        }
+        let Some(entry) = guard.get_mut(&session) else {
+            return SlipcoreStatus::SessionNotFound;
+        };
+        entry.last_activity = Instant::now();
+        // SAFETY: Caller guarantees a writable byte.
+        unsafe { out_member_threshold.write(entry.vault.recovery_threshold()) };
+        SlipcoreStatus::Ok
+    })
+}
+
 /// Derive and return one public address from the in-session Master Secret.
 ///
 /// The root and child private key remain inside Rust. Only the public address
