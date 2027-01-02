@@ -363,4 +363,71 @@ mod tests {
         assert!(decrypted.matches(&VECTOR_20_MASTER_SECRET));
     }
 
+    #[test]
+    #[ignore = "manual performance gate; run on host and target phones with the same test vectors"]
+    fn benchmark_low_exponent_vault_creation_profiles() {
+        use crate::group::{split_ems, GroupConfig};
+        use std::time::Instant;
+
+        let secret = VECTOR_20_MASTER_SECRET;
+        for (threshold, count) in [(2u8, 3u8), (8u8, 8u8)] {
+            let metadata = ShareMetadata {
+                identifier: 0x1234,
+                extendable: false,
+                iteration_exponent: 1,
+            };
+            let started = Instant::now();
+            let encrypted = encrypt_product_master_secret(&secret, metadata).unwrap();
+            let groups = split_ems(
+                1,
+                &[GroupConfig { member_threshold: threshold, member_count: count }],
+                metadata,
+                encrypted.as_bytes(),
+            ).unwrap();
+            let phrases: Vec<String> = groups.into_iter().flatten()
+                .map(|share| share.to_mnemonic().unwrap())
+                .collect();
+            assert_eq!(phrases.len(), usize::from(count));
+            println!(
+                "SLIP39 create profile {threshold}/{count}, exponent=1: {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "manual high-exponent stress gate; can take substantial time on phones"]
+    fn stress_high_exponent_vault_recovery() {
+        use crate::group::{recover_ems_from_mnemonics, split_ems, GroupConfig};
+        use std::time::Instant;
+
+        let secret = VECTOR_20_MASTER_SECRET;
+        for exponent in [10u8, 15u8] {
+            let metadata = ShareMetadata {
+                identifier: 0x2345,
+                extendable: false,
+                iteration_exponent: exponent,
+            };
+            let started = Instant::now();
+            let encrypted = encrypt_product_master_secret(&secret, metadata).unwrap();
+            let groups = split_ems(
+                1,
+                &[GroupConfig { member_threshold: 2, member_count: 3 }],
+                metadata,
+                encrypted.as_bytes(),
+            ).unwrap();
+            let phrases: Vec<String> = groups.into_iter().flatten()
+                .map(|share| share.to_mnemonic().unwrap())
+                .collect();
+            let selected: Vec<&str> = phrases.iter().take(2).map(String::as_str).collect();
+            let recovered_ems = recover_ems_from_mnemonics(&selected).unwrap();
+            let recovered = decrypt_product_master_secret(recovered_ems.as_bytes(), metadata).unwrap();
+            assert!(recovered.matches(&secret));
+            println!(
+                "SLIP39 restore threshold 2/3, exponent={exponent}: {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
 }
