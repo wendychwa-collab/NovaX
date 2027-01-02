@@ -65,7 +65,7 @@ export function assertVaultRestoreShares(shares) {
     throw new Error('SLIP-0039 shares must belong to the same original backup set and threshold')
   }
   const indexes = shares.map(share => share.memberIndex)
-  if (indexes.some(index => !Number.isSafeInteger(index) || index < 0 || index > 15) ||
+  if (indexes.some(index => !Number.isSafeInteger(index) || index < 0 || index > 7) ||
       new Set(indexes).size !== indexes.length) {
     throw new Error('SLIP-0039 member indexes must be valid and unique')
   }
