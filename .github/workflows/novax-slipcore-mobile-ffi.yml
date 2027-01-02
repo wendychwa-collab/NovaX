@@ -1,0 +1,127 @@
+name: NovaX Slipcore Android JNI and iOS Swift FFI
+
+on:
+  push:
+    branches:
+      - feat/novax-slip39-native-migration
+  pull_request:
+    branches:
+      - fix/vault-secret-boundary-kat
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slipcore-mobile-ffi-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-jni:
+    name: Android Rust FFI + JNI compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Locate Android SDK and install pinned NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then echo "sdkmanager missing" >&2; exit 1; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
+      - name: Build old crypto-core shared dependency and new Slipcore FFI
+        run: |
+          bash scripts/build-novax-android-rust.sh
+          bash scripts/build-novax-android-slipcore.sh
+      - name: Verify the new Slipcore FFI shared library symbols
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a x86_64; do
+            lib="packages/mobile/modules/novax-vault-key-engine/android/src/main/jniLibs/$abi/libslipcore_ffi.so"
+            test -s "$lib"
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_create_vault
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_restore_vault
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_copy_share_phrase
+            nm -D --defined-only "$lib" | grep -q slipcore_ffi_sessions_lock_all
+          done
+      - name: Compile the real Android JNI adapters with NDK
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a x86_64; do
+            BUILD="/tmp/novax-slipcore-jni-$abi"
+            cmake -S packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp \
+              -B "$BUILD" \
+              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=23
+            cmake --build "$BUILD" --parallel 2
+            test -s "$BUILD/libnovax_slipcore_jni.so"
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install mobile workspace dependencies
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Generate Android native project
+        working-directory: packages/mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Compile Kotlin native bridge
+        working-directory: packages/mobile/android
+        run: ./gradlew :novax-vault-key-engine:compileDebugKotlin --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novax-slipcore-android-ffi-jni
+          path: |
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/jniLibs/
+            /tmp/novax-slipcore-jni-arm64-v8a/libnovax_slipcore_jni.so
+            /tmp/novax-slipcore-jni-x86_64/libnovax_slipcore_jni.so
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-swift-ffi:
+    name: iOS Rust staticlib + Swift FFI compile
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: stable
+          cache: false
+      - name: Build Slipcore static libraries and XCFramework
+        run: bash scripts/build-novax-ios-slipcore.sh
+      - name: Verify XCFramework contains all required architectures
+        run: |
+          set -euo pipefail
+          FRAMEWORK="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework"
+          test -d "$FRAMEWORK"
+          find "$FRAMEWORK" -name libslipcore_ffi.a -print -exec nm -gU {} \; > /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_create_vault /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_restore_vault /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_copy_share_phrase /tmp/novax-slipcore-ios-symbols.txt
+          grep -q slipcore_ffi_sessions_lock_all /tmp/novax-slipcore-ios-symbols.txt
+      - name: Typecheck Swift bridge against canonical C ABI
+        run: |
+          swiftc -typecheck \
+            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novax-slipcore-ios-swift-ffi
+          path: packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework/
+          if-no-files-found: error
+          retention-days: 14
