@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use slipcore::rs1024::{create_checksum, polymod, verify_checksum};
+use nova_slip39_core::rs1024::{create_checksum, polymod, verify_checksum};
 
 fuzz_target!(|data: &[u8]| {
     let bounded = &data[..data.len().min(512)];
