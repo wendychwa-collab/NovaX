@@ -40,13 +40,6 @@ impl Drop for RawShare {
 /// Recovered secret bytes held only in a zeroize-on-drop native wrapper.
 pub struct RecoveredSecret(Vec<u8>);
 
-impl RecoveredSecret {
-    /// Borrow recovered bytes only from another module in this Rust crate.
-    pub(crate) fn as_bytes(&self) -> &[u8] {
-        &self.0
-    }
-}
-
 impl Drop for RecoveredSecret {
     fn drop(&mut self) {
         self.0.zeroize();
@@ -368,7 +361,7 @@ mod tests {
                     value: shares[i].value.clone(),
                 }).collect();
                 let recovered = recover_secret(threshold, &selected).unwrap();
-                assert_eq!(recovered.as_bytes(), secret.as_slice());
+                assert_eq!(recovered.0.as_slice(), secret.as_slice());
             }
         }
     }
