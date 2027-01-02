@@ -76,6 +76,8 @@ jobs:
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_copy_share_phrase
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_derive_address
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_sessions_lock
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_app_will_resign_active
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_app_did_become_active
 
   shared-key-derivation:
     name: Shared five-chain derivation crate tests
