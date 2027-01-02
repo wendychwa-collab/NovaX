@@ -1,7 +1,7 @@
 //! RS1024 checksum as specified by SLIP-0039.
+#![allow(clippy::needless_range_loop)]
 
 use zeroize::Zeroizing;
-#![allow(clippy::needless_range_loop)]
 
 const GENERATORS: [u32; 10] = [
     0xE0E040, 0x1C1C080, 0x3838100, 0x7070200, 0xE0E0009,
