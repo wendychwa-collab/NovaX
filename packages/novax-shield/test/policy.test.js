@@ -41,9 +41,13 @@ test('flagged recipient, failed simulation and risk-engine block are advisory on
   {...clearAssessment,networkStatus:'mismatch',decision:'block',reason:'network_mismatch'}
  ]
  for(const assessment of assessments){
-  let sent=0,notified
-  await executeWithShield({intent:valid,assessRisk:async()=>assessment,verifyReceipt:async()=>true,onWarning:async value=>{notified=value},execute:async()=>{sent++}})
+  let sent=0
+  const notifications=[]
+  await executeWithShield({intent:valid,assessRisk:async()=>assessment,verifyReceipt:async()=>true,onWarning:async value=>{notifications.push(value)},execute:async()=>{sent++}})
+  await new Promise(resolve=>setImmediate(resolve))
   assert.equal(sent,1)
+  const notified=notifications.at(-1)
+  assert.ok(notified)
   assert.equal(notified.result.blocking,false)
   assert.ok(notified.result.severity==='critical'||notified.result.severity==='high')
   if(assessment.decision==='block')assert.equal(notified.result.severity,'critical')
@@ -80,16 +84,23 @@ test('all five chains receive advisory-only structural decisions',()=>{
  for(const intent of intents){const result=evaluateTransaction(intent);assert.equal(result.decision,ShieldDecision.WARN);assert.equal(result.blocking,false)}
 })
 
-test('a stalled risk service times out to a warning and cannot hold up execution',async()=>{
+test('a stalled risk service cannot delay execution and later becomes a timeout warning',async()=>{
  let sent=0
- const result=await executeWithShield({
-  intent:valid,
-  assessRisk:()=>new Promise(()=>{}),
-  execute:async({result})=>{sent++;return result}
- })
+ const notifications=[]
+ const result=await Promise.race([
+  executeWithShield({
+   intent:valid,
+   assessRisk:()=>new Promise(()=>{}),
+   onWarning:value=>notifications.push(value),
+   execute:async({result})=>{sent++;return result}
+  }),
+  new Promise((_,reject)=>setTimeout(()=>reject(new Error('Shield delayed transaction execution')),100))
+ ])
  assert.equal(sent,1)
  assert.equal(result.blocking,false)
- assert.equal(result.reason,'risk_assessment_timed_out')
+ assert.notEqual(result.reason,'risk_assessment_timed_out')
+ await new Promise(resolve=>setTimeout(resolve,1250))
+ assert.ok(notifications.some(item=>item.result.reason==='risk_assessment_timed_out'))
 })
 test('a stalled warning UI cannot delay execution',async()=>{
  let sent=0
