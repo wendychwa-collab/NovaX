@@ -325,6 +325,12 @@ mod tests {
                     .unwrap_or_else(|error| panic!("official EMS decrypt failed ({name}): {error:?}"));
                 let expected = decode_hex(expected_hex);
                 assert!(decrypted.matches(&expected), "official master-secret mismatch: {name}");
+                let reencrypted = encrypt_with_passphrase(&expected, b"TREZOR", metadata)
+                    .unwrap_or_else(|error| panic!("official EMS encrypt failed ({name}): {error:?}"));
+                assert!(
+                    reencrypted.matches(recovered_ems.as_bytes()),
+                    "official EMS ciphertext mismatch: {name}"
+                );
                 valid += 1;
             }
         }
@@ -332,6 +338,29 @@ mod tests {
         assert_eq!(applicable, 13, "unexpected pinned 256-bit vector count");
         assert_eq!(valid, 7, "unexpected valid 256-bit vector count");
         assert_eq!(invalid, 6, "unexpected invalid 256-bit vector count");
+    }
+
+    #[test]
+    fn product_empty_passphrase_matches_independent_reference_known_answer() {
+        // Independent expected ciphertext calculated with Python hashlib.pbkdf2_hmac
+        // using the normative SLIP-0039 round function and this official vector's
+        // Master Secret / metadata. This prevents a self-generated round-trip
+        // from being the only evidence for NovaX's fixed-empty-passphrase mode.
+        let metadata = ShareMetadata {
+            identifier: 29172,
+            extendable: false,
+            iteration_exponent: 0,
+        };
+        const EXPECTED_CIPHERTEXT: [u8; 32] = [
+            0x8e, 0xf2, 0x84, 0xe6, 0x40, 0xa4, 0x2c, 0xca,
+            0x81, 0x56, 0xe1, 0x7c, 0x3f, 0x6f, 0xc5, 0x35,
+            0xcb, 0x2f, 0x73, 0x0f, 0x07, 0xd8, 0x5a, 0xd6,
+            0xe7, 0x74, 0x83, 0xcf, 0x70, 0x1b, 0xa7, 0x83,
+        ];
+        let encrypted = encrypt_product_master_secret(&VECTOR_20_MASTER_SECRET, metadata).unwrap();
+        assert!(encrypted.matches(&EXPECTED_CIPHERTEXT));
+        let decrypted = decrypt_product_master_secret(encrypted.as_bytes(), metadata).unwrap();
+        assert!(decrypted.matches(&VECTOR_20_MASTER_SECRET));
     }
 
 }
