@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-slipcore = { package = "nova-slip39-core", path = ".." }
+nova_slip39_core = { package = "nova-slip39-core", path = ".." }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 [[bin]]
