@@ -159,6 +159,15 @@ impl VaultInstance {
         ))?;
         let first_share = Share::from_mnemonic(first)
             .map_err(|error| VaultCoreError::Session(VaultSessionError::InvalidShare(error)))?;
+        validate_product_recovery_profile(
+            first_share.group_threshold,
+            first_share.group_count,
+            first_share.group_index,
+            first_share.member_threshold,
+        )?;
+        if phrases.len() != usize::from(first_share.member_threshold) {
+            return Err(VaultCoreError::Session(VaultSessionError::InvalidShareCount));
+        }
         let session = VaultSession::restore(phrases)?;
         let id = derive_vault_id(&session)?;
         Ok(Self {
@@ -207,6 +216,22 @@ impl VaultInstance {
         })?;
         Ok(result?)
     }
+}
+
+fn validate_product_recovery_profile(
+    group_threshold: u8,
+    group_count: u8,
+    group_index: u8,
+    member_threshold: u8,
+) -> Result<(), VaultCoreError> {
+    if group_threshold != 1
+        || group_count != 1
+        || group_index != 0
+        || ShareProfile::new(member_threshold, member_threshold).is_none()
+    {
+        return Err(VaultCoreError::UnsupportedProfile);
+    }
+    Ok(())
 }
 
 fn derive_vault_id(session: &VaultSession) -> Result<VaultId, VaultCoreError> {
@@ -318,6 +343,29 @@ mod tests {
             instance.derive_public_address(Bitcoin, BitcoinTestnet, 0).unwrap(),
             instance.derive_public_address(Solana, SolanaDevnet, 0).unwrap(),
         ]
+    }
+
+    #[test]
+    fn recovery_product_profile_requires_single_group_and_an_approved_member_threshold() {
+        for threshold in [1, 2, 3, 5, 8] {
+            assert_eq!(validate_product_recovery_profile(1, 1, 0, threshold), Ok(()));
+        }
+        assert_eq!(
+            validate_product_recovery_profile(2, 2, 0, 2),
+            Err(VaultCoreError::UnsupportedProfile)
+        );
+        assert_eq!(
+            validate_product_recovery_profile(1, 2, 0, 2),
+            Err(VaultCoreError::UnsupportedProfile)
+        );
+        assert_eq!(
+            validate_product_recovery_profile(1, 1, 1, 2),
+            Err(VaultCoreError::UnsupportedProfile)
+        );
+        assert_eq!(
+            validate_product_recovery_profile(1, 1, 0, 4),
+            Err(VaultCoreError::UnsupportedProfile)
+        );
     }
 
     #[test]
