@@ -55,7 +55,7 @@ tasks.named('preBuild').configure {
 
 
 tasks.register('buildNovaXSlipcoreRustFfi', Exec) {
-  workingDir rootProject.projectDir.toPath().resolve('../../../../..').normalize().toFile()
+  workingDir rootProject.projectDir.toPath().resolve('../../..').normalize().toFile()
   commandLine 'bash', 'scripts/build-novax-android-slipcore.sh'
   outputs.files(
     file('src/main/jniLibs/arm64-v8a/libslipcore_ffi.so'),
