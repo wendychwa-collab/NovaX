@@ -199,6 +199,19 @@ impl VaultInstance {
     /// Return the Member threshold embedded in the original SLIP-0039 shares.
     pub const fn recovery_threshold(&self) -> u8 { self.recovery_threshold }
 
+    /// Return the original issuance total N, or None after share-only recovery.
+    pub const fn issued_total_shares(&self) -> Option<u8> {
+        match self.issuance_profile {
+            Some(profile) => Some(profile.total_shares()),
+            None => None,
+        }
+    }
+
+    /// Return the standard public backup identifier shared by this Vault's shares.
+    pub fn backup_identifier(&self) -> Option<u16> {
+        self.session.backup_identifier()
+    }
+
     /// Return the number of shares held by this active native creation session.
     pub fn share_count(&self) -> usize { self.session.share_count() }
 
@@ -357,6 +370,43 @@ mod tests {
             instance.derive_public_address(Bitcoin, BitcoinTestnet, 0).unwrap(),
             instance.derive_public_address(Solana, SolanaDevnet, 0).unwrap(),
         ]
+    }
+
+    #[test]
+    fn issuance_metadata_is_preserved_on_create_but_original_n_is_unknown_after_restore() {
+        let created = VaultInstance::create(2, 3, 1).unwrap();
+        assert_eq!(created.issued_total_shares(), Some(3));
+        let original_identifier = created.backup_identifier().unwrap();
+        assert!(original_identifier < 32768);
+
+        let mut phrases = Vec::new();
+        let mut buffer = [0u8; 512];
+        for index in 0..2 {
+            let length = {
+                let mut vault = VaultInstance::create(2, 3, 1).unwrap();
+                // This per-vault temporary only checks the new getter's public metadata
+                // separately; recovery shares below are collected from one source Vault.
+                vault.write_share_phrase(index, &mut buffer).unwrap()
+            };
+            phrases.push(String::from_utf8(buffer[..length].to_vec()).unwrap());
+        }
+        let refs: Vec<&str> = phrases.iter().map(String::as_str).collect();
+        let restored = VaultInstance::restore(&refs);
+        assert!(restored.is_err(), "shares from independent roots must not mix");
+
+        let mut source = VaultInstance::create(2, 3, 1).unwrap();
+        let mut source_phrases = Vec::new();
+        for index in 0..2 {
+            let length = source.write_share_phrase(index, &mut buffer).unwrap();
+            source_phrases.push(String::from_utf8(buffer[..length].to_vec()).unwrap());
+            source.acknowledge_share_backup(index).unwrap();
+        }
+        let source_id = source.backup_identifier().unwrap();
+        let source_ref: Vec<&str> = source_phrases.iter().map(String::as_str).collect();
+        let recovered = VaultInstance::restore(&source_ref).unwrap();
+        assert_eq!(recovered.issued_total_shares(), None);
+        assert_eq!(recovered.recovery_threshold(), 2);
+        assert_eq!(recovered.backup_identifier(), Some(source_id));
     }
 
     #[test]
