@@ -39,10 +39,8 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
           test -x "$SDK_ROOT/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
-      - name: Build old crypto-core shared dependency and new Slipcore FFI
-        run: |
-          bash scripts/build-novax-android-rust.sh
-          bash scripts/build-novax-android-slipcore.sh
+      - name: Build the new Slipcore FFI only (keep legacy NXMS V2 separate)
+        run: bash scripts/build-novax-android-slipcore.sh
       - name: Verify the new Slipcore FFI shared library symbols
         run: |
           set -euo pipefail
@@ -65,8 +63,9 @@ jobs:
             cmake -S packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp \
               -B "$BUILD" \
               -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=23
-            cmake --build "$BUILD" --parallel 2
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=23 \
+              -DNOVAX_BUILD_LEGACY_VAULT_JNI=OFF
+            cmake --build "$BUILD" --parallel 2 --target novax_slipcore_jni
             test -s "$BUILD/libnovax_slipcore_jni.so"
           done
       - uses: actions/setup-java@v4
