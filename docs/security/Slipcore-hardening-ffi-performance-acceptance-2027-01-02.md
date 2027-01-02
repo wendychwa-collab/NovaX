@@ -40,9 +40,11 @@ passing does not mean mobile integration or security acceptance has passed.
   NXMS V2-oriented operations. Existing JNI/Swift smoke tests therefore do not
   count as Slipcore integration tests.
 - Implemented an initial separate C ABI crate at
-  `native/novax-slipcore-ffi`, depending on Slipcore plus the native
-  five-chain public-address derivation crate. This is separate from the
-  NXMS V2 C ABI and does not alter its format or registry.
+  `native/novax-slipcore-ffi`, depending on Slipcore plus the standalone
+  `native/novax-key-derivation` crate. The existing NXMS V2 core also uses
+  that shared address-derivation crate, but Slipcore FFI does not depend on or
+  link the legacy NXMS V2 crate. This preserves a distinct SLIP-0039 session
+  registry and does not alter the legacy format.
 - Added opaque random 64-bit sessions owning the transient Master Secret and
   Share values; 15-minute idle expiry; explicit lock-one, lock-all and dispose.
   The handle is not a pointer/address and no Master Secret, EMS plaintext,
@@ -142,8 +144,11 @@ cold/warm results. Include:
   Clippy with warnings denied, Rust tests, and pinned Trezor reference vectors.
 - New NovaX Slipcore hardening workflow: five independent bounded fuzz smoke
   jobs. A passing smoke run is not sustained fuzz acceptance.
-- Add subsequent separately visible jobs for Android JNI compile/instrumentation,
-  iOS Swift FFI compile/XCTest, same-vector parity, and secret-boundary tests.
+- Separate CI jobs cover Android JNI compile and a JVM/JNI host-runtime parity
+  smoke, iOS Swift FFI compile and a Swift host-runtime parity smoke, shared
+  five-chain derivation KATs, and opaque-session host tests. Still add actual
+  Android emulator instrumentation, iOS Simulator XCTest, device parity,
+  sanitizers, sustained fuzz and full secret-boundary/security review.
 - Each gate reports status as not started / implemented / compiled / tested /
   independently verified / security reviewed / accepted, with commit SHA and
   CI URL. Never combine these states into a single "done" label.
