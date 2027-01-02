@@ -11,6 +11,8 @@ pub mod rs1024;
 pub mod shamir;
 /// Native SLIP-0039 share metadata and 256-bit mnemonic codec.
 pub mod share;
+/// Native two-level SLIP-0039 group/member threshold orchestration.
+pub mod group;
 
 /// NovaX supports only 256-bit SLIP-0039 Master Secrets in the first profile.
 pub const MASTER_SECRET_BYTES: usize = 32;
