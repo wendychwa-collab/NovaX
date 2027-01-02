@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useFocusEffect } from 'expo-router'
 import { AppState, Text, View } from 'react-native'
 import { createShareReviewState, revealCurrentShare, maskCurrentShare, confirmCurrentShare } from './shareReviewMachine.js'
 import { useNovaTheme } from '../ui/theme'
@@ -10,7 +11,14 @@ export function VaultShareReview() {
   const { colors } = useNovaTheme()
   const [state, setState] = useState(() => createShareReviewState(3))
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const mask = () => setState(current => maskCurrentShare(current))
+  const mask = useCallback(() => setState(current => maskCurrentShare(current)), [])
+
+  useFocusEffect(useCallback(() => {
+    return () => {
+      if (timer.current) clearTimeout(timer.current)
+      setState(current => maskCurrentShare(current))
+    }
+  }, []))
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', next => {
@@ -40,7 +48,7 @@ export function VaultShareReview() {
       <ActionButton label="重新測試流程" onPress={() => setState(createShareReviewState(3))} secondary />
     </> : <>
       <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>Share {state.currentIndex} / {state.totalShares}</Text>
-      <Body muted>每次只顯示目前這一份。App 進入背景或閒置 30 秒會自動遮罩；離開此畫面時元件會卸載。</Body>
+      <Body muted>每次只顯示目前這一份。App 進入背景、離開此頁面或閒置 30 秒會自動遮罩。</Body>
       <View style={{ padding: 14, borderRadius: 10, backgroundColor: colors.muted, borderWidth: 1, borderColor: colors.border, gap: 8 }}>
         <Text style={{ color: colors.secondary, fontSize: 12, fontWeight: '700' }}>SHARE CONTENT</Text>
         {state.revealed
