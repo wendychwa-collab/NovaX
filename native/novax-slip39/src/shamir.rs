@@ -425,6 +425,27 @@ mod tests {
     }
 
     #[test]
+    fn maximum_sixteen_member_threshold_requires_all_sixteen_shares() {
+        let secret = fixture_secret();
+        let mut counter = 1u8;
+        let shares = split_secret_with_rng(
+            16,
+            16,
+            &secret,
+            &mut deterministic_rng(&mut counter),
+        )
+        .unwrap();
+        assert_eq!(shares.len(), 16);
+        let recovered = recover_secret(16, &shares).unwrap();
+        assert!(recovered.matches(&secret));
+        assert_eq!(
+            recover_secret(16, &shares[..15]).err(),
+            Some(ShamirError::InsufficientShares)
+        );
+    }
+
+
+    #[test]
     fn every_threshold_subset_recovers_the_original_256_bit_secret() {
         for (threshold, count) in [(2, 3), (3, 3), (3, 5), (5, 5), (5, 8), (8, 8)] {
             let secret = fixture_secret();
