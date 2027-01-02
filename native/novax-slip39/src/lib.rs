@@ -1,4 +1,4 @@
-//! Slipcore: NovaX-owned Rust native core implementing normative SLIP-0039 primitives.
+//! NOVA SLIP-0039 Core: Rust-native implementation of normative SLIP-0039 primitives.
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
