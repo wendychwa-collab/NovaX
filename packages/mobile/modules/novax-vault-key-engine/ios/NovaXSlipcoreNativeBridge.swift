@@ -125,6 +125,19 @@ enum NovaXSlipcoreNativeBridge {
     return session
   }
 
+  /// Returns the Member threshold encoded in the original SLIP-0039 shares.
+  static func vaultMemberThreshold(session: UInt64) throws -> UInt8 {
+    lock.lock()
+    defer { lock.unlock() }
+    var threshold: UInt8 = 0
+    let status = slipcore_ffi_vault_member_threshold(session, &threshold)
+    try check(status)
+    guard threshold >= 1 && threshold <= 16 else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    return threshold
+  }
+
   /// Returns the stable public Vault ID without exposing any root or key material.
   static func vaultId(session: UInt64) throws -> String {
     lock.lock()
