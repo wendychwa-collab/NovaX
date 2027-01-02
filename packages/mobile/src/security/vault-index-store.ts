@@ -77,8 +77,7 @@ async function readIndex(scopeId: string): Promise<VaultIndexEntry[]> {
   return entries
 }
 
-async function serializeWrite<T>(scopeId: string, operation: () => Promise<T>): Promise<T> {
-  const key = storageKey(scopeId)
+async function serializeKeyWrite<T>(key: string, operation: () => Promise<T>): Promise<T> {
   const previous = WRITE_QUEUES.get(key) ?? Promise.resolve()
   let release!: () => void
   const next = new Promise<void>(resolve => { release = resolve })
@@ -92,21 +91,27 @@ async function serializeWrite<T>(scopeId: string, operation: () => Promise<T>): 
   }
 }
 
+async function serializeWrite<T>(scopeId: string, operation: () => Promise<T>): Promise<T> {
+  return serializeKeyWrite(storageKey(scopeId), operation)
+}
+
 /** Return a stable random public namespace for one local wallet profile.
  * The ID is not derived from its BIP-39 material and cannot unlock or recover a Vault.
  */
 export async function getOrCreateWalletScopeId(localWalletProfileKey: string): Promise<string> {
   assertWalletProfileKey(localWalletProfileKey)
   const key = SCOPE_KEY_PREFIX + localWalletProfileKey
-  const existing = await SecureStore.getItemAsync(key)
-  if (existing) {
-    assertWalletScopeId(existing)
-    return existing
-  }
-  const random = await Crypto.getRandomBytesAsync(16)
-  const value = Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')
-  await SecureStore.setItemAsync(key, value)
-  return value
+  return serializeKeyWrite(key, async () => {
+    const existing = await SecureStore.getItemAsync(key)
+    if (existing) {
+      assertWalletScopeId(existing)
+      return existing
+    }
+    const random = await Crypto.getRandomBytesAsync(16)
+    const value = Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')
+    await SecureStore.setItemAsync(key, value)
+    return value
+  })
 }
 
 /** List all independent Vaults associated with one public wallet scope. */
