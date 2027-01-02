@@ -607,6 +607,17 @@ mod tests {
     // dedicated concurrent-access test.
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    fn read_vault_id(session: u64) -> [u8; 16] {
+        let mut identifier = [0u8; 16];
+        let mut length = identifier.len();
+        assert_eq!(
+            unsafe { slipcore_ffi_vault_id(session, identifier.as_mut_ptr(), &mut length) },
+            SlipcoreStatus::Ok
+        );
+        assert_eq!(length, 16);
+        identifier
+    }
+
     #[test]
     fn opaque_handles_fit_signed_mobile_integer_types() {
         assert_eq!(session_handle_from_random_bytes([0xff; 8]), i64::MAX as u64);
@@ -631,6 +642,14 @@ mod tests {
             SlipcoreStatus::Ok
         );
         assert!(session > 0 && session <= i64::MAX as u64);
+        let original_vault_id = read_vault_id(session);
+        let mut independent = 0u64;
+        assert_eq!(
+            unsafe { slipcore_ffi_create_vault(2, 3, 1, &mut independent) },
+            SlipcoreStatus::Ok
+        );
+        assert_ne!(read_vault_id(independent), original_vault_id);
+        assert_eq!(slipcore_ffi_session_dispose(independent), SlipcoreStatus::Ok);
 
         let mut count = 0u8;
         assert_eq!(unsafe { slipcore_ffi_share_count(session, &mut count) }, SlipcoreStatus::Ok);
