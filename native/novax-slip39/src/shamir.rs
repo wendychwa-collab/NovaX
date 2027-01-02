@@ -118,10 +118,17 @@ fn split_secret_with_rng(
         random_part.zeroize();
         return Err(error);
     }
-    let digest = secret_digest(&random_part, secret)?;
+    let mut digest = match secret_digest(&random_part, secret) {
+        Ok(value) => value,
+        Err(error) => {
+            random_part.zeroize();
+            return Err(error);
+        }
+    };
     let mut digest_value = allocate_secret_buffer(secret.len())?;
     digest_value[..DIGEST_BYTES].copy_from_slice(&digest);
     digest_value[DIGEST_BYTES..].copy_from_slice(&random_part);
+    digest.zeroize();
     random_part.zeroize();
     base.push(RawShare { index: DIGEST_INDEX, value: digest_value });
     let mut secret_value = allocate_secret_buffer(secret.len())?;
@@ -193,7 +200,7 @@ pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<RecoveredSec
             return Err(error);
         }
     };
-    let expected = match secret_digest(&digest_share[DIGEST_BYTES..], &secret) {
+    let mut expected = match secret_digest(&digest_share[DIGEST_BYTES..], &secret) {
         Ok(value) => value,
         Err(error) => {
             secret.zeroize();
@@ -202,6 +209,7 @@ pub fn recover_secret(threshold: u8, shares: &[RawShare]) -> Result<RecoveredSec
         }
     };
     let valid = bool::from(expected[..].ct_eq(&digest_share[..DIGEST_BYTES]));
+    expected.zeroize();
     digest_share.zeroize();
     if !valid {
         secret.zeroize();
@@ -230,9 +238,10 @@ fn allocate_secret_buffer(length: usize) -> Result<Vec<u8>, ShamirError> {
 fn secret_digest(random_part: &[u8], secret: &[u8]) -> Result<[u8; DIGEST_BYTES], ShamirError> {
     let mut mac = HmacSha256::new_from_slice(random_part).map_err(|_| ShamirError::InvalidLength)?;
     mac.update(secret);
-    let output = mac.finalize().into_bytes();
+    let mut output = mac.finalize().into_bytes();
     let mut digest = [0u8; DIGEST_BYTES];
     digest.copy_from_slice(&output[..DIGEST_BYTES]);
+    output.zeroize();
     Ok(digest)
 }
 
