@@ -110,7 +110,7 @@ enum NovaXSlipcoreNativeBridge {
     try requireBackgroundThread()
     lock.lock()
     defer { lock.unlock() }
-    _ = lifecycleObserver
+    _ = lifecycleObservers
     defer {
       records.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) }
     }

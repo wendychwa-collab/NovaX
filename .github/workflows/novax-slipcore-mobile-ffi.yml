@@ -34,7 +34,7 @@ jobs:
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
           if [[ -z "$SDKMANAGER" ]]; then echo "sdkmanager missing" >&2; exit 1; fi
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "ndk;27.2.12479018"
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "ndk;27.1.12297006" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "platform-tools"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
@@ -104,6 +104,23 @@ jobs:
       - name: Compile Kotlin native bridge
         working-directory: packages/mobile/android
         run: ./gradlew :novax-vault-key-engine:compileDebugKotlin --no-daemon
+      - name: Package the native module AAR
+        working-directory: packages/mobile/android
+        run: ./gradlew :novax-vault-key-engine:assembleDebug --no-daemon
+      - name: Run Slipcore JNI on a real Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            cd packages/mobile/android
+            adb shell getprop ro.product.cpu.abi
+            ./gradlew :novax-vault-key-engine:connectedDebugAndroidTest --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: novax-slipcore-android-ffi-jni
@@ -111,6 +128,7 @@ jobs:
             packages/mobile/modules/novax-vault-key-engine/android/src/main/jniLibs/
             /tmp/novax-slipcore-jni-arm64-v8a/libnovax_slipcore_jni.so
             /tmp/novax-slipcore-jni-x86_64/libnovax_slipcore_jni.so
+            packages/mobile/modules/novax-vault-key-engine/android/build/outputs/aar/novax-vault-key-engine-debug.aar
           if-no-files-found: error
           retention-days: 14
 
@@ -138,11 +156,20 @@ jobs:
           grep -q slipcore_ffi_sessions_lock_all /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_app_will_resign_active /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_app_did_become_active /tmp/novax-slipcore-ios-symbols.txt
-      - name: Typecheck Swift bridge against canonical C ABI
+      - name: Typecheck Swift bridge against iOS device and simulator SDKs
         run: |
-          swiftc -typecheck \
-            -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
-            packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift
+          set -euo pipefail
+          BRIDGE="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift"
+          HEADER="packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h"
+          IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          swiftc -typecheck -target arm64-apple-ios -sdk "$IOS_SDK" \\
+            -import-objc-header "$HEADER" "$BRIDGE"
+          swiftc -typecheck -target arm64-apple-ios-simulator -sdk "$SIMULATOR_SDK" \\
+            -import-objc-header "$HEADER" "$BRIDGE"
+          swiftc -typecheck -target x86_64-apple-ios-simulator -sdk "$SIMULATOR_SDK" \\
+            -import-objc-header "$HEADER" "$BRIDGE"
+          swiftc -typecheck -import-objc-header "$HEADER" "$BRIDGE"
       - name: Build host Slipcore FFI for Swift runtime smoke
         run: cargo build --release --manifest-path native/novax-slipcore-ffi/Cargo.toml
       - name: Run Swift native create, restore and five-chain address parity smoke
