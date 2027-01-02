@@ -40,6 +40,32 @@ Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_isAvailable(
   return slipcore_ffi_core_is_available() == 1 ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_vaultId(
+    JNIEnv* env, jclass, jlong session) {
+  if (session <= 0) {
+    throw_status(env, SLIPCORE_STATUS_INVALID_ARGUMENT);
+    return nullptr;
+  }
+  std::array<uint8_t, 16> identifier{};
+  size_t length = identifier.size();
+  const auto status = slipcore_ffi_vault_id(
+      static_cast<slipcore_session_handle>(session), identifier.data(), &length);
+  if (status != SLIPCORE_STATUS_OK || length != identifier.size()) {
+    wipe_bytes(identifier.data(), identifier.size());
+    throw_status(env, status == SLIPCORE_STATUS_OK ? SLIPCORE_STATUS_INTERNAL_ERROR : status);
+    return nullptr;
+  }
+  static constexpr char HEX[] = "0123456789abcdef";
+  std::array<char, 33> hex{};
+  for (size_t i = 0; i < identifier.size(); ++i) {
+    hex[i * 2] = HEX[identifier[i] >> 4];
+    hex[i * 2 + 1] = HEX[identifier[i] & 0x0f];
+  }
+  wipe_bytes(identifier.data(), identifier.size());
+  return env->NewStringUTF(hex.data());
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_expo_modules_novaxvaultkeyengine_SlipcoreNativeBridge_createVaultNative(
     JNIEnv* env, jclass, jint threshold, jint total_shares,
