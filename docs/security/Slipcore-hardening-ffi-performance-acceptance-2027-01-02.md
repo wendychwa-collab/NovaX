@@ -1,0 +1,139 @@
+# Slipcore next-stage execution and acceptance gates
+
+Date: 2027-01-02
+Branch: feat/novax-slip39-native-migration
+PR: #32 (must remain Draft until all gates pass)
+
+## Parallel workstreams
+
+The following workstreams proceed in parallel, with integration gated by their
+own evidence. A file existing, a workflow being configured, or a host test
+passing does not mean mobile integration or security acceptance has passed.
+
+1. Fuzz: independent fuzz targets for EMS, Share, RS1024, Shamir, and
+   Group/Member recovery. Fuzz inputs are bounded; crash cases become permanent
+   regression tests. The CI campaign is a short smoke run, not sustained fuzzing.
+2. Secret lifetime review: trace Master Secret, EMS, PBKDF2 password/salt/output,
+   Feistel halves, Shamir coefficients, digest/random buffers, recovered
+   intermediates and phrase buffers across success, errors, early returns,
+   allocation failures, panic/unwind, cancellation and session disposal.
+3. Native FFI: integrate Slipcore as a distinct SLIP-0039 path. Do not silently
+   route SLIP-0039 operations to the existing NXMS V2 JNI/Swift bridge or change
+   the NXMS V2 legacy format. Use a typed opaque session handle and narrow C ABI.
+4. Android: JNI calls the Slipcore-backed C ABI directly. Secret phrase bytes
+   may be copied only into native-owned mutable buffers used by the trusted
+   local display/recovery UI; never to React Native, JavaScript, logs, analytics
+   or crash telemetry.
+5. iOS: Swift calls the same C ABI. Use mutable native-owned buffers with
+   explicit lifetime/zeroization handling; never bridge phrase or Master Secret
+   bytes into JavaScript or diagnostic output.
+6. Cross-platform parity: the exact same fixed public fixture corpus and
+   negative cases run through Rust host, Android JNI and iOS Swift FFI. Compare
+   statuses and exact non-secret fixture results, not secret values in logs.
+
+## FFI separation requirements
+
+- native/novax-slip39 is the canonical implementation of the unmodified
+  SLIP-0039 wordlist, 33-word 256-bit share format, RS1024, GF(256), Group /
+  Member thresholds and EMS.
+- The existing native/novax-crypto-core JNI/Swift bridge currently exposes
+  NXMS V2-oriented operations. Existing JNI/Swift smoke tests therefore do not
+  count as Slipcore integration tests.
+- Add explicitly named SLIP-0039 C ABI functions and an independent
+  SLIP-0039 session registry. Do not reinterpret, overwrite, or migrate NXMS V2
+  shares in place.
+- The opaque session owns the transient Master Secret and any native share
+  state. The handle must not reveal memory addresses or provide raw-secret
+  accessors. Validate invalid, stale, forged, duplicate-dispose, concurrent
+  access and use-after-lock calls.
+- Expose only one share phrase at a time through a native-only, bounded output
+  buffer for the trusted local share-display flow. Never return the Master
+  Secret, decrypted EMS, private key or Shamir coefficient buffers.
+- Vault recovery must accept the original standards-compliant 33-word shares
+  and their original metadata; membership/Pro entitlement cannot gate recovery.
+
+## Secret clearing review
+
+The EMS code now wraps PBKDF2 password, salt, round output, Feistel halves and
+temporary result buffers in Zeroizing so early returns and unwind paths have
+drop-based clearing protection in addition to explicit clearing at the earliest
+safe point. This is a targeted hardening change, not completion of the full
+secret-lifetime audit.
+
+The full review must also inspect Shamir and Group implementation details,
+allocator/Vec reallocations, clones, secret-bearing error paths, platform byte
+arrays, native UI copies, cancellation, app backgrounding, logging, crash
+reporting and compiler-optimized release builds. Any path without a defensible
+clearing guarantee remains a blocker. Do not claim ordinary drop of a Vec
+clears its contents.
+
+## Exponent and performance policy
+
+SLIP-0039 stores a four-bit iteration exponent in each share. The standard
+PBKDF2-HMAC-SHA256 iteration count is 10,000 x 2^e in total, implemented as
+four rounds of 2,500 x 2^e iterations each.
+
+Illustrative total iteration counts:
+- e=0: 10,000
+- e=1: 20,000
+- e=5: 320,000
+- e=10: 10,240,000
+- e=15: 327,680,000
+
+Policy:
+- New NovaX Vault creation uses the product-selected low exponent (initial
+  benchmark profile: e=1). This is a product profile choice, not a change to
+  the SLIP-0039 standard.
+- Recovery must honor the original valid exponent in the mnemonic metadata,
+  including high values up to the standard four-bit maximum. Never clamp,
+  rewrite, or silently reject a valid share solely to make recovery faster.
+- PBKDF2 work runs away from the UI/main thread. Native UI remains responsive
+  and displays an honest busy/progress state. Backgrounding or cancellation must
+  reach a safe cleanup boundary; no partial Vault/session may be published.
+- High exponent may legitimately take much longer than new Vault creation.
+  Do not invent a fixed completion time before measuring supported devices.
+
+## Required performance and reliability tests
+
+The Rust test module includes two ignored/manual harnesses:
+- benchmark_low_exponent_vault_creation_profiles: e=1 creation, Group/Member
+  split and 33-word encoding for 2/3 and 8/8 profiles.
+- stress_high_exponent_vault_recovery: full create/split/encode/recover/decrypt
+  round trip at e=10 and e=15 using a 2/3 profile.
+
+Run host measurements with:
+    cargo test --manifest-path native/novax-slip39/Cargo.toml benchmark_low_exponent_vault_creation_profiles -- --ignored --nocapture
+and
+    cargo test --manifest-path native/novax-slip39/Cargo.toml stress_high_exponent_vault_recovery -- --ignored --nocapture
+
+These are host diagnostics, not substitutes for Android/iOS device measurements.
+The device acceptance matrix must record, for each minimum-supported Android
+and iPhone model: OS/build, CPU class, thermal state, battery state, exponent,
+profile, wall time, peak memory, UI frame stalls, completion/failure, and
+whether the app remained responsive. Repeat enough times to report P50/P95 and
+cold/warm results. Include:
+- e=1 new Vault creation with 2/3 and 8/8 share generation and phrase encoding;
+- e=10 and e=15 recovery from original shares;
+- malformed checksum / insufficient shares must fail without creating a session;
+- low-memory pressure, app background/foreground, cancellation and process
+  interruption must not leave a partial or unlocked Vault;
+- repeat create/recover cycles to catch leaks and gradual slowdown.
+
+## CI gates and reporting
+
+- Existing Slipcore CI: formatting, offline secret-crate dependency boundary,
+  Clippy with warnings denied, Rust tests, and pinned Trezor reference vectors.
+- New NovaX Slipcore hardening workflow: five independent bounded fuzz smoke
+  jobs. A passing smoke run is not sustained fuzz acceptance.
+- Add subsequent separately visible jobs for Android JNI compile/instrumentation,
+  iOS Swift FFI compile/XCTest, same-vector parity, and secret-boundary tests.
+- Each gate reports status as not started / implemented / compiled / tested /
+  independently verified / security reviewed / accepted, with commit SHA and
+  CI URL. Never combine these states into a single "done" label.
+
+## Release boundary
+
+Keep nx_core_is_available() == 0, production recovery/signing disabled, PR #32
+Draft, and no real-asset transfers until all relevant Rust, Fuzz, zeroization,
+JNI, Swift FFI, parity, device performance and independent security review gates
+have passed.
