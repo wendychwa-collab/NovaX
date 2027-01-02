@@ -13,13 +13,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: slipcore-mobile-ffi-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  # Normalize push and PR refs to the source branch so one commit only occupies one runner.
+  group: slipcore-mobile-ffi-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   android-jni:
     name: Android Rust FFI + JNI compile
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
@@ -109,12 +111,17 @@ jobs:
         run: ./gradlew :novax-vault-key-engine:assembleDebug --no-daemon
       - name: Run Slipcore JNI on a real Android Emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub Linux hosted runners do not expose KVM. Android Emulator 37+
+          # requires this explicit opt-in before it will use TCG software CPU emulation.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 1200
           disable-animations: true
           script: |
             set -euo pipefail
