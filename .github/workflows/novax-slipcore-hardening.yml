@@ -1,0 +1,52 @@
+name: NovaX Slipcore hardening
+
+on:
+  push:
+    branches:
+      - feat/novax-slip39-native-migration
+  pull_request:
+    branches:
+      - fix/vault-secret-boundary-kat
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slipcore-hardening-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fuzz-smoke:
+    name: Fuzz smoke - ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - fuzz_ems
+          - fuzz_share
+          - fuzz_rs1024
+          - fuzz_shamir
+          - fuzz_group
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
+        with:
+          toolchain: nightly
+          cache: false
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Run bounded fuzz smoke
+        working-directory: native/novax-slip39
+        run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=30 -max_len=16384 -rss_limit_mb=2048
+      - name: Preserve generated crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slipcore-fuzz-${{ matrix.target }}-${{ github.sha }}
+          path: native/novax-slip39/fuzz/artifacts/
+          if-no-files-found: warn
+          retention-days: 30
