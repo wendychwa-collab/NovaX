@@ -14,8 +14,10 @@ export const VAULT_RECOVERY_POLICY = Object.freeze({
   }),
   vault: Object.freeze({
     enabled: false,
-    mnemonicStandard: 'NOVAX-NXMS-2',
-    dictionaryId: 'novax-nxms2-en-2048-v2',
+    mnemonicStandard: 'SLIP-0039',
+    shareWordCount: 33,
+    groupThreshold: 1,
+    groupCount: 1,
     recoveryCredential: 'original-vault-share-mnemonics-only',
     supportsGenericKofN: true,
     thresholdMustMatchOriginal: true,
@@ -27,7 +29,7 @@ export const VAULT_RECOVERY_POLICY = Object.freeze({
     exportRootSecret: false,
     exportPrivateKeys: false,
     exportWalletMnemonic: false,
-    addressEqualityRequiredForRecovery: false,
+    addressEqualityRequiredForRecovery: true,
     stagesPerShare: 3,
     independentSharePages: true,
     forwardOnly: true,
@@ -38,9 +40,9 @@ export const VAULT_RECOVERY_POLICY = Object.freeze({
     autoMaskOnBackground: true,
     autoMaskOnIdle: true,
     independentBackupConfirmation: true,
-    minimumWordsPerShare: 8,
-    maximumWordsPerShare: 30,
-    wordlistSize: 2048
+    minimumWordsPerShare: 33,
+    maximumWordsPerShare: 33,
+    wordlistSize: 1024
   })
 });
 
@@ -52,7 +54,7 @@ export type ShareFlowState = Readonly<{
 }>;
 
 export function createShareFlow(shareIndex: number): ShareFlowState {
-  if (!Number.isInteger(shareIndex) || shareIndex < 1 || shareIndex > 255) {
+  if (!Number.isInteger(shareIndex) || shareIndex < 1 || shareIndex > 8) {
     throw new Error('Invalid Shamir share index');
   }
   return Object.freeze({ shareIndex, stage: 0, completed: false });
@@ -68,7 +70,7 @@ export function confirmShareBackup(
   confirmations: Readonly<Record<number, boolean>>,
   shareIndex: number
 ): Readonly<Record<number, boolean>> {
-  if (!Number.isInteger(shareIndex) || shareIndex < 1 || shareIndex > 255) {
+  if (!Number.isInteger(shareIndex) || shareIndex < 1 || shareIndex > 8) {
     throw new Error('Invalid Shamir share index');
   }
   return Object.freeze({ ...confirmations, [shareIndex]: true });
@@ -78,7 +80,7 @@ export function areAllSharesIndividuallyConfirmed(
   confirmations: Readonly<Record<number, boolean>>,
   totalShares: number
 ): boolean {
-  if (!Number.isInteger(totalShares) || totalShares < 2 || totalShares > 255) return false;
+  if (!Number.isInteger(totalShares) || totalShares < 1 || totalShares > 8) return false;
   for (let index = 1; index <= totalShares; index += 1) {
     if (confirmations[index] !== true) return false;
   }
