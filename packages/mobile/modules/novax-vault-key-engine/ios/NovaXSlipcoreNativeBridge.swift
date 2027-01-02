@@ -110,6 +110,26 @@ enum NovaXSlipcoreNativeBridge {
     return session
   }
 
+  static func deriveAddress(
+    session: UInt64, chain: UInt32, network: UInt32, accountIndex: UInt32
+  ) throws -> String {
+    lock.lock()
+    defer { lock.unlock() }
+    var bytes = [UInt8](repeating: 0, count: 128)
+    defer { bytes.withUnsafeMutableBufferPointer { $0.baseAddress?.update(repeating: 0, count: $0.count) } }
+    var length = bytes.count
+    let status = bytes.withUnsafeMutableBufferPointer { output in
+      slipcore_ffi_derive_address(
+        session, chain, network, accountIndex, output.baseAddress, &length
+      )
+    }
+    try check(status)
+    guard length > 0, length < bytes.count else {
+      throw NSError(domain: "NovaXSlipcoreNativeBridge", code: Int(SLIPCORE_STATUS_INTERNAL_ERROR.rawValue))
+    }
+    return String(decoding: bytes[..<length], as: UTF8.self)
+  }
+
   static func shareCount(session: UInt64) throws -> UInt8 {
     lock.lock()
     defer { lock.unlock() }
