@@ -26,6 +26,10 @@ pub struct GroupConfig {
 pub enum GroupError {
     /// No groups were supplied or group count exceeds 16.
     InvalidGroupCount,
+    /// Recovery was supplied with a number of distinct groups other than the group threshold.
+    InvalidRecoveryGroupCount,
+    /// A recovery group has a member-share count other than its encoded member threshold.
+    InvalidMemberShareCount,
     /// Group threshold is outside 1..=group_count.
     InvalidGroupThreshold,
     /// Member count is outside 1..=16.
@@ -175,9 +179,8 @@ fn split_ems_with_rng(
 
 /// Recover the EMS from any sufficient set of valid mnemonic shares.
 ///
-/// Incomplete groups are ignored. The lowest-index complete groups and the
-/// lowest-index threshold member shares in each are selected deterministically.
-/// Extra valid shares are tolerated; duplicates and mixed backup metadata fail.
+/// Enforces the same exact group/member cardinalities as the Trezor reference
+/// implementation. Extra groups or extra member shares are rejected, not ignored.
 pub fn recover_ems(shares: &[Share]) -> Result<RecoveredSecret, GroupError> {
     if shares.is_empty() {
         return Err(GroupError::EmptyShareSet);
@@ -232,30 +235,37 @@ pub fn recover_ems(shares: &[Share]) -> Result<RecoveredSecret, GroupError> {
         grouped[group_index].push(share);
     }
 
+    let supplied_group_count = grouped.iter().filter(|group| !group.is_empty()).count();
+    if supplied_group_count != group_threshold as usize {
+        return Err(GroupError::InvalidRecoveryGroupCount);
+    }
+
     let mut recovered_group_shares: Vec<RawShare> = Vec::new();
     recovered_group_shares.try_reserve_exact(group_threshold as usize)
         .map_err(|_| GroupError::AllocationFailure)?;
 
     for (group_index, group) in grouped.iter_mut().enumerate() {
-        let Some(member_threshold) = member_thresholds[group_index] else { continue };
-        if group.len() < member_threshold as usize { continue; }
+        if group.is_empty() {
+            continue;
+        }
+        let member_threshold = member_thresholds[group_index]
+            .ok_or(GroupError::InvalidMemberShareCount)?;
+        if group.len() != member_threshold as usize {
+            return Err(GroupError::InvalidMemberShareCount);
+        }
 
         group.sort_by_key(|share| share.member_index);
         let mut member_shares = Vec::new();
-        member_shares.try_reserve_exact(member_threshold as usize)
+        member_shares.try_reserve_exact(group.len())
             .map_err(|_| GroupError::AllocationFailure)?;
-        for share in group.iter().take(member_threshold as usize) {
+        for share in group.iter() {
             member_shares.push(share.to_raw_share());
         }
 
         let recovered_group = recover_secret(member_threshold, &member_shares)?;
         recovered_group_shares.push(recovered_group.into_raw_share(group_index as u8));
-        if recovered_group_shares.len() == group_threshold as usize { break; }
     }
 
-    if recovered_group_shares.len() < group_threshold as usize {
-        return Err(GroupError::InsufficientCompleteGroups);
-    }
     recover_secret(group_threshold, &recovered_group_shares).map_err(GroupError::from)
 }
 
@@ -318,7 +328,7 @@ mod tests {
         let phrases = phrases_for(&shares);
         let selected = [
             phrases[0][0].as_str(), phrases[0][2].as_str(),
-            phrases[1][0].as_str(), phrases[2][0].as_str(), phrases[2][2].as_str(),
+            phrases[2][0].as_str(), phrases[2][2].as_str(),
         ];
         let recovered = recover_ems_from_mnemonics(&selected).unwrap();
         assert!(recovered.matches(&ems));
@@ -387,7 +397,7 @@ mod tests {
         ];
         assert_eq!(
             recover_ems_from_mnemonics(&selected).err(),
-            Some(GroupError::InsufficientCompleteGroups)
+            Some(GroupError::InvalidRecoveryGroupCount)
         );
     }
 
