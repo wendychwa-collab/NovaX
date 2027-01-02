@@ -277,7 +277,9 @@ mod tests {
         assert_eq!(encrypt_with_passphrase(&VECTOR_20_MASTER_SECRET, b"bad\nphrase", metadata).err(), Some(EmsError::InvalidPassphrase));
     }
     fn decode_hex(input: &str) -> Vec<u8> {
-        input.as_bytes().chunks_exact(2).map(|pair| {
+        let (pairs, remainder) = input.as_bytes().as_chunks::<2>();
+        assert!(remainder.is_empty(), "odd-length hex in pinned official vector");
+        pairs.iter().map(|pair| {
             let digit = |byte: u8| match byte {
                 b'0'..=b'9' => byte - b'0',
                 b'a'..=b'f' => byte - b'a' + 10,
