@@ -82,7 +82,7 @@ jobs:
           g++ -shared -fPIC -std=c++17 \
             -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
             -Ipackages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/include \
-            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeNOVA Vault CoreJni.cpp \
+            packages/mobile/modules/novax-vault-key-engine/android/src/main/cpp/NativeSlipcoreJni.cpp \
             -Lnative/novax-slipcore-ffi/target/release -lslipcore_ffi \
             -Wl,-rpath,"$PWD/native/novax-slipcore-ffi/target/release" \
             -o /tmp/libnovax_slipcore_jni.so
@@ -91,9 +91,9 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/novax-slipcore-jni-classes
           javac -d /tmp/novax-slipcore-jni-classes \
-            native/novax-slipcore-ffi/tests/jni-host-smoke/NOVA Vault CoreNativeBridge.java
+            native/novax-slipcore-ffi/tests/jni-host-smoke/SlipcoreNativeBridge.java
           java -Djava.library.path=/tmp -cp /tmp/novax-slipcore-jni-classes \
-            expo.modules.novaxvaultkeyengine.NOVA Vault CoreNativeBridge
+            expo.modules.novaxvaultkeyengine.SlipcoreNativeBridge
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -159,7 +159,7 @@ jobs:
       - name: Verify XCFramework contains all required architectures
         run: |
           set -euo pipefail
-          FRAMEWORK="packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreFFI.xcframework"
+          FRAMEWORK="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework"
           test -d "$FRAMEWORK"
           find "$FRAMEWORK" -name libslipcore_ffi.a -print -exec nm -gU {} \; > /tmp/novax-slipcore-ios-symbols.txt
           grep -q slipcore_ffi_create_vault /tmp/novax-slipcore-ios-symbols.txt
@@ -174,7 +174,7 @@ jobs:
       - name: Typecheck Swift bridge against iOS device and simulator SDKs
         run: |
           set -euo pipefail
-          BRIDGE="packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreNativeBridge.swift"
+          BRIDGE="packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift"
           HEADER="packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h"
           IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
@@ -192,8 +192,8 @@ jobs:
           set -euo pipefail
           swiftc \
             -import-objc-header packages/mobile/modules/novax-vault-key-engine/ios/NovaXVaultKeyEngine-Bridging-Header.h \
-            packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreNativeBridge.swift \
-            native/novax-slipcore-ffi/tests/swift-host-smoke/NOVA Vault CoreSwiftSmoke.swift \
+            packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreNativeBridge.swift \
+            native/novax-slipcore-ffi/tests/swift-host-smoke/SlipcoreSwiftSmoke.swift \
             -L native/novax-slipcore-ffi/target/release -lslipcore_ffi \
             -Xlinker -rpath -Xlinker "$PWD/native/novax-slipcore-ffi/target/release" \
             -o /tmp/novax-slipcore-swift-smoke
@@ -201,6 +201,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: novax-slipcore-ios-swift-ffi
-          path: packages/mobile/modules/novax-vault-key-engine/ios/NovaXNOVA Vault CoreFFI.xcframework/
+          path: packages/mobile/modules/novax-vault-key-engine/ios/NovaXSlipcoreFFI.xcframework/
           if-no-files-found: error
           retention-days: 14
