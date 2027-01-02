@@ -7,7 +7,7 @@ use crate::mnemonic::{indices_to_words, words_to_indices, MnemonicError};
 use crate::rs1024::{create_checksum, verify_checksum};
 use crate::SHARE_MNEMONIC_WORDS;
 use crate::shamir::RawShare;
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 const RADIX_BITS: usize = 10;
 const ID_BITS: u32 = 15;
@@ -106,12 +106,12 @@ fn integer_to_indices(value: u32, count: usize) -> Vec<u16> {
         .collect()
 }
 
-fn value_to_indices(value: &[u8]) -> Result<Vec<u16>, ShareError> {
+fn value_to_indices(value: &[u8]) -> Result<Zeroizing<Vec<u16>>, ShareError> {
     if value.len() != 32 {
         return Err(ShareError::InvalidLength);
     }
     // A 256-bit value is left-padded with four zero bits to 26 base-1024 digits.
-    let mut bits = Vec::with_capacity(260);
+    let mut bits = Zeroizing::new(Vec::with_capacity(260));
     bits.extend([false; 4]);
     for byte in value {
         for shift in (0..8).rev() {
@@ -120,16 +120,18 @@ fn value_to_indices(value: &[u8]) -> Result<Vec<u16>, ShareError> {
     }
     let (chunks, remainder) = bits.as_chunks::<10>();
     debug_assert!(remainder.is_empty());
-    Ok(chunks.iter().map(|chunk| {
-        chunk.iter().fold(0u16, |acc, bit| (acc << 1) | u16::from(*bit))
-    }).collect())
+    let mut indices = Zeroizing::new(Vec::with_capacity(chunks.len()));
+    for chunk in chunks {
+        indices.push(chunk.iter().fold(0u16, |acc, bit| (acc << 1) | u16::from(*bit)));
+    }
+    Ok(indices)
 }
 
 fn indices_to_value(indices: &[u16]) -> Result<Vec<u8>, ShareError> {
     if indices.len() != VALUE_WORDS {
         return Err(ShareError::InvalidLength);
     }
-    let mut bits = Vec::with_capacity(VALUE_WORDS * RADIX_BITS);
+    let mut bits = Zeroizing::new(Vec::with_capacity(VALUE_WORDS * RADIX_BITS));
     for &index in indices {
         if index >= 1024 {
             return Err(ShareError::InvalidMetadata);
@@ -141,13 +143,13 @@ fn indices_to_value(indices: &[u16]) -> Result<Vec<u8>, ShareError> {
     if bits[..4].iter().any(|bit| *bit) {
         return Err(ShareError::InvalidPadding);
     }
-    let mut bytes = Vec::with_capacity(32);
+    let mut bytes = Zeroizing::new(Vec::with_capacity(32));
     let (chunks, remainder) = bits[4..].as_chunks::<8>();
     debug_assert!(remainder.is_empty());
     for chunk in chunks {
         bytes.push(chunk.iter().fold(0u8, |acc, bit| (acc << 1) | u8::from(*bit)));
     }
-    Ok(bytes)
+    Ok(core::mem::take(&mut *bytes))
 }
 
 impl Share {
@@ -201,7 +203,7 @@ impl Share {
 
     /// Decode and validate one 33-word 256-bit SLIP-0039 mnemonic.
     pub fn from_mnemonic(phrase: &str) -> Result<Self, ShareError> {
-        let indices = words_to_indices(phrase, SHARE_MNEMONIC_WORDS)?;
+        let indices = Zeroizing::new(words_to_indices(phrase, SHARE_MNEMONIC_WORDS)?);
         let id_exp = indices_to_integer(&indices[..2])?;
         let identifier = (id_exp >> 5) as u16;
         let extendable = ((id_exp >> 4) & 1) != 0;
@@ -245,9 +247,10 @@ impl Share {
             | (u32::from(self.group_count - 1) << 8)
             | (u32::from(self.member_index) << 4)
             | u32::from(self.member_threshold - 1);
-        let mut indices = integer_to_indices(id_exp, 2);
+        let mut indices = Zeroizing::new(integer_to_indices(id_exp, 2));
         indices.extend(integer_to_indices(params, 2));
-        indices.extend(value_to_indices(&self.value)?);
+        let value_indices = value_to_indices(&self.value)?;
+        indices.extend_from_slice(&value_indices);
         let checksum = create_checksum(&indices, customization(self.extendable))
             .ok_or(ShareError::InvalidMetadata)?;
         indices.extend(checksum);
