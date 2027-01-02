@@ -74,4 +74,5 @@ jobs:
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_create_vault
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_restore_vault
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_copy_share_phrase
+          nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_derive_address
           nm -D --defined-only native/novax-slipcore-ffi/target/release/libslipcore_ffi.so | grep -q slipcore_ffi_sessions_lock
